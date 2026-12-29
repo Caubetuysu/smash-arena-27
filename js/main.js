@@ -1,10 +1,10 @@
 'use strict';
-import { PH, clamp } from './physics.js?v=12';
-import { Game3D, SPEEDS, getContextualShots } from './game.js?v=12';
-import { Renderer3D } from './render3d.js?v=12';
-import { Sound } from './audio.js?v=12';
-import { BOT_LIST, BOT_ROSTER, DIFF_TIERS } from './ai.js?v=12';
-import { OnlineClient, defaultWsUrl, isStaticHost } from './net.js?v=12';
+import { PH, clamp } from './physics.js?v=13';
+import { Game3D, SPEEDS, getContextualShots } from './game.js?v=13';
+import { Renderer3D } from './render3d.js?v=13';
+import { Sound } from './audio.js?v=13';
+import { BOT_LIST, BOT_ROSTER, DIFF_TIERS } from './ai.js?v=13';
+import { OnlineClient, defaultWsUrl, isStaticHost } from './net.js?v=13';
 import {
   STAT_KEYS,
   STAT_MIN,
@@ -19,7 +19,7 @@ import {
   findMatchingPreset,
   summarizeProfile,
   renderRadarSVG,
-} from './stats.js?v=12';
+} from './stats.js?v=13';
 
 /* ============================================================
    Smash Arena 27 — Controller tối ưu FPS (dirty-checked HUD)
@@ -210,6 +210,9 @@ let draftStats = { ...STAT_PRESETS[0].stats };
 let presetCursor = 0;
 let scoutTimer = null;
 let heldShotSlot = null;
+let lastSentMoveX = 0;
+let lastSentMoveZ = 0;
+let lastInputPushAt = 0;
 
 const ACT_ICONS = {
   smash: '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M13 2L3 14h8l-1 8 10-12h-8l1-8z"/></svg>',
@@ -1119,8 +1122,21 @@ function updateMove() {
   const flip = game.online.active && game.online.localSide === 1 ? -1 : 1;
   const kx = (held.right ? 1 : 0) - (held.left ? 1 : 0);
   const ky = (held.down ? 1 : 0) - (held.up ? 1 : 0);
-  game.input.moveX = clamp((joyActive ? joyX : kx) * flip, -1, 1);
-  game.input.moveZ = clamp((joyActive ? joyY : ky) * flip, -1, 1);
+  const nx = clamp((joyActive ? joyX : kx) * flip, -1, 1);
+  const nz = clamp((joyActive ? joyY : ky) * flip, -1, 1);
+  const changed = Math.abs(nx - lastSentMoveX) > 0.04 || Math.abs(nz - lastSentMoveZ) > 0.04;
+  game.input.moveX = nx;
+  game.input.moveZ = nz;
+  if (game.online.active && !game.online.isHost && changed) {
+    const now = performance.now();
+    // Phím bấm gửi ngay lập tức; joystick kéo liên tục giới hạn tối đa 45Hz
+    if (!joyActive || now - lastInputPushAt >= 22) {
+      lastInputPushAt = now;
+      lastSentMoveX = nx;
+      lastSentMoveZ = nz;
+      sendGuestEventInput();
+    }
+  }
 }
 
 // Virtual Joystick trên la bàn Ngắm (dùng cảm ứng / kéo chuột)
@@ -1186,13 +1202,28 @@ function clearHeldSwing(slot = null) {
 
 function queueSwing(intent) {
   if (game.replaying) { game.stopReplay(); return; }
-  if (game.online.active && !game.online.isHost) { sendGuestEventInput({ swing: intent }); return; }
+  if (game.online.active && !game.online.isHost) {
+    // Hiển thị động tác vung vợt tức thì (optimistic local swing) trong khi gửi gói lên Host
+    const p1 = game.players[1];
+    if (p1 && game.state === 'rally' && !p1.swing) {
+      const sh = game.shuttle;
+      const target = sh.inFlight && game.lastHitter !== p1 && !sh.netted ? sh : null;
+      p1.startSwing(intent, target, false, game.wearMul);
+      game.online.localSwingLockUntil = game.time + 0.16;
+    }
+    sendGuestEventInput({ swing: intent });
+    return;
+  }
   game.input.swing = intent;
   game.input.swingAge = 0;
 }
 
 function queueJump() {
-  if (game.online.active && !game.online.isHost) { sendGuestEventInput({ jump: true }); return; }
+  if (game.online.active && !game.online.isHost) {
+    game.input.jump = true; // Phản hồi bật nhảy cục bộ tức thì
+    sendGuestEventInput({ jump: true });
+    return;
+  }
   game.input.jump = true;
 }
 
@@ -1469,12 +1500,19 @@ function frame(now) {
     }
     if (steps >= MAX_STEPS) acc = 0;
 
-    if (game.online.active && !game.replaying) {
+    if (game.online.active && !game.online.isHost) {
       netSendAcc += rawDt;
-      if (netSendAcc >= 1 / 30) {
+      if (netSendAcc >= 1 / 20) {
         netSendAcc = 0;
-        if (game.online.isHost) online.sendState(game.getNetState());
-        else sendGuestEventInput();
+        lastSentMoveX = game.input.moveX;
+        lastSentMoveZ = game.input.moveZ;
+        sendGuestEventInput();
+      }
+    } else if (game.online.active && !game.replaying) {
+      netSendAcc += rawDt;
+      if (netSendAcc >= 1 / 45) {
+        netSendAcc = 0;
+        online.sendState(game.getNetState());
       }
     }
   }

@@ -12,11 +12,11 @@ import {
   stepShuttle3D,
   simulate3D,
   solveShot3D,
-} from './physics.js?v=12';
-import { Player3D, KITS, SW } from './player.js?v=12';
-import { AIController3D, BOT_ROSTER, DIFF_TIERS } from './ai.js?v=12';
-import { Sound } from './audio.js?v=12';
-import { computePlayerMods, normalizeStats, STAT_PRESETS } from './stats.js?v=12';
+} from './physics.js?v=13';
+import { Player3D, KITS, SW } from './player.js?v=13';
+import { AIController3D, BOT_ROSTER, DIFF_TIERS } from './ai.js?v=13';
+import { Sound } from './audio.js?v=13';
+import { computePlayerMods, normalizeStats, STAT_PRESETS } from './stats.js?v=13';
 
 /* ============================================================
    Logic trận đấu 3D chuẩn BWF:
@@ -146,6 +146,9 @@ export class Game3D {
       roomCode: '',
       pingMs: 0,
       opponentStats: null,
+      remoteTarget: null,
+      lastSnapAt: 0,
+      localSwingLockUntil: 0,
       remoteInput: { moveX: 0, moveZ: 0, jump: false, swing: null, swingAge: 0, heldSwing: null, aimX: 0, aimZ: 4.1 },
     };
 
@@ -251,6 +254,9 @@ export class Game3D {
     this.online.localSide = localSide === 1 ? 1 : 0;
     this.online.roomCode = roomCode || '';
     this.online.opponentStats = opponent?.stats ? normalizeStats(opponent.stats) : { ...STAT_PRESETS[0].stats };
+    this.online.remoteTarget = null;
+    this.online.lastSnapAt = 0;
+    this.online.localSwingLockUntil = 0;
     this.online.remoteInput = { moveX: 0, moveZ: 0, jump: false, swing: null, swingAge: 0, heldSwing: null, aimX: 0, aimZ: 4.1 };
 
     if (settings) {
@@ -518,15 +524,23 @@ export class Game3D {
   controlRemoteGuest(dt) {
     const p = this.players[1];
     const r = this.online.remoteInput;
-    p.moveX = clamp(r.moveX || 0, -1, 1);
-    p.moveZ = clamp(r.moveZ || 0, -1, 1);
+    if (r.heldSwing && this.state === 'rally') {
+      if (this.lastHitter !== p && this.path) {
+        this.ai[1].react = 0;
+        if (!this.ai[1].plan) this.ai[1].needPlan = true;
+      }
+      this.ai[1].update(dt, this, true);
+    } else {
+      p.moveX = clamp(r.moveX || 0, -1, 1);
+      p.moveZ = clamp(r.moveZ || 0, -1, 1);
+    }
     if (r.jump) {
       p.wantJump = true;
       r.jump = false;
     }
     if (r.swing) {
       if (this.requestSwing(p, r.swing)) r.swing = null;
-      else if ((r.swingAge += dt) > 0.2) r.swing = null;
+      else if ((r.swingAge += dt) > 0.30) r.swing = null;
     } else if (r.heldSwing && this.state === 'rally' && !p.swing) {
       this.requestSwing(p, r.heldSwing);
     }
@@ -569,9 +583,45 @@ export class Game3D {
     if (this.online.active && !this.online.isHost) {
       this.time += dt;
       this.updateLocalAim(dt);
+
+      // Client-side prediction cho Guest (players[1]) để di chuyển phản hồi 0 ms
+      const p1 = this.players[1];
+      if (this.state === 'rally') {
+        p1.locked = false;
+        p1.moveX = this.input.moveX;
+        p1.moveZ = this.input.moveZ;
+        if (this.input.jump) {
+          p1.wantJump = true;
+          this.input.jump = false;
+        }
+        p1.update(dt);
+      } else if (p1.swing) {
+        p1.swing.t += dt;
+        if (p1.swing.t > p1.swing.tc + SW.FOLLOW + SW.RECOVER) p1.swing = null;
+      }
+
+      // Nội suy mượt cho đối thủ Host (players[0]) theo vận tốc & mục tiêu snapshot mới nhất
+      const rt = this.online.remoteTarget;
+      const p0 = this.players[0];
+      if (rt) {
+        rt.x = clamp(rt.x + rt.vx * dt, p0.minX, p0.maxX);
+        rt.z = clamp(rt.z + rt.vz * dt, p0.minZ, p0.maxZ);
+        const k = 1 - Math.exp(-dt * 18);
+        p0.x = lerp(p0.x, rt.x, k);
+        p0.y = lerp(p0.y, rt.y, k);
+        p0.z = lerp(p0.z, rt.z, k);
+        p0.vx = rt.vx; p0.vy = rt.vy; p0.vz = rt.vz;
+        p0.gait = lerp(p0.gait, rt.gait, k);
+        p0.lunge = lerp(p0.lunge, rt.lunge, k);
+        p0.facingLean = lerp(p0.facingLean, rt.facingLean, k);
+        p0.onGround = rt.onGround;
+        if (p0.swing) p0.swing.t += dt;
+      }
+
+      // Ngoại suy cầu 1.0x chuẩn vật lý để không bị giật/kéo lùi 35% giữa các gói tin
       const s = this.shuttle;
       if (s.inFlight && !s.netted) {
-        stepShuttle3D(s, dt * 0.65, this.wearMul);
+        stepShuttle3D(s, dt, this.wearMul);
         this.orient(dt, s.vx, s.vy, s.vz);
       }
       if (this.state === 'rally' || this.serving) {
@@ -1396,9 +1446,12 @@ export class Game3D {
 
   applyNetState(snap) {
     if (!snap || !this.online.active || this.online.isHost) return;
+    const prevState = this.state;
     const prevRally = this.rally;
     const prevScore = `${this.score[0]}-${this.score[1]}-${this.gameNo}`;
     const prevWear = Math.round(this.shuttleWear);
+    const halfRtt = clamp((this.online.pingMs || 0) / 2000, 0, 0.12);
+    this.online.lastSnapAt = this.time;
 
     this.state = snap.st;
     this.server = this.players[snap.srv] || this.players[0];
@@ -1413,28 +1466,91 @@ export class Game3D {
     if (typeof snap.sh === 'number') this.serveHeight = snap.sh;
     if (typeof snap.nw === 'number') this.fx.netWobble = Math.max(this.fx.netWobble, snap.nw);
 
-    for (let i = 0; i < 2; i++) {
-      const sp = snap.p && snap.p[i];
-      const p = this.players[i];
-      if (!sp || !p) continue;
-      p.x = sp.x; p.y = sp.y; p.z = sp.z;
-      p.vx = sp.vx; p.vy = sp.vy; p.vz = sp.vz;
-      p.stamina = sp.st;
-      p.gait = sp.g;
-      p.lunge = sp.l;
-      p.facingLean = sp.fl;
-      p.onGround = !!sp.og;
-      p.swing = sp.sw ? { fam: sp.sw.fam, t: sp.sw.t, tc: sp.sw.tc, sideSign: sp.sw.sideSign } : null;
+    const isTransition = snap.st !== prevState || snap.st === 'serve' || snap.st === 'point';
+
+    // Host (players[0]): lưu mục tiêu để nội suy mượt trong update(dt)
+    const sp0 = snap.p && snap.p[0];
+    const p0 = this.players[0];
+    if (sp0 && p0) {
+      p0.stamina = sp0.st;
+      const tgtX = clamp(sp0.x + sp0.vx * halfRtt * 0.5, p0.minX, p0.maxX);
+      const tgtZ = clamp(sp0.z + sp0.vz * halfRtt * 0.5, p0.minZ, p0.maxZ);
+      this.online.remoteTarget = {
+        x: tgtX, y: sp0.y, z: tgtZ,
+        vx: sp0.vx, vy: sp0.vy, vz: sp0.vz,
+        gait: sp0.g, lunge: sp0.l, facingLean: sp0.fl, onGround: !!sp0.og,
+      };
+      if (isTransition || Math.hypot(p0.x - tgtX, p0.z - tgtZ) > 1.8) {
+        p0.x = tgtX; p0.y = sp0.y; p0.z = tgtZ;
+        p0.vx = sp0.vx; p0.vy = sp0.vy; p0.vz = sp0.vz;
+        p0.gait = sp0.g; p0.lunge = sp0.l; p0.facingLean = sp0.fl; p0.onGround = !!sp0.og;
+      }
+      p0.swing = sp0.sw ? { fam: sp0.sw.fam, t: sp0.sw.t, tc: sp0.sw.tc, sideSign: sp0.sw.sideSign } : null;
+    }
+
+    // Guest cục bộ (players[1]): hòa trộn nhẹ với dự đoán client (reconciliation mượt)
+    const sp1 = snap.p && snap.p[1];
+    const p1 = this.players[1];
+    if (sp1 && p1) {
+      p1.stamina = sp1.st;
+      const sx = clamp(sp1.x + sp1.vx * halfRtt, p1.minX, p1.maxX);
+      const sz = clamp(sp1.z + sp1.vz * halfRtt, p1.minZ, p1.maxZ);
+      const err = Math.hypot(p1.x - sx, p1.z - sz);
+      if (isTransition || err >= 1.35) {
+        p1.x = sx; p1.y = sp1.y; p1.z = sz;
+        p1.vx = sp1.vx; p1.vy = sp1.vy; p1.vz = sp1.vz;
+        p1.gait = sp1.g; p1.lunge = sp1.l; p1.facingLean = sp1.fl; p1.onGround = !!sp1.og;
+      } else if (err > 0.04) {
+        p1.x = lerp(p1.x, sx, 0.16);
+        p1.z = lerp(p1.z, sz, 0.16);
+        p1.y = lerp(p1.y, sp1.y, 0.25);
+      }
+      if (sp1.sw || this.time >= (this.online.localSwingLockUntil || 0)) {
+        if (sp1.sw) {
+          p1.swing = { fam: sp1.sw.fam, t: sp1.sw.t, tc: sp1.sw.tc, sideSign: sp1.sw.sideSign };
+        } else if (this.time >= (this.online.localSwingLockUntil || 0)) {
+          p1.swing = null;
+        }
+      }
     }
 
     if (snap.b) {
       const b = snap.b;
-      Object.assign(this.shuttle, {
-        x: b.x, y: b.y, z: b.z,
-        vx: b.vx, vy: b.vy, vz: b.vz,
-        ox: b.ox, oy: b.oy, oz: b.oz,
-        inFlight: !!b.f, held: !!b.h, dropping: !!b.d, netted: !!b.n,
-      });
+      const shotChanged = this.rally !== prevRally;
+      const s = this.shuttle;
+      if (b.f && !b.n && !shotChanged && !isTransition && s.inFlight && !s.netted) {
+        const sim = { x: b.x, y: b.y, z: b.z, vx: b.vx, vy: b.vy, vz: b.vz };
+        let rem = Math.min(0.10, halfRtt);
+        while (rem > 0.001) {
+          const step = Math.min(rem, 1 / 90);
+          stepShuttle3D(sim, step, this.wearMul);
+          rem -= step;
+        }
+        const bErr = Math.hypot(s.x - sim.x, s.y - sim.y, s.z - sim.z);
+        if (bErr < 0.85) {
+          s.x = lerp(s.x, sim.x, 0.42);
+          s.y = lerp(s.y, sim.y, 0.42);
+          s.z = lerp(s.z, sim.z, 0.42);
+          s.vx = lerp(s.vx, sim.vx, 0.55);
+          s.vy = lerp(s.vy, sim.vy, 0.55);
+          s.vz = lerp(s.vz, sim.vz, 0.55);
+          s.ox = b.ox; s.oy = b.oy; s.oz = b.oz;
+        } else {
+          Object.assign(s, {
+            x: sim.x, y: sim.y, z: sim.z,
+            vx: sim.vx, vy: sim.vy, vz: sim.vz,
+            ox: b.ox, oy: b.oy, oz: b.oz,
+          });
+        }
+        s.inFlight = true; s.held = !!b.h; s.dropping = !!b.d; s.netted = !!b.n;
+      } else {
+        Object.assign(s, {
+          x: b.x, y: b.y, z: b.z,
+          vx: b.vx, vy: b.vy, vz: b.vz,
+          ox: b.ox, oy: b.oy, oz: b.oz,
+          inFlight: !!b.f, held: !!b.h, dropping: !!b.d, netted: !!b.n,
+        });
+      }
     }
     this.path = snap.lp ? { landX: snap.lp.lx, landZ: snap.lp.lz } : null;
 

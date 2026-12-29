@@ -201,9 +201,10 @@ const server = http.createServer((req, res) => {
 });
 
 // ---------------- WebSocket Signaling & Sync ----------------
-const wss = new WebSocketServer({ server, path: '/ws', maxPayload: 128 * 1024 });
+const wss = new WebSocketServer({ server, path: '/ws', maxPayload: 128 * 1024, perMessageDeflate: false });
 
 wss.on('connection', (ws) => {
+  ws._socket?.setNoDelay?.(true);
   const info = {
     id: nextClientId++,
     name: 'VĐV Online',
