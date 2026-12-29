@@ -1,5 +1,5 @@
 'use strict';
-import { PH, clamp, lerp, stepShuttle3D } from './physics.js?v=18';
+import { PH, clamp, lerp, stepShuttle3D } from './physics.js?v=20';
 
 /* ============================================================
    Vận động viên 3D: chuyển động sân, chiều cao, thể lực & độ mỏi
@@ -201,6 +201,10 @@ export class Player3D {
       shotKey: '',
       jumpKind,
       contactDist: distXZ,
+      contact: sh && Number.isFinite(sh.x) && Number.isFinite(sh.y) && Number.isFinite(sh.z)
+        ? { x: sh.x, y: sh.y, z: sh.z }
+        : null,
+      launchDir: null,
     };
 
     const cost = (intent === 'attack' || intent === 'drive' ? 2.8 : intent === 'netCross' ? 1.8 : 1.5) + lungeTarget * 3.0;
@@ -210,17 +214,28 @@ export class Player3D {
 
   getSwingState() {
     const sw = this.swing;
-    if (!sw) return { active: false, fam: 'idle', phase: 'idle', u: 0, sideSign: 1, aimYaw: 0, shotKey: '', jumpKind: 'scissor' };
+    if (!sw) {
+      return {
+        active: false, fam: 'idle', phase: 'idle', u: 0, sideSign: 1,
+        aimYaw: 0, shotKey: '', jumpKind: 'scissor', contact: null, launchDir: null,
+      };
+    }
     const { t, tc, fam, sideSign } = sw;
     const aimYaw = Number.isFinite(sw.aimYaw) ? sw.aimYaw : 0;
     const shotKey = sw.shotKey || '';
     const jumpKind = sw.jumpKind || 'scissor';
+    const contact = sw.contact && Number.isFinite(sw.contact.x) && Number.isFinite(sw.contact.y) && Number.isFinite(sw.contact.z)
+      ? { x: sw.contact.x, y: sw.contact.y, z: sw.contact.z }
+      : null;
+    const launchDir = sw.launchDir && Number.isFinite(sw.launchDir.x) && Number.isFinite(sw.launchDir.y) && Number.isFinite(sw.launchDir.z)
+      ? { x: sw.launchDir.x, y: sw.launchDir.y, z: sw.launchDir.z }
+      : null;
     const strDur = Math.min(SW.STRIKE, tc * 0.6);
     const windEnd = Math.max(0.01, tc - strDur);
-    if (t < windEnd) return { active: true, fam, phase: 'wind', u: clamp(t / windEnd, 0, 1), sideSign, aimYaw, shotKey, jumpKind };
-    if (t < tc) return { active: true, fam, phase: 'strike', u: clamp((t - windEnd) / strDur, 0, 1), sideSign, aimYaw, shotKey, jumpKind };
-    if (t < tc + SW.FOLLOW) return { active: true, fam, phase: 'follow', u: clamp((t - tc) / SW.FOLLOW, 0, 1), sideSign, aimYaw, shotKey, jumpKind };
-    return { active: true, fam, phase: 'recover', u: clamp((t - tc - SW.FOLLOW) / SW.RECOVER, 0, 1), sideSign, aimYaw, shotKey, jumpKind };
+    if (t < windEnd) return { active: true, fam, phase: 'wind', u: clamp(t / windEnd, 0, 1), sideSign, aimYaw, shotKey, jumpKind, contact, launchDir };
+    if (t < tc) return { active: true, fam, phase: 'strike', u: clamp((t - windEnd) / strDur, 0, 1), sideSign, aimYaw, shotKey, jumpKind, contact, launchDir };
+    if (t < tc + SW.FOLLOW) return { active: true, fam, phase: 'follow', u: clamp((t - tc) / SW.FOLLOW, 0, 1), sideSign, aimYaw, shotKey, jumpKind, contact, launchDir };
+    return { active: true, fam, phase: 'recover', u: clamp((t - tc - SW.FOLLOW) / SW.RECOVER, 0, 1), sideSign, aimYaw, shotKey, jumpKind, contact, launchDir };
   }
 
   update(dt) {

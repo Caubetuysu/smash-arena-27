@@ -1,10 +1,10 @@
 'use strict';
-import { PH, clamp } from './physics.js?v=18';
-import { Game3D, SPEEDS, getContextualShots } from './game.js?v=18';
-import { Renderer3D } from './render3d.js?v=19';
-import { Sound } from './audio.js?v=18';
-import { BOT_LIST, BOT_ROSTER, DIFF_TIERS } from './ai.js?v=18';
-import { OnlineClient, defaultWsUrl, isStaticHost } from './net.js?v=18';
+import { PH, clamp } from './physics.js?v=20';
+import { Game3D, SPEEDS, getContextualShots } from './game.js?v=20';
+import { Renderer3D } from './render3d.js?v=20';
+import { Sound } from './audio.js?v=20';
+import { BOT_LIST, BOT_ROSTER, DIFF_TIERS } from './ai.js?v=20';
+import { OnlineClient, defaultWsUrl, isStaticHost } from './net.js?v=20';
 import {
   STAT_KEYS,
   STAT_MIN,
@@ -19,7 +19,7 @@ import {
   findMatchingPreset,
   summarizeProfile,
   renderRadarSVG,
-} from './stats.js?v=18';
+} from './stats.js?v=20';
 
 /* ============================================================
    Smash Arena 27 — Controller tối ưu FPS (dirty-checked HUD)
