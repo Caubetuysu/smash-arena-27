@@ -329,7 +329,9 @@ const online = new OnlineClient({
       dom.onlineError.textContent = '';
     } else if (state === 'connecting') {
       dom.netDot.classList.add('wait');
-      dom.netStatus.textContent = 'Đang kết nối...';
+      dom.netStatus.textContent = info && info.includes('.onrender.com')
+        ? 'Đang kết nối máy chủ (nếu server ngủ có thể mất ~20–30s)...'
+        : 'Đang kết nối...';
       dom.netPing.textContent = '';
     } else if (state === 'error') {
       dom.netDot.classList.add('err');

@@ -4,15 +4,18 @@
    - Mặc định tự kết nối tới cùng host: ws(s)://<host>/ws
    - Hỗ trợ nhập URL server riêng khi deploy tách frontend / backend
    ============================================================ */
-export function defaultWsUrl() {
-  if (typeof window === 'undefined') return 'ws://localhost:8080/ws';
-  const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-  return `${proto}//${window.location.host}/ws`;
-}
+export const DEFAULT_PUBLIC_WS = 'wss://smash-arena-27-ws.onrender.com/ws';
 
 export function isStaticHost() {
   if (typeof window === 'undefined') return false;
   return window.location.hostname.endsWith('github.io') || window.location.protocol === 'file:';
+}
+
+export function defaultWsUrl() {
+  if (typeof window === 'undefined') return 'ws://localhost:8080/ws';
+  if (isStaticHost()) return DEFAULT_PUBLIC_WS;
+  const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+  return `${proto}//${window.location.host}/ws`;
 }
 
 export class OnlineClient {
