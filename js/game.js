@@ -370,6 +370,9 @@ export class Game3D {
     this.attachShuttle();
     this.ai.forEach((a) => a.reset());
     this.ui.onScore && this.ui.onScore(this);
+    if (!this.demo && (this.isGamePoint(0) || this.isGamePoint(1) || (this.score[0] >= this.settings.points - 1 && this.score[1] >= this.settings.points - 1))) {
+      this.sfx('crowd_tension');
+    }
   }
 
   attachShuttle() {
@@ -760,6 +763,9 @@ export class Game3D {
     this.replayFromAuto = !!auto;
     this.replaySpeedNow = clip ? 0.78 : 0.5;
     this.fx.trailReset++;
+    if (clip && !this.demo) {
+      this.sfx(clip.rating >= 75 ? 'crowd_roar' : 'crowd_cheer', 0.72);
+    }
     this.ui.onReplay && this.ui.onReplay(this, true, { clip, auto, inReel });
   }
 
@@ -973,6 +979,7 @@ export class Game3D {
       st.smash++;
       st.fastest = Math.max(st.fastest, kmh);
       this.sfx('smash');
+      if (!this.demo && (jump || kmh >= 245)) this.sfx('crowd_gasp', 1.1);
       this.fx.shake = Math.max(this.fx.shake, jump ? 0.95 : 0.65);
       this.fx.rings.push({ x: sh.x, y: sh.y, z: sh.z, r: 0.14, life: 0.45, max: 0.45, color: '#fde68a' });
       this.fx.texts.push({ x: sh.x, y: sh.y + 0.5, z: sh.z, str: `${jump ? 'NHẢY ĐẬP ' : ''}${kmh} km/h`, color: '#fb923c', life: 1.0, max: 1.0 });
@@ -985,6 +992,9 @@ export class Game3D {
     } else {
       const power = key === 'clear' || key === 'lift' ? 0.65 : 0.3;
       this.sfx(power > 0.5 ? 'hit' : 'soft', power);
+    }
+    if (!this.demo && (this.rally === 8 || this.rally === 14)) {
+      this.sfx('crowd_gasp', 0.9);
     }
 
     if (this.isLocalHuman(p) && !isSmash && key !== 'netCross' && key !== 'drive') {
@@ -1072,6 +1082,7 @@ export class Game3D {
           this.rallyNetCord = true;
           this.rallyPeakIdx = this.replayFrames.length;
           this.sfx('net');
+          if (!this.demo) this.sfx('crowd_gasp', 0.95);
           this.fx.netWobble = 1.0;
           this.fx.texts.push({ x: xc, y: 2.15, z: 0, str: 'Chạm mép lưới!', color: '#e2e8f0', life: 0.9, max: 0.9 });
           this.recomputePath();
@@ -1154,6 +1165,7 @@ export class Game3D {
 
     this.lastRallyFrames = this.replayFrames.slice();
     const hitter = this.lastHitter;
+    const wasClutch = this.isClutchScore(this.score[0], this.score[1]);
     this.score[winner.side]++;
     if (reason === 'in') this.stats[winner.side].winners++;
     else if (hitter) this.stats[hitter.side].errors++;
@@ -1171,12 +1183,28 @@ export class Game3D {
       this.pointTimer = Math.max(this.pointTimer, 2.2);
     }
 
-    this.sfx(reason === 'in' && !this.demo ? 'cheer' : 'point');
+    let crowdTier = 'point';
+    if (matchWon) crowdTier = 'roar_match';
+    else if (gameWon) crowdTier = 'roar_game';
+    else if (wasClutch || (clip && clip.rating >= 72)) crowdTier = 'roar';
+    else if (clip && clip.rating >= 46) crowdTier = 'cheer';
+    else if (reason === 'in') crowdTier = 'base';
+
+    if (!this.demo) {
+      if (crowdTier === 'roar_match') this.sfx('crowd_roar', 1.35);
+      else if (crowdTier === 'roar_game') this.sfx('crowd_roar', 1.15);
+      else if (crowdTier === 'roar') this.sfx('crowd_roar', 1.0);
+      else if (crowdTier === 'cheer') this.sfx('crowd_cheer', 1.0);
+      else if (crowdTier === 'base') this.sfx('cheer', 0.85);
+      else this.sfx('point');
+    } else {
+      this.sfx('point');
+    }
     this.ui.onPoint && this.ui.onPoint(this, winner, reason, gameWon, matchWon);
     this.ui.onScore && this.ui.onScore(this);
     if (this.online.active && this.online.isHost) {
       this.ui.onNetEvent && this.ui.onNetEvent('point', {
-        winnerSide: winner.side, reason, x, z, gameWon, matchWon,
+        winnerSide: winner.side, reason, x, z, gameWon, matchWon, crowdTier,
         score: [...this.score], games: [...this.games], stats: this.stats, longest: this.longest,
       });
     }
@@ -1217,7 +1245,7 @@ export class Game3D {
       this.score[c.trueWinner.side]++;
       this.server = c.trueWinner;
       this.fx.marks.push({ x: c.x, z: c.z, ok: c.trueReason === 'in', life: 2.2 });
-      this.sfx('cheer');
+      this.sfx('crowd_roar', 1.1);
       this.ui.onIRS && this.ui.onIRS(this, 'overturn', c);
     } else {
       this.irs[0] = Math.max(0, this.irs[0] - 1);
@@ -1269,6 +1297,11 @@ export class Game3D {
     const a = this.score[side] + 1;
     const b = this.score[1 - side];
     return (a >= T && a - b >= 2) || a >= cap;
+  }
+
+  isClutchScore(scoreA, scoreB) {
+    const T = this.settings.points;
+    return Math.max(scoreA, scoreB) >= T - 1 || (scoreA >= T - 2 && scoreB >= T - 2);
   }
 
   // ---------------- Đồng bộ mạng Online ----------------
@@ -1402,7 +1435,13 @@ export class Game3D {
       this.fx.marks.push({ x: data.x || 0, z: data.z || 0, ok: data.reason === 'in', life: 2.1 });
       const winner = this.players[data.winnerSide] || this.players[0];
       this.evaluateHighlight(winner, data.reason, data.gameWon, data.matchWon, 1);
-      this.sfx(data.reason === 'in' ? 'cheer' : 'point');
+      const tier = data.crowdTier;
+      if (tier === 'roar_match' || data.matchWon) this.sfx('crowd_roar', 1.35);
+      else if (tier === 'roar_game' || data.gameWon) this.sfx('crowd_roar', 1.15);
+      else if (tier === 'roar') this.sfx('crowd_roar', 1.0);
+      else if (tier === 'cheer') this.sfx('crowd_cheer', 1.0);
+      else if (tier === 'base' || data.reason === 'in') this.sfx('cheer', 0.85);
+      else this.sfx('point');
       this.ui.onPoint && this.ui.onPoint(this, winner, data.reason, data.gameWon, data.matchWon);
       this.ui.onScore && this.ui.onScore(this);
     } else if (event === 'shuttle') {
