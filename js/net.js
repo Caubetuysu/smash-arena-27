@@ -4,7 +4,7 @@
    - Mặc định tự kết nối tới cùng host: ws(s)://<host>/ws
    - Hỗ trợ nhập URL server riêng khi deploy tách frontend / backend
    ============================================================ */
-export const DEFAULT_PUBLIC_WS = 'wss://smash-arena-27-ws.onrender.com/ws';
+export const DEFAULT_PUBLIC_WS = 'wss://smash-arena-27-sg-d2su.onrender.com/ws';
 
 export function isStaticHost() {
   if (typeof window === 'undefined') return false;

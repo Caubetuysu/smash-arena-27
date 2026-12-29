@@ -4,7 +4,7 @@ import { Game3D, SPEEDS, getContextualShots } from './game.js?v=13';
 import { Renderer3D } from './render3d.js?v=13';
 import { Sound } from './audio.js?v=13';
 import { BOT_LIST, BOT_ROSTER, DIFF_TIERS } from './ai.js?v=13';
-import { OnlineClient, defaultWsUrl, isStaticHost } from './net.js?v=13';
+import { OnlineClient, defaultWsUrl, isStaticHost } from './net.js?v=14';
 import {
   STAT_KEYS,
   STAT_MIN,
@@ -632,7 +632,9 @@ function loadSettings() {
     if (typeof saved.sound === 'boolean') game.settings.sound = saved.sound;
     if (typeof saved.autoHighlight === 'boolean') game.settings.autoHighlight = saved.autoHighlight;
     if (saved.playerStats) game.settings.playerStats = normalizeStats(saved.playerStats);
-    if (saved.wsUrl && !String(saved.wsUrl).includes('github.io')) dom.inpWsUrl.value = saved.wsUrl;
+    if (saved.wsUrl && !String(saved.wsUrl).includes('github.io') && !String(saved.wsUrl).includes('smash-arena-27-ws.onrender.com')) {
+      dom.inpWsUrl.value = saved.wsUrl;
+    }
   } catch (e) {}
 }
 
