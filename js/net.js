@@ -28,6 +28,7 @@ export class OnlineClient {
     this.clientId = 0;
     this.roomCode = '';
     this.pingMs = 0;
+    this.pingSamples = [];
     this.pingTimer = null;
     this.profile = { name: 'Trần Minh Khoa', country: 'VN' };
   }
@@ -39,6 +40,7 @@ export class OnlineClient {
     }
     this.disconnect(true);
     this.url = target;
+    this.pingSamples = [];
     this.connecting = true;
     this.emit('onStatus', 'connecting', target);
 
@@ -59,8 +61,9 @@ export class OnlineClient {
       this.emit('onStatus', 'connected', target);
       this.send({ type: 'hello', name: this.profile.name, country: this.profile.country });
       this.sendPing();
+      setTimeout(() => { if (this.ws === ws && this.connected) this.sendPing(); }, 600);
       clearInterval(this.pingTimer);
-      this.pingTimer = setInterval(() => this.sendPing(), 3000);
+      this.pingTimer = setInterval(() => this.sendPing(), 2000);
     });
 
     ws.addEventListener('message', (ev) => {
@@ -79,7 +82,11 @@ export class OnlineClient {
           break;
         case 'pong':
           if (typeof msg.t === 'number') {
-            this.pingMs = Math.max(1, Math.round(performance.now() - msg.t));
+            const raw = Math.max(1, Math.round(performance.now() - msg.t));
+            this.pingSamples.push(raw);
+            if (this.pingSamples.length > 3) this.pingSamples.shift();
+            const sorted = this.pingSamples.slice().sort((a, b) => a - b);
+            this.pingMs = sorted[Math.floor(sorted.length / 2)];
             this.emit('onPing', this.pingMs);
           }
           break;

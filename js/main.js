@@ -4,7 +4,7 @@ import { Game3D, SPEEDS, getContextualShots } from './game.js?v=13';
 import { Renderer3D } from './render3d.js?v=13';
 import { Sound } from './audio.js?v=13';
 import { BOT_LIST, BOT_ROSTER, DIFF_TIERS } from './ai.js?v=13';
-import { OnlineClient, defaultWsUrl, isStaticHost } from './net.js?v=14';
+import { OnlineClient, defaultWsUrl, isStaticHost } from './net.js?v=15';
 import {
   STAT_KEYS,
   STAT_MIN,
@@ -371,7 +371,12 @@ const online = new OnlineClient({
     dom.netDot.className = 'net-dot';
     if (state === 'connected') {
       dom.netDot.classList.add('ok');
-      dom.netStatus.textContent = 'Đã kết nối máy chủ';
+      const regionLabel = info && info.includes('smash-arena-27-sg')
+        ? 'Đã kết nối · Singapore'
+        : info && (info.includes('localhost') || info.includes('127.0.0.1'))
+          ? 'Đã kết nối · Local'
+          : 'Đã kết nối máy chủ';
+      dom.netStatus.textContent = regionLabel;
       dom.onlineError.textContent = '';
     } else if (state === 'connecting') {
       dom.netDot.classList.add('wait');
