@@ -1,0 +1,1435 @@
+'use strict';
+import {
+  PH,
+  clamp,
+  lerp,
+  randn,
+  netHeightAt,
+  wearToDragMul,
+  isInSingles,
+  checkServeBox,
+  closestBoundaryDist,
+  stepShuttle3D,
+  simulate3D,
+  solveShot3D,
+} from './physics.js';
+import { Player3D, KITS, SW } from './player.js';
+import { AIController3D, BOT_ROSTER, DIFF_TIERS } from './ai.js';
+import { Sound } from './audio.js';
+
+/* ============================================================
+   Logic trận đấu 3D chuẩn BWF:
+   - Kéo lưới (netCross), Tạt cầu (drive), Đập/Phông/Nâng/Bỏ nhỏ/Chặn lưới
+   - 8 tay vợt Bot với độ khó công bằng (Tập chơi / Dễ / Vừa / Khó) & độ mỏi
+   - Thay cầu 2 ngưỡng: <90% bấm/ấn T yêu cầu thay, <50% tự động thay
+   - Highlight tự động, IRS Hawk-Eye, đồng bộ Online 1v1
+   ============================================================ */
+export const SPEEDS = { slow: 0.7, normal: 0.86, fast: 1.0 };
+
+export const SHOTS = {
+  clear:      { angles: [50, 46, 54, 42, 60, 38], v: 70, clear: 0.25, wear: 1.15, label: 'Phông cầu' },
+  lift:       { angles: [58, 64, 52, 70, 46],     v: 70, clear: 0.30, wear: 1.05, label: 'Nâng cầu' },
+  drive:      { angles: [3, 6, 0, 10, 14, 18],    v: 49, clear: 0.055, wear: 1.45, label: 'Tạt cầu' },
+  push:       { angles: [6, 11, 2, 16, 22, 28],   v: 33, clear: 0.07, wear: 0.90, label: 'Đẩy cầu' },
+  drop:       { angles: [2, 8, -4, 14, 20, 26],   v: 26, clear: 0.075, wear: 0.75, label: 'Bỏ nhỏ' },
+  net:        { angles: [44, 34, 54, 24, 64, 72], v: 13.5, clear: 0.035, wear: 0.65, label: 'Bỏ lưới' },
+  netCross:   { angles: [36, 28, 44, 22, 52],     v: 15, clear: 0.025, wear: 0.85, label: 'Kéo lưới' },
+  smash:      { speed: 53, clear: 0.07,           wear: 2.65, label: 'Đập cầu' },
+  kill:       { speed: 40, clear: 0.05,           wear: 2.00, label: 'Chặn lưới' },
+  serveHigh:  { angles: [60, 56, 64, 52],         v: 68, clear: 0.65, wear: 0.70, label: 'Giao cao' },
+  serveShort: { angles: [22, 27, 17, 32, 37],     v: 19, clear: 0.05, wear: 0.55, label: 'Giao ngắn' },
+  serveFlick: { angles: [34, 38, 30, 42],         v: 58, clear: 0.18, wear: 0.85, label: 'Giao nhanh' },
+};
+
+/**
+ * Chọn nhãn, icon, màu sắc & intent phù hợp theo tình huống thực tế trên sân
+ * cho cụm 4 nút kỹ năng tinh gọn: attack (K), mid (J), soft (L), main (Space).
+ */
+export function getContextualShots(game, side = 0, moveX = 0) {
+  const p = game.players[side] || game.players[0];
+  const sh = game.shuttle;
+
+  if (game.state === 'serve' && game.server && game.server.side === side) {
+    return {
+      attack: { intent: 'attack', label: 'Giao nhanh', icon: 'drive', theme: 'cyan' },
+      mid:    { intent: 'high',   label: 'Giao cao',   icon: 'lift',  theme: 'blue' },
+      soft:   { intent: 'soft',   label: 'Giao ngắn',  icon: 'drop',  theme: 'violet' },
+      main:   { intent: 'high',   label: 'Giao cầu',   icon: 'serve', theme: 'mint' },
+    };
+  }
+
+  const comingToMe = !!(
+    game.state === 'rally' &&
+    sh &&
+    sh.inFlight &&
+    !sh.netted &&
+    game.lastHitter !== p &&
+    p.ownSide(sh.z)
+  );
+  const nearNet = Math.abs(p.z) < 2.95 || (comingToMe && Math.abs(sh.z) < 2.65);
+  const highBall = comingToMe ? sh.y > 1.85 : Math.abs(p.z) >= 3.2;
+  const sidePull = Math.abs(moveX) > 0.25 || Math.abs(p.x) > 0.7;
+
+  let attack, mid, soft, main;
+
+  if (nearNet) {
+    attack = comingToMe && sh.y > PH.NET_H + 0.12
+      ? { intent: 'attack', label: 'Chặn lưới', icon: 'smash', theme: 'orange' }
+      : { intent: 'drive',  label: 'Đẩy sâu',   icon: 'drive', theme: 'cyan' };
+    mid = { intent: 'drive', label: 'Tạt cầu', icon: 'drive', theme: 'cyan' };
+    soft = sidePull
+      ? { intent: 'netCross', label: 'Kéo lưới', icon: 'netCross', theme: 'teal' }
+      : { intent: 'soft',     label: 'Bỏ lưới',  icon: 'drop',     theme: 'teal' };
+    main = { intent: 'high', label: 'Nâng cầu', icon: 'lift', theme: 'mint' };
+  } else {
+    attack = highBall
+      ? { intent: 'attack', label: 'Đập cầu', icon: 'smash', theme: 'orange' }
+      : { intent: 'drive',  label: 'Tạt cầu', icon: 'drive', theme: 'cyan' };
+    mid = highBall
+      ? { intent: 'drive', label: 'Tạt cầu',  icon: 'drive', theme: 'cyan' }
+      : { intent: 'high',  label: 'Nâng cầu', icon: 'lift',  theme: 'blue' };
+    soft = { intent: 'soft', label: 'Bỏ nhỏ',    icon: 'drop', theme: 'violet' };
+    main = { intent: 'high', label: 'Phông cầu', icon: 'lift', theme: 'mint' };
+  }
+
+  return { attack, mid, soft, main };
+}
+
+export class Game3D {
+  constructor(ui = {}) {
+    this.ui = ui;
+    this.settings = {
+      playerName: 'Trần Minh Khoa',
+      diff: 'easy',
+      botId: 'lindan',
+      points: 21,
+      games: 1,
+      speed: 'normal',
+      quality: 'smooth',
+      hint: true,
+      sound: true,
+      assist: false,
+      autoHighlight: true,
+      camera: 'broadcast',
+    };
+    this.players = [
+      new Player3D(0, { name: this.settings.playerName, country: 'VN', kit: KITS.red, maxSpeed: 5.65 }),
+      new Player3D(1, { name: BOT_ROSTER.lindan.name, country: BOT_ROSTER.lindan.country, kit: BOT_ROSTER.lindan.kit }),
+    ];
+    this.ai = [
+      new AIController3D(this.players[0], 'normal', 'lcw'),
+      new AIController3D(this.players[1], 'easy', 'lindan'),
+    ];
+    this.shuttle = {
+      x: 0, y: 1.1, z: 2.3,
+      vx: 0, vy: 0, vz: 0,
+      ox: 0, oy: -1, oz: 0,
+      inFlight: false, held: true, dropping: false, netted: false, cord: false, landed: false,
+    };
+    this.shuttleModel = 'Sunex S90';
+    this.shuttleWear = 100;
+    this.pendingShuttleRequest = false;
+    this.serveHeight = 1.082;
+    this.aimX = 0;
+    this.aimZ = -4.2;
+    this.fx = { rings: [], marks: [], texts: [], shake: 0, netWobble: 0, trailReset: 0 };
+    this.input = { moveX: 0, moveZ: 0, jump: false, swing: null, swingAge: 0 };
+    this.time = 0;
+    this.paused = false;
+
+    this.online = {
+      active: false,
+      isHost: false,
+      localSide: 0,
+      roomCode: '',
+      pingMs: 0,
+      remoteInput: { moveX: 0, moveZ: 0, jump: false, swing: null, swingAge: 0, aimX: 0, aimZ: 4.1 },
+    };
+
+    this.replayFrames = [];
+    this.lastRallyFrames = [];
+    this.highlights = [];
+    this.nextHighlightId = 1;
+    this.replayAcc = 0;
+    this.replaying = false;
+    this.replayTime = 0;
+    this.replayClip = null;
+    this.replayHighlight = false;
+    this.replaySpeedNow = 0.5;
+    this.replayFromAuto = false;
+    this.reelQueue = [];
+    this.pendingAutoHighlight = null;
+    this.autoHighlightTimer = 0;
+    this.resetRallyStats();
+
+    this.irs = [2, 2];
+    this.canChallenge = false;
+    this.challengeTimer = 0;
+    this.irsActive = false;
+    this.irsTimer = 0;
+    this.lastCall = null;
+
+    this.newMatch(true);
+  }
+
+  isHuman(p) {
+    if (this.demo) return false;
+    if (this.online.active) return true;
+    return p === this.players[0];
+  }
+  isLocalHuman(p) {
+    if (this.demo) return false;
+    const side = this.online.active ? this.online.localSide : 0;
+    return p.side === side;
+  }
+  other(p) { return this.players[1 - p.side]; }
+  get wearMul() { return wearToDragMul(this.shuttleWear); }
+  get tier() { return DIFF_TIERS[this.settings.diff] || DIFF_TIERS.easy; }
+  sfx(name, v) { Sound.play(name, v); }
+
+  resetRallyStats() {
+    this.rallyMaxSpeed = 0;
+    this.rallyMaxKmh = 0;
+    this.rallyJumpSmash = false;
+    this.rallyNetCord = false;
+    this.rallyHadDrop = false;
+    this.rallyHadNetCross = false;
+    this.rallyHadDrive = false;
+    this.rallyPeakIdx = 0;
+    this.rallyPeakShot = '';
+    this.rallyLastShot = '';
+  }
+
+  applyProfile() {
+    if (this.online.active) return;
+    const bot = BOT_ROSTER[this.settings.botId] || BOT_ROSTER.lindan;
+    const tier = DIFF_TIERS[this.settings.diff] || DIFF_TIERS.easy;
+
+    this.players[0].name = this.demo ? 'Lee Chong Wei' : (this.settings.playerName || 'Trần Minh Khoa');
+    this.players[0].country = this.demo ? 'MY' : 'VN';
+    this.players[0].kit = KITS.red;
+    this.players[0].heightScale = 1.0;
+    this.players[0].staminaDrainMul = 0.85;
+    this.players[0].maxSpeed = this.demo ? 5.2 : tier.humanSpeed;
+
+    this.players[1].name = bot.name;
+    this.players[1].country = bot.country;
+    this.players[1].kit = bot.kit;
+
+    this.ai[0].setConfig(this.demo ? 'normal' : 'easy', 'lcw');
+    this.ai[1].setConfig(this.demo ? 'normal' : this.settings.diff, this.settings.botId);
+  }
+
+  newMatch(demo = false) {
+    this.online.active = false;
+    this.online.isHost = false;
+    this.online.localSide = 0;
+    this.online.roomCode = '';
+    this.demo = demo;
+    this.resetMatchState(demo ? (Math.random() < 0.5 ? 0 : 1) : 0);
+  }
+
+  startOnlineMatch({ isHost, localSide, roomCode, opponent, settings }) {
+    this.demo = false;
+    this.online.active = true;
+    this.online.isHost = !!isHost;
+    this.online.localSide = localSide === 1 ? 1 : 0;
+    this.online.roomCode = roomCode || '';
+    this.online.remoteInput = { moveX: 0, moveZ: 0, jump: false, swing: null, swingAge: 0, aimX: 0, aimZ: 4.1 };
+
+    if (settings) {
+      if (settings.points === 11 || settings.points === 21) this.settings.points = settings.points;
+      if (settings.games === 1 || settings.games === 3) this.settings.games = settings.games;
+      if (SPEEDS[settings.speed]) this.settings.speed = settings.speed;
+    }
+
+    const me = { name: this.settings.playerName || 'Trần Minh Khoa', country: 'VN' };
+    const opp = opponent || { name: 'Đối thủ Online', country: 'VN' };
+    const p0Info = this.online.localSide === 0 ? me : opp;
+    const p1Info = this.online.localSide === 1 ? me : opp;
+
+    this.players[0].name = p0Info.name;
+    this.players[0].country = p0Info.country || 'VN';
+    this.players[0].kit = KITS.red;
+    this.players[0].maxSpeed = 5.5;
+    this.players[0].heightScale = 1.0;
+
+    this.players[1].name = p1Info.name;
+    this.players[1].country = p1Info.country || 'VN';
+    this.players[1].kit = KITS.blue;
+    this.players[1].maxSpeed = 5.5;
+    this.players[1].heightScale = 1.0;
+
+    this.aimX = 0;
+    this.aimZ = this.online.localSide === 0 ? -4.1 : 4.1;
+    this.resetMatchState(0);
+  }
+
+  leaveOnlineMatch() {
+    this.online.active = false;
+    this.online.isHost = false;
+    this.online.localSide = 0;
+    this.online.roomCode = '';
+  }
+
+  resetMatchState(serverIdx = 0) {
+    this.score = [0, 0];
+    this.games = [0, 0];
+    this.irs = [2, 2];
+    this.gameNo = 1;
+    this.gameScores = [];
+    this.stats = [0, 1].map(() => ({ smash: 0, fastest: 0, winners: 0, errors: 0, shots: 0 }));
+    this.longest = 0;
+    this.matchOver = false;
+    this.pendingNewGame = false;
+    this.shuttleWear = 100;
+    this.pendingShuttleRequest = false;
+    this.serveHeight = 1.082;
+    this.replaying = false;
+    this.replayClip = null;
+    this.replayHighlight = false;
+    this.reelQueue = [];
+    this.pendingAutoHighlight = null;
+    this.lastRallyFrames = [];
+    this.highlights = [];
+    this.nextHighlightId = 1;
+    this.irsActive = false;
+    this.canChallenge = false;
+    this.lastCall = null;
+    this.applyProfile();
+    this.players[0].stamina = 100;
+    this.players[1].stamina = 100;
+    this.server = this.players[serverIdx] || this.players[0];
+    this.input.swing = null;
+    this.input.moveX = 0;
+    this.input.moveZ = 0;
+    this.ui.onHighlights && this.ui.onHighlights(this, null);
+    this.setupServe();
+  }
+
+  serveCourt() {
+    return this.score[this.server.side] % 2 === 0 ? 'phải' : 'trái';
+  }
+
+  setupServe() {
+    // Tự động thay cầu khi độ mòn < 50% hoặc khi người chơi đã bấm yêu cầu lúc đang rally (< 90%)
+    if (this.shuttleWear < 50) {
+      this.shuttleWear = 100;
+      this.pendingShuttleRequest = false;
+      this.sfx('click');
+      this.ui.onShuttle && this.ui.onShuttle(this, true, 'auto');
+      if (this.online.active && this.online.isHost) {
+        this.ui.onNetEvent && this.ui.onNetEvent('shuttle', { changed: true, wear: 100, mode: 'auto' });
+      }
+    } else if (this.pendingShuttleRequest) {
+      this.shuttleWear = 100;
+      this.pendingShuttleRequest = false;
+      this.sfx('click');
+      this.ui.onShuttle && this.ui.onShuttle(this, true, 'requested');
+      if (this.online.active && this.online.isHost) {
+        this.ui.onNetEvent && this.ui.onNetEvent('shuttle', { changed: true, wear: 100, mode: 'requested' });
+      }
+    }
+
+    const s = this.server;
+    const r = this.other(s);
+    const even = this.score[s.side] % 2 === 0;
+    const sX = s.rightX * (even ? 1.08 : -1.08);
+    const rX = -sX;
+    const sZ = s.side === 0 ? PH.SHORT_Z + 0.34 : -(PH.SHORT_Z + 0.34);
+    const rZ = -sZ * 1.65;
+
+    // Hồi một phần thể lực giữa các pha (không hồi đầy 100% để bot thực sự đuối sau rally dài!)
+    s.recoverBetweenPoints(26);
+    r.recoverBetweenPoints(26);
+
+    s.reset(sX, sZ, false);
+    r.reset(rX, rZ, false);
+    s.locked = true;
+    r.locked = true;
+    s.holding = true;
+
+    Object.assign(this.shuttle, {
+      held: true, inFlight: false, dropping: false, netted: false, cord: false, landed: false,
+      vx: 0, vy: 0, vz: 0, ox: 0, oy: -1, oz: 0,
+    });
+    this.state = 'serve';
+    this.serving = false;
+    this.serveTimer = 0.85 + Math.random() * 0.55;
+    this.rally = 0;
+    this.lastHitter = null;
+    this.lastShot = null;
+    this.path = null;
+    this.isServeShot = false;
+    this.canChallenge = false;
+    this.irsActive = false;
+    this.pendingAutoHighlight = null;
+    this.replayFrames = [];
+    this.resetRallyStats();
+    this.fx.trailReset++;
+    this.attachShuttle();
+    this.ai.forEach((a) => a.reset());
+    this.ui.onScore && this.ui.onScore(this);
+  }
+
+  attachShuttle() {
+    const p = this.server;
+    this.shuttle.x = p.x - p.rightX * 0.28;
+    this.shuttle.y = p.y + 1.18 * (p.heightScale || 1);
+    this.shuttle.z = p.z + p.dirZ * 0.36;
+    this.shuttle.ox = 0;
+    this.shuttle.oy = -1;
+    this.shuttle.oz = 0;
+  }
+
+  requestChangeShuttle() {
+    if (this.shuttleWear >= 90) {
+      this.ui.onShuttle && this.ui.onShuttle(this, false, 'fresh');
+      return { ok: false, reason: 'fresh' };
+    }
+    if (this.online.active && !this.online.isHost) {
+      this.ui.onNetAction && this.ui.onNetAction('change_shuttle');
+      return { ok: true, reason: 'sent' };
+    }
+    if (this.state === 'rally') {
+      this.pendingShuttleRequest = true;
+      this.sfx('click');
+      this.ui.onShuttle && this.ui.onShuttle(this, false, 'pending');
+      return { ok: true, reason: 'pending' };
+    }
+    this.shuttleWear = 100;
+    this.pendingShuttleRequest = false;
+    this.sfx('click');
+    this.ui.onShuttle && this.ui.onShuttle(this, true, 'requested');
+    if (this.online.active && this.online.isHost) {
+      this.ui.onNetEvent && this.ui.onNetEvent('shuttle', { changed: true, wear: 100, mode: 'requested' });
+    }
+    return { ok: true, reason: 'changed' };
+  }
+
+  changeShuttle() {
+    return this.requestChangeShuttle().ok;
+  }
+
+  requestSwing(p, intent) {
+    if (this.replaying || this.irsActive) return false;
+    if (this.state === 'serve') {
+      if (p !== this.server) return true;
+      if (this.serving) return false;
+      if (!p.startSwing(intent, null, true, this.wearMul)) return false;
+      this.serving = true;
+      this.serveIntent = intent;
+      p.holding = false;
+      Object.assign(this.shuttle, {
+        held: false,
+        dropping: true,
+        x: p.x + p.rightX * 0.18,
+        y: p.y + 1.12,
+        z: p.z + p.dirZ * 0.46,
+        vx: 0, vy: 0, vz: 0,
+      });
+      return true;
+    }
+    if (this.state !== 'rally') return true;
+    const sh = this.shuttle;
+    const target = sh.inFlight && this.lastHitter !== p && !sh.netted ? sh : null;
+    return p.startSwing(intent, target, false, this.wearMul);
+  }
+
+  updateLocalAim(dt) {
+    const side = this.online.active ? this.online.localSide : 0;
+    const p = this.players[side];
+    const targetX = clamp(this.input.moveX * 2.15 + (p.x * -0.18), -2.35, 2.35);
+    let targetZ;
+    if (side === 0) {
+      targetZ = this.input.moveZ < -0.1 ? -5.85 : this.input.moveZ > 0.1 ? -1.45 : -4.1;
+    } else {
+      targetZ = this.input.moveZ > 0.1 ? 5.85 : this.input.moveZ < -0.1 ? 1.45 : 4.1;
+    }
+    const k = 1 - Math.exp(-dt * 7.5);
+    this.aimX = lerp(this.aimX, targetX, k);
+    this.aimZ = lerp(this.aimZ, targetZ, k);
+  }
+
+  controlHuman(dt) {
+    const p = this.players[0];
+    const inp = this.input;
+    this.updateLocalAim(dt);
+    if (!this.online.active && this.settings.assist && Math.hypot(inp.moveX, inp.moveZ) < 0.05 && this.state === 'rally') {
+      this.ai[0].update(dt, this, true);
+    } else {
+      p.moveX = inp.moveX;
+      p.moveZ = inp.moveZ;
+    }
+    if (inp.jump) {
+      p.wantJump = true;
+      inp.jump = false;
+    }
+    if (inp.swing) {
+      if (this.requestSwing(p, inp.swing)) inp.swing = null;
+      else if ((inp.swingAge += dt) > 0.2) inp.swing = null;
+    }
+  }
+
+  controlRemoteGuest(dt) {
+    const p = this.players[1];
+    const r = this.online.remoteInput;
+    p.moveX = clamp(r.moveX || 0, -1, 1);
+    p.moveZ = clamp(r.moveZ || 0, -1, 1);
+    if (r.jump) {
+      p.wantJump = true;
+      r.jump = false;
+    }
+    if (r.swing) {
+      if (this.requestSwing(p, r.swing)) r.swing = null;
+      else if ((r.swingAge += dt) > 0.2) r.swing = null;
+    }
+  }
+
+  setRemoteInput(data = {}) {
+    const r = this.online.remoteInput;
+    if (typeof data.moveX === 'number') r.moveX = clamp(data.moveX, -1, 1);
+    if (typeof data.moveZ === 'number') r.moveZ = clamp(data.moveZ, -1, 1);
+    if (typeof data.aimX === 'number') r.aimX = clamp(data.aimX, -2.5, 2.5);
+    if (typeof data.aimZ === 'number') r.aimZ = clamp(data.aimZ, 0.6, 6.5);
+    if (data.jump) r.jump = true;
+    if (data.swing) { r.swing = data.swing; r.swingAge = 0; }
+    if (data.action === 'change_shuttle') this.requestChangeShuttle();
+  }
+
+  update(dt) {
+    if (this.replaying) {
+      const frames = this.replayClip ? this.replayClip.frames : this.lastRallyFrames;
+      if (!frames || !frames.length) {
+        this.stopReplay();
+        return;
+      }
+      let spd = 0.5;
+      if (this.replayClip) {
+        const curIdx = this.replayTime * 30;
+        const dPeak = Math.abs(curIdx - this.replayClip.peakIdx);
+        spd = dPeak < 14 ? 0.36 : 0.78;
+      }
+      this.replaySpeedNow = spd;
+      this.replayTime += dt * spd;
+      if (this.replayTime >= frames.length / 30) {
+        if (this.reelQueue.length > 0) this.playClipInternal(this.reelQueue.shift(), false, true);
+        else this.stopReplay();
+      }
+      return;
+    }
+
+    if (this.online.active && !this.online.isHost) {
+      this.time += dt;
+      this.updateLocalAim(dt);
+      const s = this.shuttle;
+      if (s.inFlight && !s.netted) {
+        stepShuttle3D(s, dt * 0.65, this.wearMul);
+        this.orient(dt, s.vx, s.vy, s.vz);
+      }
+      if (this.state === 'rally' || this.serving) {
+        this.replayAcc += dt;
+        if (this.replayAcc >= 1 / 30) {
+          this.replayAcc = 0;
+          this.recordFrame();
+        }
+      }
+      this.updateFx(dt);
+      return;
+    }
+
+    this.time += dt;
+    if (this.irsActive) {
+      this.irsTimer -= dt;
+      if (this.irsTimer <= 0) this.resolveIRS();
+      this.updateFx(dt);
+      return;
+    }
+
+    if (this.demo) {
+      this.ai[0].update(dt, this);
+      this.ai[1].update(dt, this);
+    } else if (this.online.active) {
+      this.controlHuman(dt);
+      this.controlRemoteGuest(dt);
+    } else {
+      this.controlHuman(dt);
+      this.ai[1].update(dt, this);
+    }
+
+    if (this.state === 'serve' && !this.serving && !this.isHuman(this.server)) {
+      this.serveTimer -= dt;
+      if (this.serveTimer <= 0) {
+        const r = Math.random();
+        this.requestSwing(this.server, r < 0.55 ? 'soft' : r < 0.88 ? 'high' : 'attack');
+      }
+    }
+
+    for (const p of this.players) p.update(dt);
+    this.updateShuttle(dt);
+    this.checkHits();
+
+    if (this.state === 'rally' || this.serving || (this.state === 'point' && this.pointTimer > 0.7)) {
+      this.replayAcc += dt;
+      if (this.replayAcc >= 1 / 30) {
+        this.replayAcc = 0;
+        this.recordFrame();
+      }
+    }
+
+    if (this.state === 'point') {
+      if (this.pendingAutoHighlight && !this.irsActive && !this.online.active) {
+        this.autoHighlightTimer -= dt;
+        if (this.autoHighlightTimer <= 0) {
+          const clip = this.pendingAutoHighlight;
+          this.pendingAutoHighlight = null;
+          this.startReplay(clip, { auto: true });
+          return;
+        }
+      }
+      if (this.canChallenge) {
+        this.challengeTimer -= dt;
+        if (this.challengeTimer <= 0) this.canChallenge = false;
+      }
+      this.pointTimer -= dt;
+      if (this.pointTimer <= 0) this.nextPoint();
+    }
+    this.updateFx(dt);
+  }
+
+  recordFrame() {
+    const snapP = (p) => ({
+      x: p.x, y: p.y, z: p.z, vx: p.vx, vy: p.vy, vz: p.vz,
+      gait: p.gait, lunge: p.lunge, facingLean: p.facingLean, onGround: p.onGround,
+      sw: p.getSwingState(),
+    });
+    const spd = Math.hypot(this.shuttle.vx, this.shuttle.vy, this.shuttle.vz);
+    this.replayFrames.push({
+      sx: this.shuttle.x, sy: this.shuttle.y, sz: this.shuttle.z,
+      ox: this.shuttle.ox, oy: this.shuttle.oy, oz: this.shuttle.oz,
+      inFlight: this.shuttle.inFlight,
+      speed: spd,
+      shot: this.lastShot || '',
+      p0: snapP(this.players[0]),
+      p1: snapP(this.players[1]),
+    });
+    if (this.replayFrames.length > 210) this.replayFrames.shift();
+  }
+
+  getReplayFrame() {
+    if (!this.replaying) return null;
+    const frames = this.replayClip ? this.replayClip.frames : this.lastRallyFrames;
+    if (!frames || !frames.length) return null;
+    const idx = clamp(Math.floor(this.replayTime * 30), 0, frames.length - 1);
+    return frames[idx];
+  }
+
+  evaluateHighlight(winner, reason, gameWon, matchWon, dist) {
+    if (this.replayFrames.length < 12) return null;
+    let rating = 0;
+    let badge = '';
+    let title = '';
+
+    if (matchWon) {
+      rating += 52;
+      badge = 'MATCH POINT';
+      title = `${winner.name} kết thúc trận đấu`;
+    } else if (gameWon) {
+      rating += 38;
+      badge = 'GAME POINT';
+      title = `${winner.name} giành ván ${this.gameNo}`;
+    }
+
+    if (this.rallyJumpSmash && reason === 'in') {
+      rating += 62;
+      badge = 'NHẢY ĐẬP';
+      title = `Nhảy đập sấm sét ${this.rallyMaxKmh} km/h`;
+    } else if (this.rallyMaxKmh >= 245 && reason === 'in') {
+      rating += 50;
+      if (!badge || badge === 'GAME POINT') {
+        badge = 'SIÊU ĐẬP';
+        title = `Cú đập uy lực ${this.rallyMaxKmh} km/h`;
+      }
+    } else if (this.rallyMaxKmh >= 210 && reason === 'in') {
+      rating += 24;
+    }
+
+    if (this.rally >= 10) {
+      rating += 52;
+      if (!badge || rating < 95) {
+        badge = 'SIÊU RALLY';
+        title = `Chuỗi ${this.rally} chạm mãn nhãn`;
+      }
+    } else if (this.rally >= 6) {
+      rating += 28;
+      if (!badge) {
+        badge = 'RALLY DÀI';
+        title = `Chuỗi ${this.rally} chạm gay cấn`;
+      }
+    }
+
+    if (this.rallyNetCord) {
+      rating += 42;
+      if (!badge) {
+        badge = 'CHẠM LƯỚI';
+        title = 'Cầu chạm mép lưới ngoạn mục';
+      }
+    }
+
+    if (this.rallyHadNetCross && reason === 'in') {
+      rating += 38;
+      if (!badge) {
+        badge = 'KÉO LƯỚI';
+        title = 'Pha kéo lưới xoáy chéo hiểm hóc';
+      }
+    } else if (this.rallyHadDrive && reason === 'in' && this.rallyMaxKmh >= 150) {
+      rating += 32;
+      if (!badge) {
+        badge = 'TẠT CẦU';
+        title = `Pha tạt cầu tốc độ ${this.rallyMaxKmh} km/h`;
+      }
+    } else if (this.rallyHadDrop && reason === 'in' && this.rally >= 4) {
+      rating += 32;
+      if (!badge) {
+        badge = 'KỸ THUẬT';
+        title = 'Pha bỏ nhỏ / bỏ lưới ghi điểm';
+      }
+    }
+
+    if (reason === 'in' && dist <= 0.22) {
+      rating += 35;
+      if (!badge) {
+        badge = 'SÁT BIÊN';
+        title = `Đường cầu sát biên (${(dist * 100).toFixed(0)} cm)`;
+      }
+    }
+
+    if (this.rally >= 5 && reason === 'in' && rating < 46) {
+      rating += 22;
+      if (!badge) {
+        badge = 'PHA HAY';
+        title = `Pha ghi điểm ${this.rally} chạm của ${winner.name}`;
+      }
+    }
+
+    if (rating < 46) return null;
+    if (!badge) badge = 'HIGHLIGHT';
+    if (!title) title = `${winner.name} ghi điểm (${this.rally} chạm)`;
+
+    const raw = this.replayFrames;
+    const maxLen = 180;
+    const trimStart = Math.max(0, raw.length - maxLen);
+    const frames = raw.slice(trimStart);
+    const peakIdx = clamp(this.rallyPeakIdx - trimStart, 0, Math.max(0, frames.length - 1));
+
+    const clip = {
+      id: this.nextHighlightId++,
+      badge,
+      title,
+      subtitle: `Ván ${this.gameNo} · Tỉ số ${this.score[0]}–${this.score[1]} · ${this.rally} chạm${this.rallyMaxKmh >= 120 ? ` · ${this.rallyMaxKmh} km/h` : ''}`,
+      rating,
+      score: [...this.score],
+      gameNo: this.gameNo,
+      rally: this.rally,
+      maxKmh: this.rallyMaxKmh,
+      winnerName: winner.name,
+      winnerSide: winner.side,
+      frames,
+      peakIdx,
+    };
+
+    if (!this.demo) {
+      this.highlights.push(clip);
+      if (this.highlights.length > 12) {
+        let minIdx = 0;
+        for (let i = 1; i < this.highlights.length - 1; i++) {
+          if (this.highlights[i].rating < this.highlights[minIdx].rating) minIdx = i;
+        }
+        this.highlights.splice(minIdx, 1);
+      }
+      this.ui.onHighlights && this.ui.onHighlights(this, clip);
+    }
+    return clip;
+  }
+
+  playClipInternal(clip, auto = false, inReel = false) {
+    this.replaying = true;
+    this.replayTime = 0;
+    this.replayClip = clip || null;
+    this.replayHighlight = !!clip;
+    this.replayFromAuto = !!auto;
+    this.replaySpeedNow = clip ? 0.78 : 0.5;
+    this.fx.trailReset++;
+    this.ui.onReplay && this.ui.onReplay(this, true, { clip, auto, inReel });
+  }
+
+  startReplay(clip = null, opts = {}) {
+    if (this.irsActive) return false;
+    const targetClip = clip || null;
+    const frames = targetClip ? targetClip.frames : this.lastRallyFrames;
+    if (!frames || frames.length < 10) return false;
+    this.reelQueue = [];
+    this.pendingAutoHighlight = null;
+    if (!opts.auto) this.sfx('click');
+    this.playClipInternal(targetClip, !!opts.auto, false);
+    return true;
+  }
+
+  startHighlightReel(startIdx = 0) {
+    if (!this.highlights.length || this.irsActive) return false;
+    const list = this.highlights.slice(startIdx);
+    if (!list.length) return false;
+    const first = list.shift();
+    this.reelQueue = list;
+    this.pendingAutoHighlight = null;
+    this.sfx('click');
+    this.playClipInternal(first, false, true);
+    return true;
+  }
+
+  stopReplay() {
+    if (!this.replaying) return;
+    const wasAuto = this.replayFromAuto;
+    this.replaying = false;
+    this.replayClip = null;
+    this.replayHighlight = false;
+    this.replayFromAuto = false;
+    this.reelQueue = [];
+    this.fx.trailReset++;
+    if (wasAuto && this.state === 'point') {
+      this.pointTimer = Math.min(this.pointTimer, 0.35);
+    }
+    this.ui.onReplay && this.ui.onReplay(this, false);
+  }
+
+  checkHits() {
+    for (const p of this.players) {
+      const sw = p.swing;
+      if (!sw || sw.hit || sw.missed) continue;
+      if (!sw.whoosh && sw.t >= sw.tc - Math.min(SW.STRIKE, sw.tc * 0.6)) {
+        sw.whoosh = true;
+        this.sfx('whoosh', sw.fam === 'over' ? 1 : 0.6);
+      }
+      if (sw.serve) {
+        if (sw.t >= sw.tc && this.state === 'serve') {
+          sw.hit = true;
+          this.doServe(p);
+        }
+        continue;
+      }
+      // Trợ lực tầm với & timing cho người chơi ở mức Tập chơi / Dễ
+      const bonus = !this.online.active && this.isLocalHuman(p) ? (this.tier.humanHitBonus || 0) : 0;
+      if (sw.t < sw.tc - (0.085 + bonus * 0.08)) continue;
+      if (sw.t > sw.tc + (0.075 + bonus * 0.08)) {
+        sw.missed = true;
+        continue;
+      }
+      const sh = this.shuttle;
+      if (this.state !== 'rally' || !sh.inFlight || this.lastHitter === p || sh.netted || !p.ownSide(sh.z)) continue;
+      const hs = p.heightScale || 1;
+      const horiz = Math.hypot(p.x - sh.x, p.z - sh.z);
+      const dy = Math.abs(sh.y - (p.y + 1.38 * hs));
+      const rp = p.getRacketWorldPos();
+      const rd = Math.hypot(rp.x - sh.x, rp.y - sh.y, rp.z - sh.z);
+      const maxRd = 0.94 * hs + bonus * 0.5;
+      const maxH = 1.34 * hs + bonus * 0.55;
+      if (rd < maxRd || (horiz < maxH && dy < 1.58 * hs + bonus * 0.35 && sh.y <= p.y + 3.0 * hs)) {
+        sw.hit = true;
+        this.doHit(p, sw, Math.min(rd, horiz * 0.65));
+      }
+    }
+  }
+
+  doServe(p) {
+    const key = { high: 'serveHigh', soft: 'serveShort', attack: 'serveFlick', drive: 'serveFlick', netCross: 'serveShort' }[this.serveIntent] || 'serveShort';
+    const baseH = key === 'serveShort' ? 1.072 : key === 'serveFlick' ? 1.118 : 1.088;
+    this.serveHeight = clamp(baseH + randn() * 0.022, 1.02, 1.142);
+
+    const s = this.shuttle;
+    s.y = this.serveHeight;
+    const even = this.score[p.side] % 2 === 0;
+    const targetXSign = p.side === 0 ? (even ? -1 : 1) : (even ? 1 : -1);
+    const receiverSign = p.side === 0 ? -1 : 1;
+    let tx, tz;
+    if (key === 'serveShort') {
+      tx = targetXSign * (0.5 + Math.random() * 0.55);
+      tz = receiverSign * (PH.SHORT_Z + 0.34 + Math.random() * 0.42);
+    } else if (key === 'serveFlick') {
+      tx = targetXSign * (1.1 + Math.random() * 0.95);
+      tz = receiverSign * (PH.LONG_D_Z - 0.15 + Math.random() * 0.45);
+    } else {
+      tx = targetXSign * (0.7 + Math.random() * 0.9);
+      tz = receiverSign * (PH.HALF_L - 0.55 + Math.random() * 0.3);
+    }
+    const sigma = this.isHuman(p) ? 0.08 : this.ai[p.side].lv.sigma * 0.25;
+    this.launch(p, key, s.x, s.y, s.z, tx, tz, 0.94, sigma, false);
+    this.state = 'rally';
+    this.serving = false;
+    this.isServeShot = true;
+    this.serverScoreSnapshot = this.score[p.side];
+    this.players.forEach((pl) => { pl.locked = false; });
+    this.sfx('hit', 0.35);
+    this.ui.onServe && this.ui.onServe(this, this.serveHeight);
+    if (this.online.active && this.online.isHost) {
+      this.ui.onNetEvent && this.ui.onNetEvent('serve', { height: this.serveHeight });
+    }
+  }
+
+  doHit(p, sw, d) {
+    const sh = this.shuttle;
+    const fam = sw.fam;
+    const intent = sw.intent;
+    const timingQ = clamp((sw.tc - 0.05) / 0.1, 0, 1);
+    const q = clamp(1 - d / 1.25, 0, 1) * 0.65 + timingQ * 0.35;
+    const human = this.isHuman(p);
+    const sigma = human ? 0.08 + (1 - q) * 0.38 : this.ai[p.side].lv.sigma * (1.12 - q * 0.32);
+    const H = sh.y;
+    const distNet = Math.abs(sh.z);
+
+    let key;
+    if (intent === 'netCross') {
+      key = distNet < 3.4 ? 'netCross' : 'drop';
+    } else if (intent === 'drive') {
+      if (H > PH.NET_H + 0.22 && distNet < 2.2) key = 'kill';
+      else if (H < 1.05 && distNet < 2.7) key = 'push';
+      else key = 'drive';
+    } else if (fam === 'over') {
+      key = intent === 'attack' && H > 1.85 ? 'smash' : intent === 'soft' ? 'drop' : 'clear';
+    } else if (fam === 'forehand' || fam === 'backhand') {
+      if (intent === 'attack') key = H > PH.NET_H + 0.18 && distNet < 2.2 ? 'kill' : 'drive';
+      else if (intent === 'soft') {
+        const pushSide = this.isLocalHuman(p) ? this.input.moveX : (this.online.active && p.side === 1 ? this.online.remoteInput.moveX : 0);
+        key = distNet < 2.7 && Math.abs(pushSide) > 0.3 ? 'netCross' : (distNet < 2.3 ? 'net' : 'drop');
+      } else key = 'clear';
+    } else {
+      if (intent === 'attack') key = H > PH.NET_H + 0.12 && distNet < 1.9 ? 'kill' : 'push';
+      else if (intent === 'soft') {
+        const pushSide = this.isLocalHuman(p) ? this.input.moveX : (this.online.active && p.side === 1 ? this.online.remoteInput.moveX : 0);
+        key = distNet < 2.8 && Math.abs(pushSide) > 0.3 ? 'netCross' : (distNet < 2.6 ? 'net' : 'drop');
+      } else key = 'lift';
+    }
+
+    let tx, tz;
+    if (this.online.active && p.side === 1) {
+      const r = this.online.remoteInput;
+      tx = r.aimX;
+      if (key === 'netCross') {
+        tx = -(sh.x >= 0 ? 1 : -1) * (1.75 + Math.random() * 0.55);
+        tz = 0.72 + Math.random() * 0.45;
+      } else if (key === 'clear' || key === 'lift') tz = clamp(r.aimZ > 3 ? r.aimZ : 5.85, 4.6, 6.4);
+      else if (key === 'smash') tz = clamp(3.2 - (r.moveZ * 1.1), 2.0, 5.4);
+      else if (key === 'kill') tz = 2.4;
+      else if (key === 'drive' || key === 'push') tz = 4.65;
+      else if (key === 'drop') tz = 1.75;
+      else tz = 0.95;
+    } else if (human) {
+      tx = this.aimX;
+      if (key === 'netCross') {
+        const sideFrom = Math.abs(sh.x) > 0.35 ? Math.sign(sh.x) : -Math.sign(this.input.moveX || 1);
+        tx = clamp(-sideFrom * (1.85 + Math.random() * 0.45), -2.35, 2.35);
+        tz = -0.68 - Math.random() * 0.48;
+      } else if (key === 'clear' || key === 'lift') tz = clamp(this.aimZ < -3 ? this.aimZ : -5.85, -6.4, -4.6);
+      else if (key === 'smash') tz = clamp(-3.2 + (this.input.moveZ * 1.1), -5.4, -2.0);
+      else if (key === 'kill') tz = -2.4;
+      else if (key === 'drive' || key === 'push') tz = clamp(-4.7 + (this.input.moveZ * 0.6), -5.5, -3.5);
+      else if (key === 'drop') tz = -1.75;
+      else tz = -0.95;
+    } else {
+      const tgt = this.ai[p.side].chooseTarget(this, key);
+      tx = tgt.tx;
+      tz = tgt.tz;
+    }
+
+    const jump = !p.onGround && fam === 'over';
+    this.isServeShot = false;
+    const speed = this.launch(p, key, sh.x, sh.y, sh.z, tx, tz, q, sigma, jump);
+
+    const kmh = Math.round(speed * 3.6);
+    if (kmh > this.rallyMaxKmh) {
+      this.rallyMaxKmh = kmh;
+      this.rallyMaxSpeed = speed;
+      this.rallyPeakIdx = this.replayFrames.length;
+      this.rallyPeakShot = key;
+    }
+    if (jump && (key === 'smash' || key === 'kill')) {
+      this.rallyJumpSmash = true;
+      this.rallyPeakIdx = this.replayFrames.length;
+      this.rallyPeakShot = key;
+    }
+    if (key === 'netCross') {
+      this.rallyHadNetCross = true;
+      this.rallyPeakIdx = this.replayFrames.length;
+    } else if (key === 'drive') {
+      this.rallyHadDrive = true;
+    } else if ((key === 'net' || key === 'drop') && distNet < 2.2) {
+      this.rallyHadDrop = true;
+    }
+    this.rallyLastShot = key;
+
+    const st = this.stats[p.side];
+    st.shots++;
+    const isSmash = key === 'smash' || key === 'kill';
+    if (isSmash) {
+      st.smash++;
+      st.fastest = Math.max(st.fastest, kmh);
+      this.sfx('smash');
+      this.fx.shake = Math.max(this.fx.shake, jump ? 0.95 : 0.65);
+      this.fx.rings.push({ x: sh.x, y: sh.y, z: sh.z, r: 0.14, life: 0.45, max: 0.45, color: '#fde68a' });
+      this.fx.texts.push({ x: sh.x, y: sh.y + 0.5, z: sh.z, str: `${jump ? 'NHẢY ĐẬP ' : ''}${kmh} km/h`, color: '#fb923c', life: 1.0, max: 1.0 });
+    } else if (key === 'netCross') {
+      this.sfx('soft', 0.45);
+      this.fx.texts.push({ x: sh.x, y: sh.y + 0.42, z: sh.z, str: 'Kéo lưới!', color: '#5eead4', life: 0.85, max: 0.85 });
+    } else if (key === 'drive') {
+      this.sfx('hit', 0.85);
+      this.fx.texts.push({ x: sh.x, y: sh.y + 0.42, z: sh.z, str: `Tạt cầu ${kmh} km/h`, color: '#38bdf8', life: 0.85, max: 0.85 });
+    } else {
+      const power = key === 'clear' || key === 'lift' ? 0.65 : 0.3;
+      this.sfx(power > 0.5 ? 'hit' : 'soft', power);
+    }
+
+    if (this.isLocalHuman(p) && !isSmash && key !== 'netCross' && key !== 'drive') {
+      const lbl = q > 0.74 ? ['Hoàn hảo!', '#4ade80'] : q > 0.46 ? ['Tốt', '#fde68a'] : ['Vội', '#cbd5e1'];
+      this.fx.texts.push({ x: p.x, y: p.y + 2.35, z: p.z, str: lbl[0], color: lbl[1], life: 0.7, max: 0.7 });
+    }
+    this.ui.onShot && this.ui.onShot(this, p, key, speed);
+    if (this.online.active && this.online.isHost) {
+      this.ui.onNetEvent && this.ui.onNetEvent('shot', { side: p.side, key, speed, kmh, jump, x: sh.x, y: sh.y, z: sh.z, q });
+    }
+  }
+
+  launch(p, key, x0, y0, z0, tx, tz, q, sigma, jump) {
+    const spec = SHOTS[key];
+    const jitterX = randn() * sigma * 0.42;
+    const jitterZ = randn() * sigma * 0.58;
+    const aimX = clamp(tx + jitterX, -3.2, 3.2);
+    const aimZ = p.side === 0 ? clamp(tz + jitterZ, -7.25, -0.52) : clamp(tz + jitterZ, 0.52, 7.25);
+
+    const sol = solveShot3D(x0, y0, z0, aimX, aimZ, spec, this.wearMul, q, jump);
+    const err = 1 - q;
+    const sc = 1 + randn() * err * 0.02;
+    const vx = sol.vx * sc;
+    const vy = sol.vy * sc;
+    const vz = sol.vz * sc;
+
+    Object.assign(this.shuttle, {
+      x: x0, y: y0, z: z0,
+      vx, vy, vz,
+      inFlight: true, held: false, dropping: false, netted: false, cord: false, landed: false,
+    });
+    const prevWear = this.shuttleWear;
+    this.shuttleWear = Math.max(15, this.shuttleWear - (spec.wear || 0.8));
+    this.lastHitter = p;
+    this.rally++;
+    this.lastShot = key;
+    this.recomputePath();
+    this.ai.forEach((a) => a.onHit(a.p === p));
+    if (Math.floor(prevWear) !== Math.floor(this.shuttleWear)) {
+      this.ui.onShuttle && this.ui.onShuttle(this, false, 'wear');
+    }
+    return Math.hypot(vx, vy, vz);
+  }
+
+  recomputePath() {
+    const s = this.shuttle;
+    const r = simulate3D(s.x, s.y, s.z, s.vx, s.vy, s.vz, this.wearMul, 7, true);
+    r.t0 = this.time;
+    this.path = r;
+  }
+
+  orient(dt, vx, vy, vz) {
+    const m = Math.hypot(vx, vy, vz);
+    if (m < 0.02) return;
+    const k = Math.min(1, dt * 15);
+    const s = this.shuttle;
+    s.ox = lerp(s.ox, vx / m, k);
+    s.oy = lerp(s.oy, vy / m, k);
+    s.oz = lerp(s.oz, vz / m, k);
+    const om = Math.hypot(s.ox, s.oy, s.oz) || 1;
+    s.ox /= om; s.oy /= om; s.oz /= om;
+  }
+
+  updateShuttle(dt) {
+    const s = this.shuttle;
+    if (s.held) { this.attachShuttle(); return; }
+    if (s.dropping) { s.vy -= PH.G * dt; s.y = Math.max(0.5, s.y + s.vy * dt); return; }
+    if (!s.inFlight) return;
+
+    const px = s.x, py = s.y, pz = s.z;
+    stepShuttle3D(s, dt, this.wearMul);
+
+    if (!s.netted && pz !== s.z && pz * s.z <= 0) {
+      const fr = (0 - pz) / (s.z - pz);
+      const xc = px + (s.x - px) * fr;
+      const yc = py + (s.y - py) * fr;
+      const nh = netHeightAt(xc);
+      if (Math.abs(xc) <= PH.HALF_W + 0.08 && yc < nh && yc > 0) {
+        if (yc > nh - 0.05 && !s.cord) {
+          s.cord = true;
+          s.vx *= 0.35;
+          s.vz *= 0.32;
+          s.vy = Math.abs(s.vy) * 0.25 + 0.65;
+          s.y = nh + 0.02;
+          this.rallyNetCord = true;
+          this.rallyPeakIdx = this.replayFrames.length;
+          this.sfx('net');
+          this.fx.netWobble = 1.0;
+          this.fx.texts.push({ x: xc, y: 2.15, z: 0, str: 'Chạm mép lưới!', color: '#e2e8f0', life: 0.9, max: 0.9 });
+          this.recomputePath();
+          this.ai.forEach((a) => { if (a.p !== this.lastHitter) a.onReplan(); });
+        } else {
+          s.netted = true;
+          s.z = pz;
+          s.vz = -s.vz * 0.14;
+          s.vx *= 0.25;
+          s.vy *= 0.22;
+          this.sfx('net');
+          this.fx.netWobble = 1.35;
+        }
+      }
+    }
+    this.orient(dt, s.vx, s.vy, s.vz);
+    if (s.y <= 0) {
+      s.y = 0;
+      this.onLand();
+    }
+  }
+
+  onLand() {
+    const s = this.shuttle;
+    s.inFlight = false;
+    s.landed = true;
+    s.vx = 0; s.vy = 0; s.vz = 0;
+    this.shuttleWear = Math.max(15, this.shuttleWear - 0.45);
+    this.sfx('land');
+
+    const hitter = this.lastHitter;
+    if (!hitter) return;
+    const opp = this.other(hitter);
+    const x = s.x;
+    const z = s.z;
+    const dist = closestBoundaryDist(x, z, this.isServeShot, hitter.side, this.serverScoreSnapshot || 0);
+
+    let trueWinner, trueReason;
+    if (s.netted || (hitter.side === 0 ? z > 0 : z < 0)) {
+      trueWinner = opp;
+      trueReason = 'net';
+    } else if (this.isServeShot) {
+      const box = checkServeBox(x, z, hitter.side, this.serverScoreSnapshot || 0);
+      if (box === 'in') { trueWinner = hitter; trueReason = 'in'; }
+      else { trueWinner = opp; trueReason = box; }
+    } else if (isInSingles(x, z)) {
+      trueWinner = hitter;
+      trueReason = 'in';
+    } else {
+      trueWinner = opp;
+      trueReason = 'out';
+    }
+
+    let calledWinner = trueWinner;
+    let calledReason = trueReason;
+    const canIRS = !this.demo && !this.online.active && trueReason !== 'net' && dist <= 0.36;
+    if (canIRS && this.irs[0] > 0 && trueWinner.side === 0 && dist <= 0.14 && Math.random() < 0.38) {
+      calledWinner = this.players[1];
+      calledReason = trueReason === 'in' ? 'out' : 'in';
+    }
+
+    this.lastCall = {
+      x, z, dist,
+      trueWinner, trueReason,
+      calledWinner, calledReason,
+      overturned: calledWinner !== trueWinner,
+      prevScore: [...this.score],
+      prevServer: this.server,
+    };
+
+    this.endRally(calledWinner, calledReason, x, z, canIRS && calledWinner.side === 1 && this.irs[0] > 0, dist);
+  }
+
+  endRally(winner, reason, x, z, offerIRS, dist = 1) {
+    if (this.state !== 'rally') return;
+    this.state = 'point';
+    this.pointTimer = offerIRS ? 3.5 : 1.75;
+    this.canChallenge = !!offerIRS;
+    this.challengeTimer = offerIRS ? 3.2 : 0;
+
+    this.lastRallyFrames = this.replayFrames.slice();
+    const hitter = this.lastHitter;
+    this.score[winner.side]++;
+    if (reason === 'in') this.stats[winner.side].winners++;
+    else if (hitter) this.stats[hitter.side].errors++;
+    this.longest = Math.max(this.longest, this.rally);
+    this.fx.marks.push({ x, z, ok: reason === 'in', life: offerIRS ? 4.0 : 2.1 });
+    this.server = winner;
+
+    const { gameWon, matchWon } = this.checkWin(winner);
+    const clip = this.evaluateHighlight(winner, reason, gameWon, matchWon, dist);
+
+    if (gameWon) this.pointTimer = offerIRS ? 3.8 : 2.4;
+    if (!this.demo && !this.online.active && this.settings.autoHighlight && !offerIRS && !matchWon && clip && clip.rating >= 62) {
+      this.pendingAutoHighlight = clip;
+      this.autoHighlightTimer = gameWon ? 1.45 : 1.05;
+      this.pointTimer = Math.max(this.pointTimer, 2.2);
+    }
+
+    this.sfx(reason === 'in' && !this.demo ? 'cheer' : 'point');
+    this.ui.onPoint && this.ui.onPoint(this, winner, reason, gameWon, matchWon);
+    this.ui.onScore && this.ui.onScore(this);
+    if (this.online.active && this.online.isHost) {
+      this.ui.onNetEvent && this.ui.onNetEvent('point', {
+        winnerSide: winner.side, reason, x, z, gameWon, matchWon,
+        score: [...this.score], games: [...this.games], stats: this.stats, longest: this.longest,
+      });
+    }
+  }
+
+  checkWin(winner) {
+    const T = this.settings.points;
+    const cap = T === 21 ? 30 : 15;
+    const a = this.score[winner.side];
+    const b = this.score[1 - winner.side];
+    const gameWon = (a >= T && a - b >= 2) || a >= cap;
+    let matchWon = false;
+    if (gameWon) {
+      this.pendingWinner = winner;
+      const need = this.demo ? 1 : Math.ceil(this.settings.games / 2);
+      if (this.games[winner.side] + 1 >= need) matchWon = true;
+    }
+    return { gameWon, matchWon };
+  }
+
+  requestIRS() {
+    if (!this.canChallenge || this.irsActive || this.irs[0] <= 0 || !this.lastCall) return false;
+    this.canChallenge = false;
+    this.pendingAutoHighlight = null;
+    this.irsActive = true;
+    this.irsTimer = 2.6;
+    this.sfx('hawk');
+    this.ui.onIRS && this.ui.onIRS(this, 'start', this.lastCall);
+    return true;
+  }
+
+  resolveIRS() {
+    this.irsActive = false;
+    const c = this.lastCall;
+    if (!c) return;
+    if (c.overturned) {
+      this.score = [...c.prevScore];
+      this.score[c.trueWinner.side]++;
+      this.server = c.trueWinner;
+      this.fx.marks.push({ x: c.x, z: c.z, ok: c.trueReason === 'in', life: 2.2 });
+      this.sfx('cheer');
+      this.ui.onIRS && this.ui.onIRS(this, 'overturn', c);
+    } else {
+      this.irs[0] = Math.max(0, this.irs[0] - 1);
+      this.ui.onIRS && this.ui.onIRS(this, 'upheld', c);
+    }
+    this.pointTimer = 1.4;
+    this.ui.onScore && this.ui.onScore(this);
+  }
+
+  nextPoint() {
+    const T = this.settings.points;
+    const cap = T === 21 ? 30 : 15;
+    const w = this.server;
+    const a = this.score[w.side];
+    const b = this.score[1 - w.side];
+    const gameWon = (a >= T && a - b >= 2) || a >= cap;
+    if (gameWon) {
+      this.games[w.side]++;
+      this.gameScores.push([...this.score]);
+      const need = this.demo ? 1 : Math.ceil(this.settings.games / 2);
+      this.sfx('whistle');
+      if (this.games[w.side] >= need) {
+        this.matchOver = true;
+        this.matchWinner = w;
+        if (this.demo) this.newMatch(true);
+        else {
+          this.state = 'over';
+          this.ui.onMatchOver && this.ui.onMatchOver(this);
+          if (this.online.active && this.online.isHost) {
+            this.ui.onNetEvent && this.ui.onNetEvent('match_over', {
+              winnerSide: w.side, gameScores: this.gameScores, stats: this.stats, longest: this.longest,
+            });
+          }
+        }
+        return;
+      }
+      this.score = [0, 0];
+      this.irs = [2, 2];
+      this.gameNo++;
+      this.players[0].stamina = 100;
+      this.players[1].stamina = 100;
+    }
+    this.setupServe();
+  }
+
+  isGamePoint(side) {
+    const T = this.settings.points;
+    const cap = T === 21 ? 30 : 15;
+    const a = this.score[side] + 1;
+    const b = this.score[1 - side];
+    return (a >= T && a - b >= 2) || a >= cap;
+  }
+
+  // ---------------- Đồng bộ mạng Online ----------------
+  getNetState() {
+    const serP = (p) => ({
+      x: +p.x.toFixed(3), y: +p.y.toFixed(3), z: +p.z.toFixed(3),
+      vx: +p.vx.toFixed(2), vy: +p.vy.toFixed(2), vz: +p.vz.toFixed(2),
+      st: Math.round(p.stamina),
+      g: +p.gait.toFixed(2),
+      l: +p.lunge.toFixed(2),
+      fl: +p.facingLean.toFixed(2),
+      og: p.onGround ? 1 : 0,
+      sw: p.swing ? { fam: p.swing.fam, t: +p.swing.t.toFixed(3), tc: +p.swing.tc.toFixed(3), sideSign: p.swing.sideSign } : null,
+    });
+    const s = this.shuttle;
+    return {
+      t: +this.time.toFixed(3),
+      st: this.state,
+      srv: this.server.side,
+      sving: this.serving ? 1 : 0,
+      r: this.rally,
+      ls: this.lastShot || '',
+      lh: this.lastHitter ? this.lastHitter.side : -1,
+      sc: [...this.score],
+      gm: [...this.games],
+      gn: this.gameNo,
+      w: +this.shuttleWear.toFixed(1),
+      sh: +this.serveHeight.toFixed(3),
+      p: [serP(this.players[0]), serP(this.players[1])],
+      b: {
+        x: +s.x.toFixed(3), y: +s.y.toFixed(3), z: +s.z.toFixed(3),
+        vx: +s.vx.toFixed(2), vy: +s.vy.toFixed(2), vz: +s.vz.toFixed(2),
+        ox: +s.ox.toFixed(2), oy: +s.oy.toFixed(2), oz: +s.oz.toFixed(2),
+        f: s.inFlight ? 1 : 0, h: s.held ? 1 : 0, d: s.dropping ? 1 : 0, n: s.netted ? 1 : 0,
+      },
+      lp: this.path ? { lx: +this.path.landX.toFixed(2), lz: +this.path.landZ.toFixed(2) } : null,
+      nw: +this.fx.netWobble.toFixed(2),
+    };
+  }
+
+  applyNetState(snap) {
+    if (!snap || !this.online.active || this.online.isHost) return;
+    const prevRally = this.rally;
+    const prevScore = `${this.score[0]}-${this.score[1]}-${this.gameNo}`;
+    const prevWear = Math.round(this.shuttleWear);
+
+    this.state = snap.st;
+    this.server = this.players[snap.srv] || this.players[0];
+    this.serving = !!snap.sving;
+    this.rally = snap.r || 0;
+    this.lastShot = snap.ls || '';
+    this.lastHitter = snap.lh >= 0 ? this.players[snap.lh] : null;
+    if (Array.isArray(snap.sc)) this.score = snap.sc;
+    if (Array.isArray(snap.gm)) this.games = snap.gm;
+    if (typeof snap.gn === 'number') this.gameNo = snap.gn;
+    if (typeof snap.w === 'number') this.shuttleWear = snap.w;
+    if (typeof snap.sh === 'number') this.serveHeight = snap.sh;
+    if (typeof snap.nw === 'number') this.fx.netWobble = Math.max(this.fx.netWobble, snap.nw);
+
+    for (let i = 0; i < 2; i++) {
+      const sp = snap.p && snap.p[i];
+      const p = this.players[i];
+      if (!sp || !p) continue;
+      p.x = sp.x; p.y = sp.y; p.z = sp.z;
+      p.vx = sp.vx; p.vy = sp.vy; p.vz = sp.vz;
+      p.stamina = sp.st;
+      p.gait = sp.g;
+      p.lunge = sp.l;
+      p.facingLean = sp.fl;
+      p.onGround = !!sp.og;
+      p.swing = sp.sw ? { fam: sp.sw.fam, t: sp.sw.t, tc: sp.sw.tc, sideSign: sp.sw.sideSign } : null;
+    }
+
+    if (snap.b) {
+      const b = snap.b;
+      Object.assign(this.shuttle, {
+        x: b.x, y: b.y, z: b.z,
+        vx: b.vx, vy: b.vy, vz: b.vz,
+        ox: b.ox, oy: b.oy, oz: b.oz,
+        inFlight: !!b.f, held: !!b.h, dropping: !!b.d, netted: !!b.n,
+      });
+    }
+    this.path = snap.lp ? { landX: snap.lp.lx, landZ: snap.lp.lz } : null;
+
+    const newScore = `${this.score[0]}-${this.score[1]}-${this.gameNo}`;
+    if (newScore !== prevScore || this.rally !== prevRally) {
+      this.ui.onScore && this.ui.onScore(this);
+    }
+    if (Math.round(this.shuttleWear) !== prevWear) {
+      this.ui.onShuttle && this.ui.onShuttle(this, false, 'wear');
+    }
+  }
+
+  applyNetEvent(event, data = {}) {
+    if (!this.online.active || this.online.isHost) return;
+    if (event === 'serve') {
+      this.sfx('hit', 0.35);
+      this.serveHeight = data.height || this.serveHeight;
+      this.ui.onServe && this.ui.onServe(this, this.serveHeight);
+      this.replayFrames = [];
+      this.resetRallyStats();
+      this.fx.trailReset++;
+    } else if (event === 'shot') {
+      const isSmash = data.key === 'smash' || data.key === 'kill';
+      if (isSmash) {
+        this.sfx('smash');
+        this.fx.shake = Math.max(this.fx.shake, data.jump ? 0.95 : 0.65);
+        this.fx.rings.push({ x: data.x, y: data.y, z: data.z, r: 0.14, life: 0.45, max: 0.45, color: '#fde68a' });
+        this.fx.texts.push({ x: data.x, y: data.y + 0.5, z: data.z, str: `${data.jump ? 'NHẢY ĐẬP ' : ''}${data.kmh} km/h`, color: '#fb923c', life: 1.0, max: 1.0 });
+        if (data.kmh > this.rallyMaxKmh) {
+          this.rallyMaxKmh = data.kmh;
+          this.rallyJumpSmash = !!data.jump;
+          this.rallyPeakIdx = this.replayFrames.length;
+        }
+      } else if (data.key === 'netCross') {
+        this.sfx('soft', 0.45);
+        this.fx.texts.push({ x: data.x, y: data.y + 0.42, z: data.z, str: 'Kéo lưới!', color: '#5eead4', life: 0.85, max: 0.85 });
+      } else if (data.key === 'drive') {
+        this.sfx('hit', 0.85);
+        this.fx.texts.push({ x: data.x, y: data.y + 0.42, z: data.z, str: `Tạt cầu ${data.kmh} km/h`, color: '#38bdf8', life: 0.85, max: 0.85 });
+      } else {
+        this.sfx(data.key === 'clear' || data.key === 'lift' ? 'hit' : 'soft', 0.55);
+      }
+      this.ui.onShot && this.ui.onShot(this, this.players[data.side], data.key, data.speed);
+    } else if (event === 'point') {
+      this.lastRallyFrames = this.replayFrames.slice();
+      if (data.score) this.score = data.score;
+      if (data.games) this.games = data.games;
+      if (data.stats) this.stats = data.stats;
+      if (typeof data.longest === 'number') this.longest = data.longest;
+      this.fx.marks.push({ x: data.x || 0, z: data.z || 0, ok: data.reason === 'in', life: 2.1 });
+      const winner = this.players[data.winnerSide] || this.players[0];
+      this.evaluateHighlight(winner, data.reason, data.gameWon, data.matchWon, 1);
+      this.sfx(data.reason === 'in' ? 'cheer' : 'point');
+      this.ui.onPoint && this.ui.onPoint(this, winner, data.reason, data.gameWon, data.matchWon);
+      this.ui.onScore && this.ui.onScore(this);
+    } else if (event === 'shuttle') {
+      this.shuttleWear = data.wear ?? 100;
+      this.pendingShuttleRequest = false;
+      this.ui.onShuttle && this.ui.onShuttle(this, !!data.changed, data.mode || 'requested');
+    } else if (event === 'match_over') {
+      this.state = 'over';
+      this.matchOver = true;
+      this.matchWinner = this.players[data.winnerSide] || this.players[0];
+      this.gameScores = data.gameScores || this.gameScores;
+      this.stats = data.stats || this.stats;
+      this.longest = data.longest ?? this.longest;
+      this.sfx('whistle');
+      this.ui.onMatchOver && this.ui.onMatchOver(this);
+    }
+  }
+
+  updateFx(dt) {
+    const fx = this.fx;
+    for (const r of fx.rings) { r.r += dt * 3.8; r.life -= dt; }
+    fx.rings = fx.rings.filter((r) => r.life > 0);
+    for (const m of fx.marks) m.life -= dt;
+    fx.marks = fx.marks.filter((m) => m.life > 0);
+    for (const t of fx.texts) { t.y += dt * 0.55; t.life -= dt; }
+    fx.texts = fx.texts.filter((t) => t.life > 0);
+    fx.shake = Math.max(0, fx.shake - dt * 3.2);
+    fx.netWobble = Math.max(0, fx.netWobble - dt * 2.5);
+  }
+}

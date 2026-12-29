@@ -1,0 +1,265 @@
+'use strict';
+/* ============================================================
+   Vật lý cầu lông 3D chuẩn BWF (tối ưu hiệu năng cao)
+   - Trục x: ngang sân (-3.05 .. +3.05 m)
+   - Trục y: chiều cao hướng lên (m)
+   - Trục z: dọc sân (-6.70 .. +6.70 m), lưới ở z = 0
+     Side 0 (bạn): z > 0, đánh về -z
+     Side 1 (đối thủ): z < 0, đánh về +z
+   - Lực cản khí động bậc 2 (F = -k|v|v), vận tốc rơi giới hạn ~6.8 m/s.
+   - Bộ giải góc/tốc độ dùng mặt phẳng 2D (r, y) với bước RK2 1/36s,
+     nhanh gấp ~12× so với lặp 3D đầy đủ để triệt tiêu giật lag khi đánh.
+   ============================================================ */
+export const PH = {
+  G: 9.81,
+  VT: 6.8,
+  K: 9.81 / (6.8 * 6.8),
+  COURT_W: 6.10,
+  HALF_W: 3.05,
+  SINGLES_W: 5.18,
+  SINGLES_HALF_W: 2.59,
+  COURT_L: 13.40,
+  HALF_L: 6.70,
+  NET_Z: 0,
+  NET_H: 1.55,
+  NET_H_CENTER: 1.524,
+  SHORT_Z: 1.98,
+  LONG_D_Z: 5.94,
+  SERVE_LIMIT: 1.15,
+  STEP: 1 / 90,
+};
+
+export const DEG = Math.PI / 180;
+export const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
+export const lerp = (a, b, t) => a + (b - a) * t;
+export const randn = () => {
+  let u = 0, v = 0;
+  while (!u) u = Math.random();
+  while (!v) v = Math.random();
+  return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v);
+};
+export const angNear = (a, b) => a + ((((b - a) % (Math.PI * 2)) + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
+export const netHeightAt = (x) => PH.NET_H_CENTER + (PH.NET_H - PH.NET_H_CENTER) * Math.min(1, Math.abs(x) / PH.HALF_W);
+export const wearToDragMul = (wear) => 1 + (clamp(100 - wear, 0, 80) / 100) * 0.14;
+
+/** Kiểm tra điểm rơi trong sân đơn. */
+export function isInSingles(x, z) {
+  return Math.abs(x) <= PH.SINGLES_HALF_W && Math.abs(z) <= PH.HALF_L;
+}
+
+/** Khoảng cách gần nhất tới đường biên sân đơn (âm = trong sân, dương = ngoài sân). */
+export function signedDistSingles(x, z) {
+  const dx = Math.abs(x) - PH.SINGLES_HALF_W;
+  const dz = Math.abs(z) - PH.HALF_L;
+  if (dx <= 0 && dz <= 0) return Math.max(dx, dz);
+  return Math.hypot(Math.max(0, dx), Math.max(0, dz));
+}
+
+/** Khoảng cách gần nhất tới đường biên hợp lệ (dùng cho IRS). */
+export function closestBoundaryDist(x, z, isServe, serverSide, serverScore) {
+  if (!isServe) return Math.abs(signedDistSingles(x, z));
+  const receiverSign = serverSide === 0 ? -1 : 1;
+  const even = serverScore % 2 === 0;
+  const targetXSign = serverSide === 0 ? (even ? -1 : 1) : (even ? 1 : -1);
+  const dSide = Math.min(Math.abs(x), Math.abs(Math.abs(x) - PH.SINGLES_HALF_W));
+  const dX = x * targetXSign < 0 ? Math.abs(x) : dSide;
+  const az = z * receiverSign;
+  const dShort = Math.abs(az - PH.SHORT_Z);
+  const dBack = Math.abs(az - PH.HALF_L);
+  return Math.min(dX, dShort, dBack);
+}
+
+/** Kiểm tra ô giao bóng đơn hợp lệ. */
+export function checkServeBox(x, z, serverSide, serverScore) {
+  const receiverSign = serverSide === 0 ? -1 : 1;
+  const even = serverScore % 2 === 0;
+  const targetXSign = serverSide === 0 ? (even ? -1 : 1) : (even ? 1 : -1);
+  const az = z * receiverSign;
+  if (az < 0) return 'net';
+  if (az < PH.SHORT_Z) return 'serveShort';
+  if (az > PH.HALF_L) return 'serveOut';
+  if (Math.abs(x) > PH.SINGLES_HALF_W) return 'serveOut';
+  if (x * targetXSign < -0.02) return 'serveFault';
+  return 'in';
+}
+
+export function stepShuttle3D(s, dt, wearMul = 1) {
+  const v = Math.hypot(s.vx, s.vy, s.vz);
+  const k = PH.K * wearMul * v;
+  s.vx -= k * s.vx * dt;
+  s.vy -= (PH.G + k * s.vy) * dt;
+  s.vz -= k * s.vz * dt;
+  s.x += s.vx * dt;
+  s.y += s.vy * dt;
+  s.z += s.vz * dt;
+}
+
+/** Mô phỏng nhanh trong mặt phẳng thẳng đứng (r, y) bằng RK2 (dt = 1/36s). */
+function simPlane2D(y0, vr0, vy0, netR, wearMul = 1, maxT = 6.5) {
+  const dt = 1 / 36;
+  const halfDt = dt * 0.5;
+  const km = PH.K * wearMul;
+  const G = PH.G;
+  let r = 0, y = y0, vr = vr0, vy = vy0, t = 0, netY = null;
+
+  while (t < maxT) {
+    const pr = r, py = y;
+    const v1 = Math.hypot(vr, vy);
+    const k1 = km * v1;
+    const vrM = vr - k1 * vr * halfDt;
+    const vyM = vy - (G + k1 * vy) * halfDt;
+    const v2 = Math.hypot(vrM, vyM);
+    const k2 = km * v2;
+    r += vrM * dt;
+    y += vyM * dt;
+    vr -= k2 * vrM * dt;
+    vy -= (G + k2 * vyM) * dt;
+    t += dt;
+
+    if (netY === null && netR >= 0 && pr <= netR && r >= netR && r > pr) {
+      netY = py + (y - py) * ((netR - pr) / (r - pr));
+    }
+    if (y <= 0) {
+      const denom = py - y;
+      const f = denom > 1e-6 ? py / denom : 1;
+      return { landR: pr + (r - pr) * f, netY };
+    }
+  }
+  return { landR: r, netY };
+}
+
+/** Mô phỏng đường bay 3D cho dự đoán điểm rơi & AI (dt = 1/60s). */
+export function simulate3D(x0, y0, z0, vx, vy, vz, wearMul = 1, maxT = 7, record = false) {
+  const s = { x: x0, y: y0, z: z0, vx, vy, vz };
+  const dt = 1 / 60;
+  let t = 0, netY = null, netX = null, apex = y0, i = 0;
+  const pts = record ? [{ t: 0, x: x0, y: y0, z: z0, vx, vy, vz }] : null;
+  while (t < maxT) {
+    const px = s.x, py = s.y, pz = s.z;
+    stepShuttle3D(s, dt, wearMul);
+    t += dt;
+    i++;
+    if (s.y > apex) apex = s.y;
+    if (netY === null && pz !== s.z && pz * s.z <= 0) {
+      const f = (0 - pz) / (s.z - pz);
+      netY = py + (s.y - py) * f;
+      netX = px + (s.x - px) * f;
+    }
+    if (record && (i & 1) === 0) {
+      pts.push({ t, x: s.x, y: s.y, z: s.z, vx: s.vx, vy: s.vy, vz: s.vz });
+    }
+    if (s.y <= 0) {
+      const denom = py - s.y;
+      const f = denom > 1e-6 ? py / denom : 1;
+      const landX = px + (s.x - px) * f;
+      const landZ = pz + (s.z - pz) * f;
+      const landT = t - dt + dt * f;
+      if (record) pts.push({ t: landT, x: landX, y: 0, z: landZ, vx: s.vx, vy: s.vy, vz: s.vz });
+      return { landX, landZ, netY, netX, t: landT, apex, pts };
+    }
+  }
+  return { landX: s.x, landZ: s.z, netY, netX, t, apex, pts };
+}
+
+/** Giải tốc độ nhanh bằng mặt phẳng 2D theo danh sách góc ưu tiên. */
+export function solveByAngles3D(x0, y0, z0, tx, tz, angles, vMax, minClear, wearMul = 1) {
+  const dx = tx - x0;
+  const dz = tz - z0;
+  const Dt = Math.hypot(dx, dz);
+  const ux = Dt > 1e-4 ? dx / Dt : 0;
+  const uz = Dt > 1e-4 ? dz / Dt : -Math.sign(z0 || 1);
+  const netR = Math.abs(uz) > 1e-5 && z0 * uz < 0 ? -z0 / uz : -1;
+  const nh = netR >= 0 ? netHeightAt(x0 + netR * ux) : PH.NET_H;
+  let fallback = null;
+
+  for (let ai = 0; ai < angles.length; ai++) {
+    const aDeg = angles[ai];
+    const c = Math.cos(aDeg * DEG);
+    const s = Math.sin(aDeg * DEG);
+    let lo = 1, hi = vMax, v;
+    let r = simPlane2D(y0, c * hi, s * hi, netR, wearMul);
+    if (r.landR < Dt) {
+      v = hi;
+    } else {
+      for (let i = 0; i < 12; i++) {
+        const m = (lo + hi) * 0.5;
+        const rr = simPlane2D(y0, c * m, s * m, netR, wearMul);
+        if (rr.landR < Dt) lo = m;
+        else { hi = m; r = rr; }
+      }
+      v = hi;
+    }
+    const clear = r.netY === null ? -9 : r.netY - nh;
+    const sol = {
+      vx: ux * c * v,
+      vy: s * v,
+      vz: uz * c * v,
+      speed: v,
+      clear,
+      landX: x0 + ux * r.landR,
+      landZ: z0 + uz * r.landR,
+      angle: aDeg,
+    };
+    if (clear >= minClear) return sol;
+    if (!fallback || clear > fallback.clear) fallback = sol;
+  }
+  return fallback;
+}
+
+/** Giải góc chúc xuống nhanh cho cú đập/chặn/tạt tốc độ cố định. */
+export function solveSmash3D(x0, y0, z0, tx, tz, speed, minClear, wearMul = 1) {
+  const dx = tx - x0;
+  const dz = tz - z0;
+  const Dt = Math.hypot(dx, dz);
+  const ux = Dt > 1e-4 ? dx / Dt : 0;
+  const uz = Dt > 1e-4 ? dz / Dt : -Math.sign(z0 || 1);
+  const netR = Math.abs(uz) > 1e-5 && z0 * uz < 0 ? -z0 / uz : -1;
+  const nh = netR >= 0 ? netHeightAt(x0 + netR * ux) : PH.NET_H;
+  const run = (a) => simPlane2D(y0, Math.cos(a * DEG) * speed, Math.sin(a * DEG) * speed, netR, wearMul, 4.5);
+
+  let lo = -38, hi = 18, a, r;
+  const rHi = run(hi);
+  if (rHi.landR < Dt) { a = hi; r = rHi; }
+  else {
+    const rLo = run(lo);
+    if (rLo.landR > Dt) { a = lo; r = rLo; }
+    else {
+      r = rHi;
+      for (let i = 0; i < 11; i++) {
+        const m = (lo + hi) * 0.5;
+        const rr = run(m);
+        if (rr.landR < Dt) lo = m;
+        else { hi = m; r = rr; }
+      }
+      a = hi;
+    }
+  }
+  let clear = r.netY === null ? -9 : r.netY - nh;
+  let guard = 0;
+  while (clear < minClear && guard++ < 36) {
+    a += 0.7;
+    r = run(a);
+    clear = r.netY === null ? -9 : r.netY - nh;
+  }
+  const c = Math.cos(a * DEG);
+  const s = Math.sin(a * DEG);
+  return {
+    vx: ux * c * speed,
+    vy: s * speed,
+    vz: uz * c * speed,
+    speed,
+    clear,
+    landX: x0 + ux * r.landR,
+    landZ: z0 + uz * r.landR,
+    angle: a,
+  };
+}
+
+/** Giải quỹ đạo 3D cho bất kỳ thông số cú đánh nào. */
+export function solveShot3D(x0, y0, z0, tx, tz, shotSpec, wearMul = 1, quality = 1, jump = false) {
+  if (shotSpec.speed) {
+    const spd = shotSpec.speed * (0.82 + 0.18 * quality) * (jump ? 1.1 : 1);
+    return solveSmash3D(x0, y0, z0, tx, tz, spd, shotSpec.clear ?? 0.06, wearMul);
+  }
+  return solveByAngles3D(x0, y0, z0, tx, tz, shotSpec.angles, shotSpec.v, shotSpec.clear ?? 0.08, wearMul);
+}
