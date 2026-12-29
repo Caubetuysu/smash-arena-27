@@ -1,7 +1,7 @@
 'use strict';
 /* Âm thanh tổng hợp bằng Web Audio (không cần file)
-   Bao gồm hệ thống tiếng khán giả nhà thi đấu (gasp, cheer, roar, tension)
-   kết hợp DynamicsCompressor để không bị vỡ tiếng khi smash + hò reo cùng lúc */
+   Bao gồm hệ thống tiếng khán đài cổ vũ & vỗ tay rộn rã (lấy cảm hứng từ âm thanh
+   reo hò + tràng pháo tay nhà thi đấu sống động, không vỡ tiếng nhờ DynamicsCompressor) */
 export const Sound = {
   ctx: null,
   master: null,
@@ -19,26 +19,25 @@ export const Sound = {
       const AC = window.AudioContext || window.webkitAudioContext;
       this.ctx = new AC();
       this.master = this.ctx.createGain();
-      this.master.gain.value = 0.62;
+      this.master.gain.value = 0.64;
 
       this.compressor = this.ctx.createDynamicsCompressor();
       this.compressor.threshold.value = -14;
       this.compressor.knee.value = 18;
       this.compressor.ratio.value = 5;
-      this.compressor.attack.value = 0.005;
-      this.compressor.release.value = 0.18;
+      this.compressor.attack.value = 0.004;
+      this.compressor.release.value = 0.16;
 
       this.master.connect(this.compressor);
       this.compressor.connect(this.ctx.destination);
 
-      // Buffer white noise 3s
       const len = Math.floor(this.ctx.sampleRate * 3.0);
       const b = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
       const d = b.getChannelData(0);
       for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
       this.noise = b;
 
-      // Buffer pink noise 3s (Paul Kellet filter) tạo nền tiếng đám đông ấm & tự nhiên
+      // Pink noise 3s cho nền tiếng khán đài dày và ấm
       const pb = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
       const pd = pb.getChannelData(0);
       let b0 = 0, b1 = 0, b2 = 0, b3 = 0, b4 = 0, b5 = 0, b6 = 0;
@@ -104,14 +103,70 @@ export const Sound = {
     s.start(t0, Math.random() * 2.4);
     s.stop(tEnd + 0.06);
   },
+  /** Mô phỏng giọng reo hò "WOOO! / YEAAAH!" của khán giả thật qua 2 formant nguyên âm. */
+  vocalCheer(basePitch, pitchEnd, dur, vol, delay = 0) {
+    const c = this.ctx;
+    const t0 = c.currentTime + delay;
+    const atk = Math.min(0.22, dur * 0.2);
+    const rel = Math.min(0.65, dur * 0.42);
+    const tAtk = t0 + Math.max(0.04, atk);
+    const tHold = Math.max(tAtk + 0.03, t0 + dur - rel);
+    const tEnd = tHold + Math.max(0.08, rel);
+
+    const osc = c.createOscillator();
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(Math.max(90, basePitch), t0);
+    osc.frequency.exponentialRampToValueAtTime(Math.max(90, pitchEnd), tHold);
+    osc.frequency.exponentialRampToValueAtTime(Math.max(90, pitchEnd * 0.88), tEnd);
+
+    // Vibrato nhẹ tạo chất giọng người thật
+    const lfo = c.createOscillator();
+    const lfoG = c.createGain();
+    lfo.frequency.value = 5.2 + Math.random() * 1.4;
+    lfoG.gain.value = basePitch * 0.025;
+    lfo.connect(lfoG);
+    lfoG.connect(osc.frequency);
+
+    const f1 = c.createBiquadFilter();
+    f1.type = 'bandpass'; f1.Q.value = 3.2;
+    f1.frequency.setValueAtTime(480 + Math.random() * 140, t0);
+    f1.frequency.exponentialRampToValueAtTime(680 + Math.random() * 160, tHold);
+
+    const f2 = c.createBiquadFilter();
+    f2.type = 'bandpass'; f2.Q.value = 4.0;
+    f2.frequency.setValueAtTime(1100 + Math.random() * 260, t0);
+    f2.frequency.exponentialRampToValueAtTime(1750 + Math.random() * 320, tHold);
+
+    const g1 = c.createGain(); g1.gain.value = 0.62;
+    const g2 = c.createGain(); g2.gain.value = 0.42;
+
+    const env = c.createGain();
+    const peak = Math.max(0.0002, vol);
+    env.gain.setValueAtTime(0.0001, t0);
+    env.gain.exponentialRampToValueAtTime(peak, tAtk);
+    env.gain.setValueAtTime(peak * 0.85, tHold);
+    env.gain.exponentialRampToValueAtTime(0.0001, tEnd);
+
+    osc.connect(f1); osc.connect(f2);
+    f1.connect(g1); f2.connect(g2);
+    g1.connect(env); g2.connect(env);
+    env.connect(this.master);
+
+    osc.start(t0); lfo.start(t0);
+    osc.stop(tEnd + 0.06); lfo.stop(tEnd + 0.06);
+  },
+  /** Chùm tiếng vỗ tay 2 lớp (đập lòng bàn tay 1300-2800Hz + tiếng tách sắc 3600Hz). */
   clapBurst(count, spreadSec, vol, delay = 0) {
     if (!this.noise) return;
     for (let i = 0; i < count; i++) {
-      const jitter = (i / Math.max(1, count)) * spreadSec + Math.random() * Math.min(0.14, spreadSec * 0.25);
-      const freq = 1500 + Math.random() * 1000;
-      const dur = 0.032 + Math.random() * 0.024;
-      const v = vol * (0.6 + Math.random() * 0.55);
-      this.nz(freq, 1.4 + Math.random() * 1.1, dur, v, 'bandpass', 0.003, delay + jitter);
+      const jitter = (i / Math.max(1, count)) * spreadSec + Math.random() * Math.min(0.12, spreadSec * 0.22);
+      const freq = 1300 + Math.random() * 1500;
+      const dur = 0.028 + Math.random() * 0.026;
+      const v = vol * (0.55 + Math.random() * 0.6);
+      this.nz(freq, 1.3 + Math.random() * 1.2, dur, v, 'bandpass', 0.002, delay + jitter);
+      if (i % 2 === 0) {
+        this.nz(3500 + Math.random() * 700, 1.8, 0.018, v * 0.42, 'highpass', 0.002, delay + jitter + 0.006);
+      }
     }
   },
   tone(f0, f1, dur, vol, type = 'sine', delay = 0) {
@@ -156,47 +211,61 @@ export const Sound = {
         this.tone(1320, 1320, 0.18, 0.07, 'sine', 0.09);
         break;
       case 'cheer': {
-        const s = Math.max(0.5, Math.min(1.2, p));
-        this.crowdFormant(460, 620, 1.6, 1.35, 0.22 * s, 0, 0.16, 0.55);
-        this.crowdFormant(1080, 1320, 2.1, 1.25, 0.14 * s, 0.04, 0.18, 0.5);
-        this.clapBurst(5, 0.9, 0.08 * s, 0.12);
-        this.tone(880, 880, 0.12, 0.06);
-        this.tone(1320, 1320, 0.2, 0.05, 'sine', 0.09);
+        const s = Math.max(0.5, Math.min(1.25, p));
+        this.crowdFormant(460, 650, 1.5, 1.45, 0.24 * s, 0, 0.15, 0.55);
+        this.crowdFormant(1120, 1380, 2.0, 1.3, 0.15 * s, 0.04, 0.16, 0.5);
+        this.vocalCheer(360, 440, 0.75, 0.055 * s, 0.06);
+        this.clapBurst(8, 1.05, 0.10 * s, 0.08);
+        this.tone(880, 880, 0.12, 0.05);
+        this.tone(1320, 1320, 0.2, 0.045, 'sine', 0.09);
         break;
       }
       case 'crowd_gasp': {
         // Tiếng "ỒỒỒ!" nhanh của khán đài khi nhảy đập / chạm mép lưới / rally dài
         const s = Math.max(0.6, Math.min(1.3, p));
-        this.crowdFormant(380, 560, 2.0, 0.85, 0.28 * s, 0.03, 0.12, 0.42);
-        this.crowdFormant(900, 1350, 2.3, 0.78, 0.18 * s, 0.04, 0.12, 0.38);
-        this.crowdFormant(190, 240, 0.9, 0.85, 0.16 * s, 0.02, 0.14, 0.45);
+        this.crowdFormant(360, 560, 1.9, 0.9, 0.30 * s, 0.02, 0.10, 0.42);
+        this.crowdFormant(920, 1380, 2.2, 0.82, 0.20 * s, 0.03, 0.11, 0.38);
+        this.crowdFormant(190, 240, 0.9, 0.88, 0.18 * s, 0.02, 0.12, 0.44);
+        this.vocalCheer(260, 340, 0.65, 0.065 * s, 0.05);
+        this.vocalCheer(410, 510, 0.6, 0.045 * s, 0.08);
         break;
       }
       case 'crowd_cheer': {
-        // Tiếng hò reo + vỗ tay BWF cho pha Highlight và winner đẹp
-        const s = Math.max(0.55, Math.min(1.3, p));
-        this.crowdFormant(520, 680, 1.5, 1.85, 0.34 * s, 0.02, 0.18, 0.75);
-        this.crowdFormant(1050, 1320, 2.0, 1.75, 0.24 * s, 0.04, 0.2, 0.72);
-        this.crowdFormant(1950, 2200, 2.5, 1.5, 0.12 * s, 0.08, 0.22, 0.65);
-        this.crowdFormant(180, 250, 0.85, 1.8, 0.22 * s, 0.0, 0.18, 0.8);
-        this.clapBurst(10, 1.4, 0.12 * s, 0.15);
+        // Tiếng reo hò "WOOO! YEAAAH!" + tràng pháo tay dày giòn tan
+        const s = Math.max(0.55, Math.min(1.35, p));
+        this.crowdFormant(540, 720, 1.45, 2.1, 0.36 * s, 0.01, 0.14, 0.82);
+        this.crowdFormant(1120, 1460, 1.9, 1.95, 0.26 * s, 0.03, 0.16, 0.78);
+        this.crowdFormant(2050, 2400, 2.3, 1.7, 0.14 * s, 0.06, 0.18, 0.7);
+        this.crowdFormant(175, 250, 0.85, 2.0, 0.24 * s, 0.0, 0.15, 0.85);
+        // Dàn giọng reo hò cổ vũ (nam + nữ lệch cao độ)
+        this.vocalCheer(285, 390, 1.25, 0.095 * s, 0.04);
+        this.vocalCheer(430, 540, 1.15, 0.08 * s, 0.09);
+        this.vocalCheer(335, 455, 1.05, 0.07 * s, 0.28);
+        this.vocalCheer(515, 620, 0.95, 0.06 * s, 0.42);
+        this.clapBurst(18, 1.75, 0.14 * s, 0.08);
         break;
       }
       case 'crowd_roar': {
-        // Tiếng khán đài bùng nổ (Siêu Highlight / Game Point / Match Point / IRS đảo ngược)
+        // Khán đài bùng nổ kiểu chung kết: 2 đợt reo hò vang dội + mưa pháo tay rộn rã
         const s = Math.max(0.6, Math.min(1.45, p));
-        const dur = p >= 1.25 ? 3.3 : 2.85;
-        // Làn sóng 1: bùng nổ tức thì
-        this.crowdFormant(540, 760, 1.35, dur, 0.42 * s, 0.0, 0.16, 1.05);
-        this.crowdFormant(1120, 1480, 1.85, dur * 0.95, 0.3 * s, 0.03, 0.18, 1.0);
-        this.crowdFormant(2050, 2450, 2.2, dur * 0.85, 0.17 * s, 0.06, 0.2, 0.9);
-        this.crowdFormant(170, 260, 0.8, dur, 0.32 * s, 0.0, 0.16, 1.1);
-        // Làn sóng 2: cổ vũ dâng trào lần 2 sau 0.5s
-        this.crowdFormant(620, 860, 1.55, dur * 0.78, 0.34 * s, 0.5, 0.26, 1.05);
-        this.crowdFormant(1280, 1620, 2.0, dur * 0.72, 0.22 * s, 0.55, 0.28, 0.95);
-        // Mưa pháo tay rộn rã
-        this.clapBurst(18, dur * 0.75, 0.15 * s, 0.12);
-        // Hợp âm lấp lánh nhà thi đấu khi vô địch / Match Point
+        const dur = p >= 1.25 ? 3.6 : 3.15;
+        // Làn sóng 1
+        this.crowdFormant(540, 790, 1.35, dur, 0.44 * s, 0.0, 0.14, 1.15);
+        this.crowdFormant(1160, 1560, 1.8, dur * 0.95, 0.32 * s, 0.03, 0.15, 1.05);
+        this.crowdFormant(2100, 2550, 2.1, dur * 0.88, 0.19 * s, 0.05, 0.18, 0.95);
+        this.crowdFormant(170, 265, 0.8, dur, 0.34 * s, 0.0, 0.15, 1.15);
+        // Làn sóng 2 dâng trào sau 0.52s
+        this.crowdFormant(620, 880, 1.5, dur * 0.78, 0.36 * s, 0.52, 0.22, 1.1);
+        this.crowdFormant(1320, 1720, 1.9, dur * 0.72, 0.24 * s, 0.56, 0.24, 1.0);
+        // Dàn giọng "WOOO / YEAAAH" đa tầng (tạo cảm giác cả nhà thi đấu vỡ òa)
+        this.vocalCheer(265, 395, 1.65, 0.115 * s, 0.02);
+        this.vocalCheer(395, 555, 1.5, 0.105 * s, 0.08);
+        this.vocalCheer(520, 680, 1.35, 0.085 * s, 0.14);
+        this.vocalCheer(310, 440, 1.55, 0.095 * s, 0.55);
+        this.vocalCheer(455, 610, 1.4, 0.085 * s, 0.65);
+        this.vocalCheer(585, 725, 1.15, 0.065 * s, 0.88);
+        // Mưa pháo tay dày 32 phát vỗ tay 2 lớp
+        this.clapBurst(32, dur * 0.82, 0.165 * s, 0.06);
         if (p >= 1.2) {
           this.tone(523.25, 523.25, 0.55, 0.06, 'sine', 0.12);
           this.tone(659.25, 659.25, 0.65, 0.06, 'sine', 0.22);
@@ -206,12 +275,11 @@ export const Sound = {
         break;
       }
       case 'crowd_tension': {
-        // Không khí hồi hộp trước quả giao cầu quyết định (rì rầm + 3 nhịp vỗ tay)
         this.crowdFormant(220, 290, 1.1, 1.4, 0.16, 0.0, 0.28, 0.55);
         this.crowdFormant(520, 610, 1.8, 1.25, 0.08, 0.08, 0.26, 0.5);
-        this.clapBurst(2, 0.06, 0.09, 0.15);
-        this.clapBurst(2, 0.06, 0.095, 0.55);
-        this.clapBurst(3, 0.07, 0.11, 0.95);
+        this.clapBurst(3, 0.07, 0.10, 0.15);
+        this.clapBurst(3, 0.07, 0.105, 0.55);
+        this.clapBurst(4, 0.08, 0.12, 0.95);
         break;
       }
       case 'whistle':

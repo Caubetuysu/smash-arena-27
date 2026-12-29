@@ -12,10 +12,11 @@ import {
   stepShuttle3D,
   simulate3D,
   solveShot3D,
-} from './physics.js';
-import { Player3D, KITS, SW } from './player.js';
-import { AIController3D, BOT_ROSTER, DIFF_TIERS } from './ai.js';
-import { Sound } from './audio.js?v=9';
+} from './physics.js?v=10';
+import { Player3D, KITS, SW } from './player.js?v=10';
+import { AIController3D, BOT_ROSTER, DIFF_TIERS } from './ai.js?v=10';
+import { Sound } from './audio.js?v=10';
+import { computePlayerMods, normalizeStats, STAT_PRESETS } from './stats.js?v=11';
 
 /* ============================================================
    Logic trận đấu 3D chuẩn BWF:
@@ -111,6 +112,7 @@ export class Game3D {
       assist: false,
       autoHighlight: true,
       camera: 'broadcast',
+      playerStats: { ...STAT_PRESETS[0].stats },
     };
     this.players = [
       new Player3D(0, { name: this.settings.playerName, country: 'VN', kit: KITS.red, maxSpeed: 5.65 }),
@@ -133,7 +135,7 @@ export class Game3D {
     this.aimX = 0;
     this.aimZ = -4.2;
     this.fx = { rings: [], marks: [], texts: [], shake: 0, netWobble: 0, trailReset: 0 };
-    this.input = { moveX: 0, moveZ: 0, jump: false, swing: null, swingAge: 0 };
+    this.input = { moveX: 0, moveZ: 0, jump: false, swing: null, swingAge: 0, heldSwing: null };
     this.time = 0;
     this.paused = false;
 
@@ -143,7 +145,8 @@ export class Game3D {
       localSide: 0,
       roomCode: '',
       pingMs: 0,
-      remoteInput: { moveX: 0, moveZ: 0, jump: false, swing: null, swingAge: 0, aimX: 0, aimZ: 4.1 },
+      opponentStats: null,
+      remoteInput: { moveX: 0, moveZ: 0, jump: false, swing: null, swingAge: 0, heldSwing: null, aimX: 0, aimZ: 4.1 },
     };
 
     this.replayFrames = [];
@@ -204,17 +207,29 @@ export class Game3D {
     if (this.online.active) return;
     const bot = BOT_ROSTER[this.settings.botId] || BOT_ROSTER.lindan;
     const tier = DIFF_TIERS[this.settings.diff] || DIFF_TIERS.easy;
+    this.settings.playerStats = normalizeStats(this.settings.playerStats || STAT_PRESETS[0].stats);
+    const mods = this.demo
+      ? { speedMul: 1, accelMul: 1, jumpMul: 1, powerMul: 1, controlSigma: 0, staminaDrainMul: 1 }
+      : computePlayerMods(this.settings.playerStats);
 
     this.players[0].name = this.demo ? 'Lee Chong Wei' : (this.settings.playerName || 'Trần Minh Khoa');
     this.players[0].country = this.demo ? 'MY' : 'VN';
     this.players[0].kit = KITS.red;
     this.players[0].heightScale = 1.0;
-    this.players[0].staminaDrainMul = 0.85;
-    this.players[0].maxSpeed = this.demo ? 5.2 : tier.humanSpeed;
+    this.players[0].maxSpeed = this.demo ? 5.2 : tier.humanSpeed * mods.speedMul;
+    this.players[0].accel = 32 * mods.accelMul;
+    this.players[0].jumpMul = mods.jumpMul;
+    this.players[0].powerMul = mods.powerMul;
+    this.players[0].controlSigma = mods.controlSigma;
+    this.players[0].staminaDrainMul = 0.85 * mods.staminaDrainMul;
 
     this.players[1].name = bot.name;
     this.players[1].country = bot.country;
     this.players[1].kit = bot.kit;
+    this.players[1].accel = 30;
+    this.players[1].jumpMul = bot.jump ? 1.03 : 0.96;
+    this.players[1].powerMul = 1.0;
+    this.players[1].controlSigma = 0.0;
 
     this.ai[0].setConfig(this.demo ? 'normal' : 'easy', 'lcw');
     this.ai[1].setConfig(this.demo ? 'normal' : this.settings.diff, this.settings.botId);
@@ -235,7 +250,8 @@ export class Game3D {
     this.online.isHost = !!isHost;
     this.online.localSide = localSide === 1 ? 1 : 0;
     this.online.roomCode = roomCode || '';
-    this.online.remoteInput = { moveX: 0, moveZ: 0, jump: false, swing: null, swingAge: 0, aimX: 0, aimZ: 4.1 };
+    this.online.opponentStats = opponent?.stats ? normalizeStats(opponent.stats) : { ...STAT_PRESETS[0].stats };
+    this.online.remoteInput = { moveX: 0, moveZ: 0, jump: false, swing: null, swingAge: 0, heldSwing: null, aimX: 0, aimZ: 4.1 };
 
     if (settings) {
       if (settings.points === 11 || settings.points === 21) this.settings.points = settings.points;
@@ -253,12 +269,18 @@ export class Game3D {
     this.players[0].kit = KITS.red;
     this.players[0].maxSpeed = 5.5;
     this.players[0].heightScale = 1.0;
+    this.players[0].powerMul = 1.0;
+    this.players[0].controlSigma = 0.0;
+    this.players[0].jumpMul = 1.0;
 
     this.players[1].name = p1Info.name;
     this.players[1].country = p1Info.country || 'VN';
     this.players[1].kit = KITS.blue;
     this.players[1].maxSpeed = 5.5;
     this.players[1].heightScale = 1.0;
+    this.players[1].powerMul = 1.0;
+    this.players[1].controlSigma = 0.0;
+    this.players[1].jumpMul = 1.0;
 
     this.aimX = 0;
     this.aimZ = this.online.localSide === 0 ? -4.1 : 4.1;
@@ -442,14 +464,17 @@ export class Game3D {
   updateLocalAim(dt) {
     const side = this.online.active ? this.online.localSide : 0;
     const p = this.players[side];
-    const targetX = clamp(this.input.moveX * 2.15 + (p.x * -0.18), -2.35, 2.35);
+    const hasSteer = Math.abs(this.input.moveX) > 0.12;
+    const targetX = hasSteer
+      ? clamp(this.input.moveX * 2.28, -2.38, 2.38)
+      : clamp(p.x * -0.18, -2.35, 2.35);
     let targetZ;
     if (side === 0) {
       targetZ = this.input.moveZ < -0.1 ? -5.85 : this.input.moveZ > 0.1 ? -1.45 : -4.1;
     } else {
       targetZ = this.input.moveZ > 0.1 ? 5.85 : this.input.moveZ < -0.1 ? 1.45 : 4.1;
     }
-    const k = 1 - Math.exp(-dt * 7.5);
+    const k = 1 - Math.exp(-dt * (this.input.heldSwing ? 13 : 8.5));
     this.aimX = lerp(this.aimX, targetX, k);
     this.aimZ = lerp(this.aimZ, targetZ, k);
   }
@@ -471,6 +496,8 @@ export class Game3D {
     if (inp.swing) {
       if (this.requestSwing(p, inp.swing)) inp.swing = null;
       else if ((inp.swingAge += dt) > 0.2) inp.swing = null;
+    } else if (inp.heldSwing && this.state === 'rally' && !p.swing) {
+      this.requestSwing(p, inp.heldSwing);
     }
   }
 
@@ -486,6 +513,8 @@ export class Game3D {
     if (r.swing) {
       if (this.requestSwing(p, r.swing)) r.swing = null;
       else if ((r.swingAge += dt) > 0.2) r.swing = null;
+    } else if (r.heldSwing && this.state === 'rally' && !p.swing) {
+      this.requestSwing(p, r.heldSwing);
     }
   }
 
@@ -495,6 +524,7 @@ export class Game3D {
     if (typeof data.moveZ === 'number') r.moveZ = clamp(data.moveZ, -1, 1);
     if (typeof data.aimX === 'number') r.aimX = clamp(data.aimX, -2.5, 2.5);
     if (typeof data.aimZ === 'number') r.aimZ = clamp(data.aimZ, 0.6, 6.5);
+    if ('heldSwing' in data) r.heldSwing = data.heldSwing || null;
     if (data.jump) r.jump = true;
     if (data.swing) { r.swing = data.swing; r.swingAge = 0; }
     if (data.action === 'change_shuttle') this.requestChangeShuttle();
@@ -888,7 +918,9 @@ export class Game3D {
     const timingQ = clamp((sw.tc - 0.05) / 0.1, 0, 1);
     const q = clamp(1 - d / 1.25, 0, 1) * 0.65 + timingQ * 0.35;
     const human = this.isHuman(p);
-    const sigma = human ? 0.08 + (1 - q) * 0.38 : this.ai[p.side].lv.sigma * (1.12 - q * 0.32);
+    const sigma = human
+      ? Math.max(0.03, 0.08 + (1 - q) * 0.36 + (p.controlSigma || 0))
+      : this.ai[p.side].lv.sigma * (1.12 - q * 0.32);
     const H = sh.y;
     const distNet = Math.abs(sh.z);
 
@@ -918,26 +950,31 @@ export class Game3D {
     let tx, tz;
     if (this.online.active && p.side === 1) {
       const r = this.online.remoteInput;
-      tx = r.aimX;
+      tx = Math.abs(r.moveX || 0) > 0.12 ? clamp(r.moveX * 2.28, -2.38, 2.38) : r.aimX;
       if (key === 'netCross') {
-        tx = -(sh.x >= 0 ? 1 : -1) * (1.75 + Math.random() * 0.55);
+        tx = Math.abs(r.moveX || 0) > 0.18
+          ? clamp(Math.sign(r.moveX) * (1.85 + Math.random() * 0.42), -2.35, 2.35)
+          : -(sh.x >= 0 ? 1 : -1) * (1.75 + Math.random() * 0.55);
         tz = 0.72 + Math.random() * 0.45;
       } else if (key === 'clear' || key === 'lift') tz = clamp(r.aimZ > 3 ? r.aimZ : 5.85, 4.6, 6.4);
-      else if (key === 'smash') tz = clamp(3.2 - (r.moveZ * 1.1), 2.0, 5.4);
+      else if (key === 'smash') tz = clamp(3.35 + ((r.moveZ || 0) * 1.45), 1.9, 5.5);
       else if (key === 'kill') tz = 2.4;
-      else if (key === 'drive' || key === 'push') tz = 4.65;
+      else if (key === 'drive' || key === 'push') tz = clamp(4.7 + ((r.moveZ || 0) * 0.75), 3.4, 5.6);
       else if (key === 'drop') tz = 1.75;
       else tz = 0.95;
     } else if (human) {
-      tx = this.aimX;
+      // Đè phím đánh đồng thời đè phím hướng: cầu bay chính xác về hướng người chơi đang đè
+      tx = Math.abs(this.input.moveX) > 0.12 ? clamp(this.input.moveX * 2.28, -2.38, 2.38) : this.aimX;
       if (key === 'netCross') {
-        const sideFrom = Math.abs(sh.x) > 0.35 ? Math.sign(sh.x) : -Math.sign(this.input.moveX || 1);
-        tx = clamp(-sideFrom * (1.85 + Math.random() * 0.45), -2.35, 2.35);
+        const steerX = Math.abs(this.input.moveX) > 0.18
+          ? Math.sign(this.input.moveX)
+          : -(Math.abs(sh.x) > 0.35 ? Math.sign(sh.x) : 1);
+        tx = clamp(steerX * (1.85 + Math.random() * 0.42), -2.35, 2.35);
         tz = -0.68 - Math.random() * 0.48;
       } else if (key === 'clear' || key === 'lift') tz = clamp(this.aimZ < -3 ? this.aimZ : -5.85, -6.4, -4.6);
-      else if (key === 'smash') tz = clamp(-3.2 + (this.input.moveZ * 1.1), -5.4, -2.0);
+      else if (key === 'smash') tz = clamp(-3.35 + (this.input.moveZ * 1.45), -5.5, -1.9);
       else if (key === 'kill') tz = -2.4;
-      else if (key === 'drive' || key === 'push') tz = clamp(-4.7 + (this.input.moveZ * 0.6), -5.5, -3.5);
+      else if (key === 'drive' || key === 'push') tz = clamp(-4.7 + (this.input.moveZ * 0.75), -5.6, -3.4);
       else if (key === 'drop') tz = -1.75;
       else tz = -0.95;
     } else {
@@ -1014,7 +1051,8 @@ export class Game3D {
     const aimX = clamp(tx + jitterX, -3.2, 3.2);
     const aimZ = p.side === 0 ? clamp(tz + jitterZ, -7.25, -0.52) : clamp(tz + jitterZ, 0.52, 7.25);
 
-    const sol = solveShot3D(x0, y0, z0, aimX, aimZ, spec, this.wearMul, q, jump);
+    const qPower = clamp(q * (p.powerMul || 1.0), 0.25, 1.15);
+    const sol = solveShot3D(x0, y0, z0, aimX, aimZ, spec, this.wearMul, qPower, jump);
     const err = 1 - q;
     const sc = 1 + randn() * err * 0.02;
     const vx = sol.vx * sc;

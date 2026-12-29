@@ -1,6 +1,6 @@
 'use strict';
 import * as THREE from '../vendor/three/three.module.js';
-import { PH, clamp, lerp } from './physics.js';
+import { PH, clamp, lerp } from './physics.js?v=10';
 
 /* ============================================================
    Bộ dựng 3D Three.js: Nhà thi đấu chuẩn BWF (Jakarta Senayan style)

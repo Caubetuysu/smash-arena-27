@@ -1,10 +1,25 @@
 'use strict';
-import { PH, clamp } from './physics.js';
-import { Game3D, SPEEDS, getContextualShots } from './game.js?v=9';
-import { Renderer3D } from './render3d.js';
-import { Sound } from './audio.js?v=9';
-import { BOT_LIST, BOT_ROSTER, DIFF_TIERS } from './ai.js';
-import { OnlineClient, defaultWsUrl, isStaticHost } from './net.js?v=9';
+import { PH, clamp } from './physics.js?v=10';
+import { Game3D, SPEEDS, getContextualShots } from './game.js?v=11';
+import { Renderer3D } from './render3d.js?v=10';
+import { Sound } from './audio.js?v=10';
+import { BOT_LIST, BOT_ROSTER, DIFF_TIERS } from './ai.js?v=10';
+import { OnlineClient, defaultWsUrl, isStaticHost } from './net.js?v=10';
+import {
+  STAT_KEYS,
+  STAT_MIN,
+  STAT_MAX,
+  STAT_BUDGET,
+  STAT_META,
+  STAT_PRESETS,
+  stepCost,
+  pointsRemaining,
+  canIncrement,
+  normalizeStats,
+  findMatchingPreset,
+  summarizeProfile,
+  renderRadarSVG,
+} from './stats.js?v=11';
 
 /* ============================================================
    Smash Arena 27 — Controller tối ưu FPS (dirty-checked HUD)
@@ -79,8 +94,32 @@ const dom = {
   btnCloseHighlights: $('btnCloseHighlights'),
   btnCloseHighlights2: $('btnCloseHighlights2'),
   btnReplay: $('btnReplay'),
+  btnScout: $('btnScout'),
   btnCamera: $('btnCamera'),
   btnPause: $('btnPause'),
+  scoutCard: $('scoutCard'),
+  btnCloseScout: $('btnCloseScout'),
+  scoutYouName: $('scoutYouName'),
+  scoutOppName: $('scoutOppName'),
+  scoutRadar: $('scoutRadar'),
+  scoutArchetype: $('scoutArchetype'),
+  scoutStrength: $('scoutStrength'),
+  scoutWeakness: $('scoutWeakness'),
+  btnOpenStats: $('btnOpenStats'),
+  attrSummaryLine: $('attrSummaryLine'),
+  statsModal: $('statsModal'),
+  statsBudgetPill: $('statsBudgetPill'),
+  statsRemain: $('statsRemain'),
+  btnPresetPrev: $('btnPresetPrev'),
+  btnPresetNext: $('btnPresetNext'),
+  presetIndex: $('presetIndex'),
+  presetName: $('presetName'),
+  presetTag: $('presetTag'),
+  statsRadar: $('statsRadar'),
+  statsSummary: $('statsSummary'),
+  statsRows: $('statsRows'),
+  btnStatsReset: $('btnStatsReset'),
+  btnStatsSave: $('btnStatsSave'),
   aimRadar: $('aimRadar'),
   dirU: $('dirU'),
   dirD: $('dirD'),
@@ -167,6 +206,10 @@ let game = null;
 let joyActive = false;
 let joyX = 0;
 let joyY = 0;
+let draftStats = { ...STAT_PRESETS[0].stats };
+let presetCursor = 0;
+let scoutTimer = null;
+let heldShotSlot = null;
 
 const ACT_ICONS = {
   smash: '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M13 2L3 14h8l-1 8 10-12h-8l1-8z"/></svg>',
@@ -579,8 +622,18 @@ function loadSettings() {
     if (typeof saved.assist === 'boolean') game.settings.assist = saved.assist;
     if (typeof saved.sound === 'boolean') game.settings.sound = saved.sound;
     if (typeof saved.autoHighlight === 'boolean') game.settings.autoHighlight = saved.autoHighlight;
+    if (saved.playerStats) game.settings.playerStats = normalizeStats(saved.playerStats);
     if (saved.wsUrl && !String(saved.wsUrl).includes('github.io')) dom.inpWsUrl.value = saved.wsUrl;
   } catch (e) {}
+}
+
+function updateAttrSummary() {
+  if (!game) return;
+  const s = normalizeStats(game.settings.playerStats || STAT_PRESETS[0].stats);
+  const match = findMatchingPreset(s);
+  const label = match.preset ? match.preset.name : 'Tùy chỉnh riêng';
+  const nums = STAT_KEYS.map((k) => s[k]).join('/');
+  dom.attrSummaryLine.textContent = `${label} · ${nums}`;
 }
 
 function saveSettings() {
@@ -601,6 +654,7 @@ function syncSettingsUI() {
   dom.optSound.checked = !!game.settings.sound;
   Sound.enabled = !!game.settings.sound;
   renderer.setQuality(game.settings.quality);
+  updateAttrSummary();
 }
 
 loadSettings();
@@ -712,13 +766,161 @@ dom.btnCopyCode.addEventListener('click', () => {
 
 dom.btnCancelRoom.addEventListener('click', () => { Sound.init(); online.leaveRoom(); showLobbyIdle(); });
 
+// ---------------- Modal thuộc tính 5 chỉ số & Radar đối thủ ----------------
+function renderStatsModal() {
+  const remain = pointsRemaining(draftStats);
+  dom.statsRemain.textContent = String(remain);
+  dom.statsBudgetPill.classList.toggle('low', remain <= 3);
+
+  const match = findMatchingPreset(draftStats);
+  if (match.preset) {
+    presetCursor = match.index;
+    dom.presetIndex.textContent = `KIỂU DÁNG ${String(match.index + 1).padStart(2, '0')} / ${String(STAT_PRESETS.length).padStart(2, '0')}`;
+    dom.presetName.textContent = match.preset.name;
+    dom.presetTag.textContent = match.preset.tag;
+  } else {
+    dom.presetIndex.textContent = 'CẤU HÌNH TỰ DO';
+    dom.presetName.textContent = 'Tùy chỉnh riêng';
+    dom.presetTag.textContent = 'Phân bố điểm theo sở thích cá nhân';
+  }
+
+  dom.statsRadar.innerHTML = renderRadarSVG(draftStats, null, { size: 224, colorA: '#53f2a3', fillA: 'rgba(83,242,163,0.30)' });
+  const sum = summarizeProfile(draftStats);
+  dom.statsSummary.innerHTML = `Thiên hướng: <b>${sum.archetype}</b><br>Mạnh: ${sum.strength} · Yếu: ${sum.weakness}`;
+
+  dom.statsRows.innerHTML = STAT_KEYS.map((k) => {
+    const meta = STAT_META[k];
+    const val = draftStats[k];
+    const filled = Math.round(((val - STAT_MIN) / (STAT_MAX - STAT_MIN)) * 15);
+    const segs = Array.from({ length: 15 }, (_, i) => {
+      if (i >= filled) return '<i></i>';
+      const cls = i >= 10 ? 'on-high' : i >= 5 ? 'on-mid' : 'on-low';
+      return `<i class="${cls}"></i>`;
+    }).join('');
+    const plusCost = stepCost(val);
+    const canSub = val > STAT_MIN;
+    const canAdd = canIncrement(draftStats, k);
+    return `
+      <div class="stat-row">
+        <div class="stat-label-wrap">
+          <span class="stat-ico" style="color:${meta.color}">${meta.icon}</span>
+          <div>
+            <div class="stat-label">${meta.label}</div>
+            <div class="stat-sub">${meta.desc}</div>
+          </div>
+        </div>
+        <div class="stat-segs">${segs}</div>
+        <div class="stat-val" style="color:${val >= 90 ? '#fde047' : '#f8fafc'}">${val}</div>
+        <div class="stat-ctrl">
+          <button type="button" class="stat-btn" data-stat-op="sub" data-stat-key="${k}" ${canSub ? '' : 'disabled'} aria-label="Giảm ${meta.label}">−</button>
+          <button type="button" class="stat-btn" data-stat-op="add" data-stat-key="${k}" ${canAdd ? '' : 'disabled'} title="Tốn ${plusCost} điểm" aria-label="Tăng ${meta.label}">+</button>
+        </div>
+      </div>`;
+  }).join('');
+
+  dom.statsRows.querySelectorAll('.stat-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      Sound.init();
+      Sound.play('click');
+      const k = btn.dataset.statKey;
+      const op = btn.dataset.statOp;
+      if (op === 'sub' && draftStats[k] > STAT_MIN) draftStats[k]--;
+      else if (op === 'add' && canIncrement(draftStats, k)) draftStats[k]++;
+      renderStatsModal();
+    });
+  });
+}
+
+function openStatsModal() {
+  Sound.init();
+  Sound.play('click');
+  draftStats = normalizeStats(game.settings.playerStats || STAT_PRESETS[0].stats);
+  renderStatsModal();
+  dom.statsModal.classList.remove('hidden');
+}
+
+function closeStatsModal() {
+  dom.statsModal.classList.add('hidden');
+}
+
+function cyclePreset(delta) {
+  Sound.init();
+  Sound.play('click');
+  presetCursor = (presetCursor + delta + STAT_PRESETS.length) % STAT_PRESETS.length;
+  draftStats = { ...STAT_PRESETS[presetCursor].stats };
+  renderStatsModal();
+}
+
+function hideScoutCard() {
+  clearTimeout(scoutTimer);
+  scoutTimer = null;
+  dom.scoutCard.classList.add('hidden');
+}
+
+function showScoutCard(autoCloseMs = 0) {
+  clearTimeout(scoutTimer);
+  const myStats = normalizeStats(game.settings.playerStats || STAT_PRESETS[0].stats);
+  const oppStats = game.online.active
+    ? normalizeStats(game.online.opponentStats || STAT_PRESETS[0].stats)
+    : normalizeStats((BOT_ROSTER[game.settings.botId] || BOT_ROSTER.lindan).stats);
+  const oppName = game.online.active
+    ? (game.players[1 - game.online.localSide]?.name || 'Đối thủ')
+    : (BOT_ROSTER[game.settings.botId] || BOT_ROSTER.lindan).name;
+  const oppSum = summarizeProfile(oppStats);
+
+  dom.scoutYouName.textContent = game.settings.playerName || 'Bạn';
+  dom.scoutOppName.textContent = oppName;
+  dom.scoutRadar.innerHTML = renderRadarSVG(myStats, oppStats, {
+    size: 224,
+    colorA: '#53f2a3',
+    fillA: 'rgba(83,242,163,0.28)',
+    colorB: '#fb923c',
+    fillB: 'rgba(251,146,60,0.24)',
+  });
+  dom.scoutArchetype.textContent = oppSum.archetype;
+  dom.scoutStrength.textContent = oppSum.strength;
+  dom.scoutWeakness.textContent = oppSum.weakness;
+  dom.scoutCard.classList.remove('hidden');
+
+  if (autoCloseMs > 0) {
+    scoutTimer = setTimeout(hideScoutCard, autoCloseMs);
+  }
+}
+
+dom.btnOpenStats.addEventListener('click', openStatsModal);
+dom.btnPresetPrev.addEventListener('click', () => cyclePreset(-1));
+dom.btnPresetNext.addEventListener('click', () => cyclePreset(1));
+dom.btnStatsReset.addEventListener('click', () => {
+  Sound.init(); Sound.play('click');
+  draftStats = { ...STAT_PRESETS[0].stats };
+  renderStatsModal();
+});
+dom.btnStatsSave.addEventListener('click', () => {
+  Sound.init(); Sound.play('click');
+  game.settings.playerStats = normalizeStats(draftStats);
+  game.applyProfile();
+  updateAttrSummary();
+  saveSettings();
+  closeStatsModal();
+  showToast('Đã lưu bộ chỉ số!', dom.attrSummaryLine.textContent, 'good', 1500);
+});
+dom.btnCloseScout.addEventListener('click', (e) => { e.stopPropagation(); hideScoutCard(); });
+dom.scoutCard.addEventListener('click', hideScoutCard);
+dom.btnScout.addEventListener('click', () => {
+  Sound.init(); Sound.play('click');
+  if (dom.scoutCard.classList.contains('hidden')) showScoutCard(0);
+  else hideScoutCard();
+});
+
 // ---------------- Điều hướng màn hình ----------------
 function clearInput() {
   held.left = held.right = held.up = held.down = false;
   joyActive = false; joyX = 0; joyY = 0;
   serveHolding = false;
+  heldShotSlot = null;
   game.input.moveX = 0;
   game.input.moveZ = 0;
+  game.input.heldSwing = null;
   dom.serveChargeArc.style.strokeDashoffset = '314';
   hudCache.serveDash = '314';
 }
@@ -735,6 +937,7 @@ function startMatch() {
   game.paused = false;
   game.newMatch(false);
   dom.menu.classList.add('hidden');
+  dom.statsModal.classList.add('hidden');
   dom.help.classList.add('hidden');
   dom.pause.classList.add('hidden');
   dom.over.classList.add('hidden');
@@ -744,6 +947,7 @@ function startMatch() {
   dom.hud.classList.remove('hidden');
   dom.onlinePill.classList.add('hidden');
   ui.onScore(game);
+  showScoutCard(3800);
 }
 
 function startOnlineGame(msg) {
@@ -763,6 +967,7 @@ function startOnlineGame(msg) {
   });
   showLobbyIdle();
   dom.menu.classList.add('hidden');
+  dom.statsModal.classList.add('hidden');
   dom.help.classList.add('hidden');
   dom.pause.classList.add('hidden');
   dom.over.classList.add('hidden');
@@ -773,12 +978,15 @@ function startOnlineGame(msg) {
   dom.onlinePill.classList.remove('hidden');
   showToast('Bắt đầu trận đấu Online!', `Phòng ${msg.code} · Đối thủ: ${msg.opponent?.name || 'Online'}`, 'gold', 2000);
   ui.onScore(game);
+  showScoutCard(3400);
 }
 
 function goMenu() {
   Sound.init();
   Sound.play('click');
   hideToast();
+  hideScoutCard();
+  closeStatsModal();
   clearInput();
   if (game.online.active) online.leaveRoom();
   game.paused = false;
@@ -949,8 +1157,24 @@ function sendGuestEventInput(extra = {}) {
       moveZ: game.input.moveZ,
       aimX: +game.aimX.toFixed(2),
       aimZ: +game.aimZ.toFixed(2),
+      heldSwing: game.input.heldSwing,
       ...extra,
     });
+  }
+}
+
+function setHeldSwing(intent, slot = null) {
+  heldShotSlot = slot;
+  game.input.heldSwing = intent || null;
+  if (game.online.active && !game.online.isHost) sendGuestEventInput({ heldSwing: game.input.heldSwing });
+}
+
+function clearHeldSwing(slot = null) {
+  if (slot && heldShotSlot && heldShotSlot !== slot) return;
+  heldShotSlot = null;
+  if (game.input.heldSwing) {
+    game.input.heldSwing = null;
+    if (game.online.active && !game.online.isHost) sendGuestEventInput({ heldSwing: null });
   }
 }
 
@@ -972,6 +1196,7 @@ function flashBtn(el) {
 }
 
 function startMainPress() {
+  if (!dom.scoutCard.classList.contains('hidden')) { hideScoutCard(); return; }
   if (game.replaying) { game.stopReplay(); return; }
   const localSide = game.online.active ? game.online.localSide : 0;
   if (game.state === 'serve' && game.server.side === localSide && !game.serving) {
@@ -980,12 +1205,14 @@ function startMainPress() {
     dom.btnServeMain.classList.add('active');
   } else {
     flashBtn(dom.btnServeMain);
+    setHeldSwing(currentCtx.main.intent, 'main');
     queueSwing(currentCtx.main.intent);
   }
 }
 
 function endMainPress() {
   dom.btnServeMain.classList.remove('active');
+  clearHeldSwing('main');
   if (!serveHolding) return;
   const dur = (performance.now() - serveHoldStart) / 1000;
   serveHolding = false;
@@ -996,7 +1223,8 @@ function endMainPress() {
   else queueSwing('soft');
 }
 
-function triggerContextual(slot) {
+function triggerContextual(slot, hold = false) {
+  if (!dom.scoutCard.classList.contains('hidden')) hideScoutCard();
   const localSide = game.online.active ? game.online.localSide : 0;
   const rawMoveX = joyActive ? joyX : ((held.right ? 1 : 0) - (held.left ? 1 : 0));
   currentCtx = getContextualShots(game, localSide, rawMoveX);
@@ -1006,15 +1234,17 @@ function triggerContextual(slot) {
   else if (slot === 'mid') flashBtn(dom.btnActMid);
   else if (slot === 'soft') flashBtn(dom.btnActSoft);
   else flashBtn(dom.btnServeMain);
+  if (hold) setHeldSwing(spec.intent, slot);
   queueSwing(spec.intent);
 }
 
 dom.btnJump.addEventListener('pointerdown', (e) => { e.preventDefault(); Sound.init(); flashBtn(dom.btnJump); queueJump(); });
-dom.btnActAttack.addEventListener('pointerdown', (e) => { e.preventDefault(); Sound.init(); triggerContextual('attack'); });
-dom.btnActMid.addEventListener('pointerdown', (e) => { e.preventDefault(); Sound.init(); triggerContextual('mid'); });
-dom.btnActSoft.addEventListener('pointerdown', (e) => { e.preventDefault(); Sound.init(); triggerContextual('soft'); });
+dom.btnActAttack.addEventListener('pointerdown', (e) => { e.preventDefault(); Sound.init(); triggerContextual('attack', true); });
+dom.btnActMid.addEventListener('pointerdown', (e) => { e.preventDefault(); Sound.init(); triggerContextual('mid', true); });
+dom.btnActSoft.addEventListener('pointerdown', (e) => { e.preventDefault(); Sound.init(); triggerContextual('soft', true); });
 dom.btnServeMain.addEventListener('pointerdown', (e) => { e.preventDefault(); Sound.init(); startMainPress(); });
-window.addEventListener('pointerup', endMainPress);
+window.addEventListener('pointerup', () => { endMainPress(); clearHeldSwing(); });
+window.addEventListener('pointercancel', () => { endMainPress(); clearHeldSwing(); });
 
 window.addEventListener('keydown', (e) => {
   const tag = document.activeElement?.tagName;
@@ -1028,13 +1258,20 @@ window.addEventListener('keydown', (e) => {
   if (e.repeat) return;
 
   if (e.code === 'KeyP' || e.code === 'Escape') {
-    if (!dom.help.classList.contains('hidden')) closeHelp();
+    if (!dom.statsModal.classList.contains('hidden')) closeStatsModal();
+    else if (!dom.scoutCard.classList.contains('hidden')) hideScoutCard();
+    else if (!dom.help.classList.contains('hidden')) closeHelp();
     else if (!dom.highlightsModal.classList.contains('hidden')) closeHighlights();
     else if (game.replaying) game.stopReplay();
     else if (!game.demo && game.state !== 'over') togglePause();
     return;
   }
   if (game.demo || game.state === 'over') return;
+  if (e.code === 'KeyV') {
+    if (dom.scoutCard.classList.contains('hidden')) showScoutCard(0);
+    else hideScoutCard();
+    return;
+  }
   if (e.code === 'KeyC') { cycleCamera(); return; }
   if (e.code === 'KeyT') { game.requestChangeShuttle(); return; }
   if (e.code === 'KeyH') {
@@ -1052,11 +1289,11 @@ window.addEventListener('keydown', (e) => {
 
   if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') { flashBtn(dom.btnJump); queueJump(); }
   else if (e.code === 'Space') startMainPress();
-  else if (e.code === 'KeyJ') triggerContextual('mid');
-  else if (e.code === 'KeyK') triggerContextual('attack');
-  else if (e.code === 'KeyL') triggerContextual('soft');
-  else if (e.code === 'KeyU') { flashBtn(dom.btnActSoft); queueSwing('netCross'); }
-  else if (e.code === 'KeyO') { flashBtn(dom.btnActMid); queueSwing('drive'); }
+  else if (e.code === 'KeyJ') triggerContextual('mid', true);
+  else if (e.code === 'KeyK') triggerContextual('attack', true);
+  else if (e.code === 'KeyL') triggerContextual('soft', true);
+  else if (e.code === 'KeyU') { flashBtn(dom.btnActSoft); setHeldSwing('netCross', 'soft'); queueSwing('netCross'); }
+  else if (e.code === 'KeyO') { flashBtn(dom.btnActMid); setHeldSwing('drive', 'mid'); queueSwing('drive'); }
 });
 
 window.addEventListener('keyup', (e) => {
@@ -1065,6 +1302,9 @@ window.addEventListener('keyup', (e) => {
   if (e.code === 'KeyW' || e.code === 'ArrowUp') { held.up = false; updateMove(); }
   if (e.code === 'KeyS' || e.code === 'ArrowDown') { held.down = false; updateMove(); }
   if (e.code === 'Space') endMainPress();
+  if (e.code === 'KeyJ' || e.code === 'KeyO') clearHeldSwing('mid');
+  if (e.code === 'KeyK') clearHeldSwing('attack');
+  if (e.code === 'KeyL' || e.code === 'KeyU') clearHeldSwing('soft');
 });
 
 window.addEventListener('blur', clearInput);

@@ -1,5 +1,5 @@
 'use strict';
-import { PH, clamp, lerp, stepShuttle3D } from './physics.js';
+import { PH, clamp, lerp, stepShuttle3D } from './physics.js?v=10';
 
 /* ============================================================
    Vận động viên 3D: chuyển động sân, chiều cao, thể lực & độ mỏi
@@ -29,6 +29,9 @@ export class Player3D {
     this.maxSpeed = opts.maxSpeed || 5.2;
     this.heightScale = opts.heightScale || 1.0;
     this.staminaDrainMul = opts.staminaDrainMul || 1.0;
+    this.powerMul = 1.0;
+    this.controlSigma = 0.0;
+    this.jumpMul = 1.0;
     this.accel = 32;
     this.stamina = 100;
     this.reset(0, side === 0 ? 3.8 : -3.8, true);
@@ -247,7 +250,7 @@ export class Player3D {
     }
 
     if (this.wantJump && this.onGround && !this.locked) {
-      this.vy = 3.75;
+      this.vy = 3.75 * (this.jumpMul || 1.0);
       this.onGround = false;
       this.stamina = Math.max(8, this.stamina - 6.8 * this.staminaDrainMul);
     }
