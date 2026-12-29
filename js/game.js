@@ -15,7 +15,7 @@ import {
 } from './physics.js';
 import { Player3D, KITS, SW } from './player.js';
 import { AIController3D, BOT_ROSTER, DIFF_TIERS } from './ai.js';
-import { Sound } from './audio.js';
+import { Sound } from './audio.js?v=9';
 
 /* ============================================================
    Logic trận đấu 3D chuẩn BWF:

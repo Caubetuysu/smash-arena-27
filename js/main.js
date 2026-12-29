@@ -1,10 +1,10 @@
 'use strict';
 import { PH, clamp } from './physics.js';
-import { Game3D, SPEEDS, getContextualShots } from './game.js';
+import { Game3D, SPEEDS, getContextualShots } from './game.js?v=9';
 import { Renderer3D } from './render3d.js';
-import { Sound } from './audio.js';
+import { Sound } from './audio.js?v=9';
 import { BOT_LIST, BOT_ROSTER, DIFF_TIERS } from './ai.js';
-import { OnlineClient, defaultWsUrl, isStaticHost } from './net.js';
+import { OnlineClient, defaultWsUrl, isStaticHost } from './net.js?v=9';
 
 /* ============================================================
    Smash Arena 27 — Controller tối ưu FPS (dirty-checked HUD)
@@ -338,13 +338,13 @@ const online = new OnlineClient({
       dom.netStatus.textContent = info || 'Lỗi kết nối';
       dom.netPing.textContent = '';
       if (isStaticHost() && !dom.inpWsUrl.value.trim()) {
-        dom.onlineError.textContent = 'GitHub Pages chỉ chạy phần giao diện (đấu AI hoạt động đầy đủ). Để đấu Online 1v1, deploy server.js lên Render (dùng file render.yaml) rồi dán link wss://.../ws vào ô Server ở trên.';
+        dom.onlineError.textContent = 'Chưa kết nối được máy chủ Online (server Render miễn phí có thể đang khởi động lại, hãy chờ 15–30s rồi bấm Kết nối lại).';
       }
     } else {
       dom.netStatus.textContent = 'Chưa kết nối';
       dom.netPing.textContent = '';
       if (isStaticHost() && !dom.inpWsUrl.value.trim()) {
-        dom.onlineError.textContent = 'GitHub Pages chỉ chạy phần giao diện (đấu AI hoạt động đầy đủ). Để đấu Online 1v1, deploy server.js lên Render (dùng file render.yaml) rồi dán link wss://.../ws vào ô Server ở trên.';
+        dom.onlineError.textContent = 'Chưa kết nối được máy chủ Online (server Render miễn phí có thể đang khởi động lại, hãy chờ 15–30s rồi bấm Kết nối lại).';
       }
       showLobbyIdle();
     }
@@ -579,7 +579,7 @@ function loadSettings() {
     if (typeof saved.assist === 'boolean') game.settings.assist = saved.assist;
     if (typeof saved.sound === 'boolean') game.settings.sound = saved.sound;
     if (typeof saved.autoHighlight === 'boolean') game.settings.autoHighlight = saved.autoHighlight;
-    if (saved.wsUrl) dom.inpWsUrl.value = saved.wsUrl;
+    if (saved.wsUrl && !String(saved.wsUrl).includes('github.io')) dom.inpWsUrl.value = saved.wsUrl;
   } catch (e) {}
 }
 
