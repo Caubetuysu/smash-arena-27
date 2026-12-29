@@ -6,6 +6,68 @@
        70 -> 77: 1 điểm | 78 -> 87: 2 điểm | 88 -> 100: 3 điểm
      Ví dụ "Dồn sức mạnh" (79/73/97/72/72): 10 + 3 + 55 + 2 + 2 = 72 / 72 điểm
    ============================================================ */
+export const COUNTRIES = [
+  {
+    code: 'VN', code3: 'VIE', name: 'Việt Nam',
+    flag: '<svg viewBox="0 0 30 20"><rect width="30" height="20" fill="#da251d"/><polygon points="15,4 16.8,9.6 22.7,9.6 17.9,13 19.7,18.6 15,15.2 10.3,18.6 12.1,13 7.3,9.6 13.2,9.6" fill="#ff0"/></svg>',
+  },
+  {
+    code: 'CN', code3: 'CHN', name: 'Trung Quốc',
+    flag: '<svg viewBox="0 0 30 20"><rect width="30" height="20" fill="#de2910"/><polygon points="6,3.5 7,6.7 10.4,6.7 7.6,8.7 8.7,11.9 6,9.9 3.3,11.9 4.4,8.7 1.6,6.7 5,6.7" fill="#ffde00"/><circle cx="11.5" cy="3" r="0.9" fill="#ffde00"/><circle cx="13.2" cy="5.2" r="0.9" fill="#ffde00"/><circle cx="13" cy="8.1" r="0.9" fill="#ffde00"/><circle cx="11.2" cy="10.2" r="0.9" fill="#ffde00"/></svg>',
+  },
+  {
+    code: 'MY', code3: 'MAS', name: 'Malaysia',
+    flag: '<svg viewBox="0 0 30 20"><rect width="30" height="20" fill="#fff"/><rect y="0" width="30" height="2.8" fill="#cc0001"/><rect y="5.6" width="30" height="2.8" fill="#cc0001"/><rect y="11.2" width="30" height="2.8" fill="#cc0001"/><rect y="16.8" width="30" height="3.2" fill="#cc0001"/><rect width="15" height="11.2" fill="#010066"/><circle cx="6.2" cy="5.6" r="3.2" fill="#fc0"/><circle cx="7.4" cy="5.6" r="2.6" fill="#010066"/><circle cx="9.6" cy="5.6" r="1.6" fill="#fc0"/></svg>',
+  },
+  {
+    code: 'ID', code3: 'INA', name: 'Indonesia',
+    flag: '<svg viewBox="0 0 30 20"><rect width="30" height="10" fill="#ce1126"/><rect y="10" width="30" height="10" fill="#fff"/></svg>',
+  },
+  {
+    code: 'JP', code3: 'JPN', name: 'Nhật Bản',
+    flag: '<svg viewBox="0 0 30 20"><rect width="30" height="20" fill="#fff"/><circle cx="15" cy="10" r="6" fill="#bc002d"/></svg>',
+  },
+  {
+    code: 'DK', code3: 'DEN', name: 'Đan Mạch',
+    flag: '<svg viewBox="0 0 30 20"><rect width="30" height="20" fill="#c60c30"/><rect x="9" width="3.5" height="20" fill="#fff"/><rect y="8.25" width="30" height="3.5" fill="#fff"/></svg>',
+  },
+  {
+    code: 'KR', code3: 'KOR', name: 'Hàn Quốc',
+    flag: '<svg viewBox="0 0 30 20"><rect width="30" height="20" fill="#fff"/><circle cx="15" cy="10" r="5" fill="#cd2e3a"/><path d="M10,10 A5,5 0 0,0 20,10 A2.5,2.5 0 0,1 15,10 A2.5,2.5 0 0,0 10,10" fill="#0047a0"/><g stroke="#111" stroke-width="1"><line x1="4" y1="3" x2="7.5" y2="5.5"/><line x1="22.5" y1="5.5" x2="26" y2="3"/><line x1="4" y1="17" x2="7.5" y2="14.5"/><line x1="22.5" y1="14.5" x2="26" y2="17"/></g></svg>',
+  },
+  {
+    code: 'TW', code3: 'TPE', name: 'Đài Bắc Trung Hoa',
+    flag: '<svg viewBox="0 0 30 20"><rect width="30" height="20" fill="#fe0000"/><rect width="15" height="10" fill="#000095"/><circle cx="7.5" cy="5" r="2.8" fill="#fff"/><circle cx="7.5" cy="5" r="2" fill="#000095"/><circle cx="7.5" cy="5" r="1.5" fill="#fff"/></svg>',
+  },
+  {
+    code: 'TH', code3: 'THA', name: 'Thái Lan',
+    flag: '<svg viewBox="0 0 30 20"><rect width="30" height="20" fill="#a51931"/><rect y="3.3" width="30" height="13.4" fill="#f4f5f8"/><rect y="6.6" width="30" height="6.8" fill="#2d2a4a"/></svg>',
+  },
+  {
+    code: 'IN', code3: 'IND', name: 'Ấn Độ',
+    flag: '<svg viewBox="0 0 30 20"><rect width="30" height="6.7" fill="#ff9933"/><rect y="6.7" width="30" height="6.6" fill="#fff"/><rect y="13.3" width="30" height="6.7" fill="#138808"/><circle cx="15" cy="10" r="2.4" fill="none" stroke="#000080" stroke-width="0.9"/><circle cx="15" cy="10" r="0.7" fill="#000080"/></svg>',
+  },
+  {
+    code: 'GB', code3: 'ENG', name: 'Anh',
+    flag: '<svg viewBox="0 0 30 20"><rect width="30" height="20" fill="#fff"/><rect x="13" width="4" height="20" fill="#cf142b"/><rect y="8" width="30" height="4" fill="#cf142b"/></svg>',
+  },
+  {
+    code: 'FR', code3: 'FRA', name: 'Pháp',
+    flag: '<svg viewBox="0 0 30 20"><rect width="10" height="20" fill="#002395"/><rect x="10" width="10" height="20" fill="#fff"/><rect x="20" width="10" height="20" fill="#ed2939"/></svg>',
+  },
+];
+
+export const COUNTRY_MAP = Object.fromEntries(COUNTRIES.map((c) => [c.code, c]));
+
+export function getCountryInfo(code) {
+  const k = String(code || 'VN').toUpperCase();
+  return COUNTRY_MAP[k] || COUNTRY_MAP.VN;
+}
+
+export function getCountryCode3(code) {
+  return getCountryInfo(code).code3;
+}
+
 export const STAT_KEYS = ['speed', 'agility', 'power', 'control', 'stamina'];
 export const STAT_MIN = 70;
 export const STAT_MAX = 100;
@@ -162,6 +224,19 @@ export function computePlayerMods(stats) {
     powerMul: Math.max(0.90, Math.min(1.12, 1 + n('power') * 0.12)),
     controlSigma: Math.max(-0.10, Math.min(0.11, -n('control') * 0.11)),
     staminaDrainMul: Math.max(0.60, Math.min(1.30, 1 - n('stamina') * 0.36)),
+  };
+}
+
+/** Chuyển 5 chỉ số thành thông số thể thao thực tế hiển thị trong bảng cập nhật chỉ số. */
+export function computeRealisticMetrics(stats) {
+  const mods = computePlayerMods(stats);
+  return {
+    sprintMs: (5.5 * mods.speedMul).toFixed(2),
+    maxSmashKmh: Math.round(272 * mods.powerMul + (mods.jumpMul - 1) * 90),
+    jumpCm: Math.round(64 * mods.jumpMul),
+    errorCm: Math.round(Math.max(4, (0.11 + mods.controlSigma) * 95)),
+    endurancePct: Math.round(100 / mods.staminaDrainMul),
+    reactionMs: Math.round(230 / mods.accelMul),
   };
 }
 

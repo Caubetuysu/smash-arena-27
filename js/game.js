@@ -12,11 +12,11 @@ import {
   stepShuttle3D,
   simulate3D,
   solveShot3D,
-} from './physics.js?v=20';
-import { Player3D, KITS, SW } from './player.js?v=20';
-import { AIController3D, BOT_ROSTER, DIFF_TIERS } from './ai.js?v=20';
-import { Sound } from './audio.js?v=20';
-import { computePlayerMods, normalizeStats, STAT_PRESETS } from './stats.js?v=20';
+} from './physics.js?v=21';
+import { Player3D, KITS, SW } from './player.js?v=21';
+import { AIController3D, BOT_ROSTER, DIFF_TIERS } from './ai.js?v=21';
+import { Sound } from './audio.js?v=21';
+import { computePlayerMods, normalizeStats, STAT_PRESETS } from './stats.js?v=21';
 
 /* ============================================================
    Logic trận đấu 3D chuẩn BWF:
@@ -101,6 +101,7 @@ export class Game3D {
     this.ui = ui;
     this.settings = {
       playerName: 'Trần Minh Khoa',
+      playerCountry: 'VN',
       diff: 'easy',
       botId: 'lindan',
       points: 21,
@@ -128,7 +129,7 @@ export class Game3D {
       ox: 0, oy: -1, oz: 0,
       inFlight: false, held: true, dropping: false, netted: false, cord: false, landed: false,
     };
-    this.shuttleModel = 'Sunex S90';
+    this.shuttleModel = 'PT NEX S90';
     this.shuttleWear = 100;
     this.pendingShuttleRequest = false;
     this.serveHeight = 1.082;
@@ -216,7 +217,7 @@ export class Game3D {
       : computePlayerMods(this.settings.playerStats);
 
     this.players[0].name = this.demo ? 'Lee Chong Wei' : (this.settings.playerName || 'Trần Minh Khoa');
-    this.players[0].country = this.demo ? 'MY' : 'VN';
+    this.players[0].country = this.demo ? 'MY' : (this.settings.playerCountry || 'VN');
     this.players[0].kit = KITS.red;
     this.players[0].heightScale = 1.0;
     this.players[0].maxSpeed = this.demo ? 5.2 : tier.humanSpeed * mods.speedMul;
@@ -265,7 +266,7 @@ export class Game3D {
       if (SPEEDS[settings.speed]) this.settings.speed = settings.speed;
     }
 
-    const me = { name: this.settings.playerName || 'Trần Minh Khoa', country: 'VN' };
+    const me = { name: this.settings.playerName || 'Trần Minh Khoa', country: this.settings.playerCountry || 'VN' };
     const opp = opponent || { name: 'Đối thủ Online', country: 'VN' };
     const p0Info = this.online.localSide === 0 ? me : opp;
     const p1Info = this.online.localSide === 1 ? me : opp;

@@ -48,8 +48,12 @@ kbd {
   display: grid; grid-template-columns: 1fr 34px 44px 48px; align-items: center;
   min-height: 38px; border-bottom: 1px solid rgba(255,255,255,0.08);
 }
-.bc-player { display: flex; align-items: center; gap: 8px; padding: 0 8px 0 10px; min-width: 0; }
+.bc-player { display: flex; align-items: center; gap: 6px; padding: 0 8px 0 10px; min-width: 0; }
 .flag { width: 22px; height: 15px; border-radius: 2px; overflow: hidden; flex: none; box-shadow: 0 1px 3px rgba(0,0,0,0.4); display: grid; }
+.bc-code {
+  font-size: 9.5px; font-weight: 800; letter-spacing: .04em; color: #94a3b8;
+  background: rgba(255,255,255,0.08); padding: 1px 4px; border-radius: 4px; flex: none;
+}
 .bc-name-wrap { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .bc-name { font-size: 13px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: 1.1; }
 .bc-stam { height: 3px; border-radius: 99px; background: rgba(255,255,255,0.12); overflow: hidden; width: 100%; }
@@ -317,6 +321,7 @@ kbd {
 .bot-top { display: flex; align-items: center; gap: 6px; }
 .bot-top .flag { width: 18px; height: 12px; }
 .bot-name { font-size: 12.5px; font-weight: 800; color: #f8fafc; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bot-country { font-size: 9px; font-weight: 700; color: #fde68a; opacity: 0.92; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .bot-group { font-size: 9px; font-weight: 800; color: #7dd3fc; letter-spacing: .02em; }
 .bot-desc { font-size: 10px; color: #cbd5e1; line-height: 1.25; }
 
@@ -346,6 +351,12 @@ kbd {
 
 .field label { display: block; font-size: 10.5px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); margin-bottom: 4px; }
 .field.two { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.profile-row { display: grid; grid-template-columns: 1.25fr 1fr; gap: 8px; align-items: end; }
+.country-picker { display: flex; align-items: center; gap: 6px; padding: 0 8px; border-radius: 10px; border: 1px solid var(--stroke); background: rgba(2, 6, 23, 0.6); }
+.country-picker:focus-within { border-color: var(--mint); }
+.country-picker .flag { width: 20px; height: 14px; flex: none; }
+.country-select { border: none; background: transparent; padding: 9px 2px; font-size: 12.5px; cursor: pointer; min-width: 0; color: #f8fafc; }
+.country-select option { background: #0f172a; color: #f8fafc; }
 .text-input { width: 100%; padding: 9px 12px; border-radius: 10px; border: 1px solid var(--stroke); background: rgba(2, 6, 23, 0.6); color: #f8fafc; font: inherit; font-weight: 600; font-size: 13.5px; outline: none; }
 .text-input:focus { border-color: var(--mint); }
 
@@ -423,6 +434,18 @@ kbd {
 .stats-radar svg { max-width: 100%; height: auto; overflow: visible; }
 .stats-summary { font-size: 11px; color: #cbd5e1; text-align: center; line-height: 1.4; }
 .stats-summary b { color: #fde68a; }
+.stats-metrics { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; width: 100%; margin-top: 2px; }
+.metric-chip {
+  padding: 5px 6px; border-radius: 9px; background: rgba(15, 23, 42, 0.85);
+  border: 1px solid rgba(255,255,255,0.1); text-align: center;
+}
+.metric-chip small { display: block; font-size: 8.5px; font-weight: 700; color: #94a3b8; text-transform: uppercase; letter-spacing: .02em; }
+.metric-chip b { display: block; font-size: 12px; font-weight: 900; color: #f8fafc; font-variant-numeric: tabular-nums; margin-top: 1px; }
+.stat-cost-pill {
+  font-size: 9px; font-weight: 800; color: #7dd3fc; padding: 1px 4px; border-radius: 4px;
+  background: rgba(56, 189, 248, 0.14); border: 1px solid rgba(56, 189, 248, 0.28); white-space: nowrap;
+}
+.scout-matchup .flag { display: inline-grid; vertical-align: -2px; width: 20px; height: 13px; margin-right: 4px; }
 
 .stats-right { display: flex; flex-direction: column; justify-content: space-between; gap: 10px; }
 .stats-rows { display: flex; flex-direction: column; gap: 9px; }
@@ -508,6 +531,7 @@ kbd {
   .bc-row { min-height: 26px; grid-template-columns: 1fr 24px 30px 36px; }
   .bc-player { padding: 0 5px 0 7px; gap: 5px; }
   .flag { width: 17px; height: 12px; }
+  .bc-code { display: none; }
   .bc-name { font-size: 10.5px; }
   .bc-games { font-size: 12px; }
   .bc-score { height: 26px; font-size: 15px; }
@@ -545,7 +569,10 @@ kbd {
   .bot-grid { max-height: 150px; grid-template-columns: 1fr 1fr; }
   .stats-panel { max-height: 94dvh; padding: 12px 14px; }
   .stats-layout { grid-template-columns: 220px 1fr; gap: 10px; }
-  .stats-radar svg { width: 205px; height: auto; }
+  .stats-radar svg { width: 190px; height: auto; }
+  .stats-metrics { gap: 4px; }
+  .metric-chip { padding: 3px 4px; }
+  .metric-chip b { font-size: 10.5px; }
   .scout-card { width: min(490px, 94vw); padding: 10px 12px; }
   .scout-body { grid-template-columns: 200px 1fr; gap: 10px; }
   .scout-radar svg { width: 200px; height: auto; }

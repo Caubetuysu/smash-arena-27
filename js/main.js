@@ -1,11 +1,13 @@
 'use strict';
-import { PH, clamp } from './physics.js?v=20';
-import { Game3D, SPEEDS, getContextualShots } from './game.js?v=20';
-import { Renderer3D } from './render3d.js?v=20';
-import { Sound } from './audio.js?v=20';
-import { BOT_LIST, BOT_ROSTER, DIFF_TIERS } from './ai.js?v=20';
-import { OnlineClient, defaultWsUrl, isStaticHost } from './net.js?v=20';
+import { PH, clamp } from './physics.js?v=21';
+import { Game3D, SPEEDS, getContextualShots } from './game.js?v=21';
+import { Renderer3D } from './render3d.js?v=21';
+import { Sound } from './audio.js?v=21';
+import { BOT_LIST, BOT_ROSTER, DIFF_TIERS } from './ai.js?v=21';
+import { OnlineClient, defaultWsUrl, isStaticHost } from './net.js?v=21';
 import {
+  COUNTRIES,
+  getCountryInfo,
   STAT_KEYS,
   STAT_MIN,
   STAT_MAX,
@@ -18,8 +20,9 @@ import {
   normalizeStats,
   findMatchingPreset,
   summarizeProfile,
+  computeRealisticMetrics,
   renderRadarSVG,
-} from './stats.js?v=20';
+} from './stats.js?v=21';
 
 /* ============================================================
    Smash Arena 27 — Controller tối ưu FPS (dirty-checked HUD)
@@ -29,17 +32,6 @@ import {
    ============================================================ */
 const $ = (id) => document.getElementById(id);
 const STORAGE_KEY = 'smash_arena_27_settings_v3';
-
-const FLAGS = {
-  VN: '<svg viewBox="0 0 30 20"><rect width="30" height="20" fill="#da251d"/><polygon points="15,4 16.8,9.6 22.7,9.6 17.9,13 19.7,18.6 15,15.2 10.3,18.6 12.1,13 7.3,9.6 13.2,9.6" fill="#ff0"/></svg>',
-  CN: '<svg viewBox="0 0 30 20"><rect width="30" height="20" fill="#de2910"/><polygon points="6,3.5 7,6.7 10.4,6.7 7.6,8.7 8.7,11.9 6,9.9 3.3,11.9 4.4,8.7 1.6,6.7 5,6.7" fill="#ffde00"/></svg>',
-  MY: '<svg viewBox="0 0 30 20"><rect width="30" height="20" fill="#fff"/><rect y="0" width="30" height="3" fill="#cc0001"/><rect y="6" width="30" height="3" fill="#cc0001"/><rect y="12" width="30" height="3" fill="#cc0001"/><rect y="17" width="30" height="3" fill="#cc0001"/><rect width="15" height="11" fill="#010066"/><circle cx="7.5" cy="5.5" r="3" fill="#fc0"/></svg>',
-  TW: '<svg viewBox="0 0 30 20"><rect width="30" height="20" fill="#fe0000"/><rect width="15" height="10" fill="#000095"/><circle cx="7.5" cy="5" r="2.7" fill="#fff"/></svg>',
-  KR: '<svg viewBox="0 0 30 20"><rect width="30" height="20" fill="#fff"/><circle cx="15" cy="10" r="5" fill="#cd2e3a"/><path d="M10,10 A5,5 0 0,0 20,10 A2.5,2.5 0 0,1 15,10 A2.5,2.5 0 0,0 10,10" fill="#0047a0"/></svg>',
-  FR: '<svg viewBox="0 0 30 20"><rect width="10" height="20" fill="#002395"/><rect x="10" width="10" height="20" fill="#fff"/><rect x="20" width="10" height="20" fill="#ed2939"/></svg>',
-  JP: '<svg viewBox="0 0 30 20"><rect width="30" height="20" fill="#fff"/><circle cx="15" cy="10" r="6" fill="#bc002d"/></svg>',
-  DK: '<svg viewBox="0 0 30 20"><rect width="30" height="20" fill="#c60c30"/><rect x="9" width="3.5" height="20" fill="#fff"/><rect y="8.25" width="30" height="3.5" fill="#fff"/></svg>',
-};
 
 const REASON_LABELS = {
   in: 'Trong sân',
@@ -70,6 +62,8 @@ const dom = {
   rowP1: $('rowP1'),
   flag0: $('flag0'),
   flag1: $('flag1'),
+  code0: $('code0'),
+  code1: $('code1'),
   name0: $('name0'),
   name1: $('name1'),
   stamBar0: $('stamBar0'),
@@ -117,6 +111,7 @@ const dom = {
   presetTag: $('presetTag'),
   statsRadar: $('statsRadar'),
   statsSummary: $('statsSummary'),
+  statsMetrics: $('statsMetrics'),
   statsRows: $('statsRows'),
   btnStatsReset: $('btnStatsReset'),
   btnStatsSave: $('btnStatsSave'),
@@ -157,6 +152,8 @@ const dom = {
   paneOnline: $('paneOnline'),
   botGrid: $('botGrid'),
   inpName: $('inpName'),
+  selCountry: $('selCountry'),
+  myFlagPreview: $('myFlagPreview'),
   inpWsUrl: $('inpWsUrl'),
   netDot: $('netDot'),
   netStatus: $('netStatus'),
@@ -306,16 +303,19 @@ function updateWearUI(g) {
 
 function renderBotGrid() {
   const curId = game ? game.settings.botId : 'lindan';
-  dom.botGrid.innerHTML = BOT_LIST.map((b) => `
-    <button type="button" class="bot-card${b.id === curId ? ' on' : ''}" data-bot="${b.id}">
+  dom.botGrid.innerHTML = BOT_LIST.map((b) => {
+    const c = getCountryInfo(b.country);
+    return `
+    <button type="button" class="bot-card${b.id === curId ? ' on' : ''}" data-bot="${b.id}" title="${b.name} — ${c.name} (${c.code3})">
       <div class="bot-top">
-        <span class="flag">${FLAGS[b.country] || FLAGS.VN}</span>
+        <span class="flag">${c.flag}</span>
         <span class="bot-name">${b.name}</span>
       </div>
+      <div class="bot-country">${c.name} · ${c.code3}</div>
       <div class="bot-group">${b.group}</div>
       <div class="bot-desc">${b.desc}</div>
-    </button>
-  `).join('');
+    </button>`;
+  }).join('');
 
   dom.botGrid.querySelectorAll('.bot-card').forEach((card) => {
     card.addEventListener('click', () => {
@@ -456,10 +456,16 @@ function showLobbyIdle() {
 
 const ui = {
   onScore(g) {
+    const c0 = getCountryInfo(g.players[0].country);
+    const c1 = getCountryInfo(g.players[1].country);
     dom.name0.textContent = g.players[0].name;
     dom.name1.textContent = g.players[1].name;
-    dom.flag0.innerHTML = FLAGS[g.players[0].country] || FLAGS.VN;
-    dom.flag1.innerHTML = FLAGS[g.players[1].country] || FLAGS.JP;
+    dom.flag0.innerHTML = c0.flag;
+    dom.flag1.innerHTML = c1.flag;
+    dom.flag0.title = `${c0.name} (${c0.code3})`;
+    dom.flag1.title = `${c1.name} (${c1.code3})`;
+    if (dom.code0) dom.code0.textContent = c0.code3;
+    if (dom.code1) dom.code1.textContent = c1.code3;
 
     dom.score0.textContent = g.score[0];
     dom.score1.textContent = g.score[1];
@@ -503,9 +509,9 @@ const ui = {
     updateWearUI(g);
     if (g.demo) return;
     if (changed && mode === 'auto') {
-      showToast('Độ mòn dưới 50%!', 'Tự động thay cầu mới Sunex S90 (100%)', 'gold', 1800);
+      showToast('Độ mòn dưới 50%!', 'Tự động thay cầu mới PT NEX S90 (100%)', 'gold', 1800);
     } else if (changed) {
-      showToast('Đã thay cầu mới!', 'Sunex S90 · Độ mòn 100%', 'good', 1300);
+      showToast('Đã thay cầu mới!', 'PT NEX S90 · Độ mòn 100%', 'good', 1300);
     } else if (mode === 'pending') {
       showToast('Đã nhận yêu cầu thay cầu', 'Sẽ thay ngay sau pha cầu này', 'gold', 1500);
     } else if (mode === 'fresh') {
@@ -625,6 +631,7 @@ function loadSettings() {
   try {
     const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}');
     if (saved.playerName) game.settings.playerName = String(saved.playerName).slice(0, 22);
+    if (saved.playerCountry) game.settings.playerCountry = getCountryInfo(saved.playerCountry).code;
     if (DIFF_TIERS[saved.diff]) game.settings.diff = saved.diff;
     if (BOT_ROSTER[saved.botId]) game.settings.botId = saved.botId;
     if (saved.points === 11 || saved.points === 21) game.settings.points = saved.points;
@@ -658,8 +665,18 @@ function saveSettings() {
   } catch (e) {}
 }
 
+function syncCountryUI() {
+  const c = getCountryInfo(game.settings.playerCountry);
+  if (dom.selCountry) dom.selCountry.value = c.code;
+  if (dom.myFlagPreview) {
+    dom.myFlagPreview.innerHTML = c.flag;
+    dom.myFlagPreview.title = `${c.name} (${c.code3})`;
+  }
+}
+
 function syncSettingsUI() {
   dom.inpName.value = game.settings.playerName;
+  syncCountryUI();
   document.querySelectorAll('.seg[data-key]').forEach((seg) => {
     const val = String(game.settings[seg.dataset.key]);
     seg.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.v === val));
@@ -673,6 +690,9 @@ function syncSettingsUI() {
   updateAttrSummary();
 }
 
+if (dom.selCountry) {
+  dom.selCountry.innerHTML = COUNTRIES.map((c) => `<option value="${c.code}">${c.name} (${c.code3})</option>`).join('');
+}
 loadSettings();
 // Đọc tham số URL ?ws=wss://...&room=CODE để chia sẻ link đấu Online 1v1
 try {
@@ -696,9 +716,21 @@ renderHighlightsList(game);
 dom.inpWsUrl.placeholder = defaultWsUrl();
 dom.inpName.addEventListener('input', () => {
   game.settings.playerName = dom.inpName.value.trim() || 'Trần Minh Khoa';
-  online.setProfile(game.settings.playerName, 'VN');
+  online.setProfile(game.settings.playerName, game.settings.playerCountry || 'VN');
   saveSettings();
 });
+if (dom.selCountry) {
+  dom.selCountry.addEventListener('change', () => {
+    Sound.init();
+    Sound.play('click');
+    game.settings.playerCountry = getCountryInfo(dom.selCountry.value).code;
+    syncCountryUI();
+    game.applyProfile();
+    ui.onScore(game);
+    online.setProfile(game.settings.playerName, game.settings.playerCountry);
+    saveSettings();
+  });
+}
 dom.inpWsUrl.addEventListener('change', saveSettings);
 
 document.querySelectorAll('.seg[data-key] button').forEach((btn) => {
@@ -735,7 +767,7 @@ function switchMenuTab(tab) {
   dom.paneAI.classList.toggle('hidden', isOnl);
   dom.paneOnline.classList.toggle('hidden', !isOnl);
   if (isOnl && !online.connected && !online.connecting) {
-    online.setProfile(game.settings.playerName, 'VN');
+    online.setProfile(game.settings.playerName, game.settings.playerCountry || 'VN');
     online.connect(dom.inpWsUrl.value.trim() || defaultWsUrl());
   }
 }
@@ -745,14 +777,14 @@ dom.tabOnline.addEventListener('click', () => { Sound.init(); Sound.play('click'
 dom.btnReconnect.addEventListener('click', () => {
   Sound.init();
   Sound.play('click');
-  online.setProfile(game.settings.playerName, 'VN');
+  online.setProfile(game.settings.playerName, game.settings.playerCountry || 'VN');
   online.connect(dom.inpWsUrl.value.trim() || defaultWsUrl());
 });
 
 dom.btnCreateRoom.addEventListener('click', () => {
   Sound.init(); Sound.play('click');
   if (!online.connected) { online.connect(dom.inpWsUrl.value.trim() || defaultWsUrl()); dom.onlineError.textContent = 'Đang kết nối server, vui lòng bấm lại.'; return; }
-  online.createRoom({ name: game.settings.playerName, country: 'VN' }, {
+  online.createRoom({ name: game.settings.playerName, country: game.settings.playerCountry || 'VN' }, {
     points: game.settings.points, games: game.settings.games, speed: game.settings.speed,
   });
 });
@@ -760,7 +792,7 @@ dom.btnCreateRoom.addEventListener('click', () => {
 dom.btnQuickMatch.addEventListener('click', () => {
   Sound.init(); Sound.play('click');
   if (!online.connected) { online.connect(dom.inpWsUrl.value.trim() || defaultWsUrl()); dom.onlineError.textContent = 'Đang kết nối server, vui lòng bấm lại.'; return; }
-  online.quickMatch({ name: game.settings.playerName, country: 'VN' }, {
+  online.quickMatch({ name: game.settings.playerName, country: game.settings.playerCountry || 'VN' }, {
     points: game.settings.points, games: game.settings.games, speed: game.settings.speed,
   });
 });
@@ -770,7 +802,7 @@ dom.btnJoinRoom.addEventListener('click', () => {
   const code = dom.inpRoomCode.value.trim().toUpperCase();
   if (!code) { dom.onlineError.textContent = 'Vui lòng nhập mã phòng.'; return; }
   if (!online.connected) { online.connect(dom.inpWsUrl.value.trim() || defaultWsUrl()); dom.onlineError.textContent = 'Đang kết nối server, vui lòng bấm lại.'; return; }
-  online.joinRoom(code, { name: game.settings.playerName, country: 'VN' });
+  online.joinRoom(code, { name: game.settings.playerName, country: game.settings.playerCountry || 'VN' });
 });
 
 dom.btnCopyCode.addEventListener('click', () => {
@@ -803,6 +835,17 @@ function renderStatsModal() {
   dom.statsRadar.innerHTML = renderRadarSVG(draftStats, null, { size: 224, colorA: '#53f2a3', fillA: 'rgba(83,242,163,0.30)' });
   const sum = summarizeProfile(draftStats);
   dom.statsSummary.innerHTML = `Thiên hướng: <b>${sum.archetype}</b><br>Mạnh: ${sum.strength} · Yếu: ${sum.weakness}`;
+  if (dom.statsMetrics) {
+    const m = computeRealisticMetrics(draftStats);
+    dom.statsMetrics.innerHTML = [
+      ['Chạy sân', `${m.sprintMs} m/s`],
+      ['Đập max', `${m.maxSmashKmh} km/h`],
+      ['Bật nhảy', `${m.jumpCm} cm`],
+      ['Sai số', `±${m.errorCm} cm`],
+      ['Phản xạ', `${m.reactionMs} ms`],
+      ['Sức bền', `${m.endurancePct}%`],
+    ].map(([lbl, val]) => `<div class="metric-chip"><small>${lbl}</small><b>${val}</b></div>`).join('');
+  }
 
   dom.statsRows.innerHTML = STAT_KEYS.map((k) => {
     const meta = STAT_META[k];
@@ -828,6 +871,7 @@ function renderStatsModal() {
         <div class="stat-segs">${segs}</div>
         <div class="stat-val" style="color:${val >= 90 ? '#fde047' : '#f8fafc'}">${val}</div>
         <div class="stat-ctrl">
+          <span class="stat-cost-pill" title="Chi phí nâng +1 điểm">+${plusCost}đ</span>
           <button type="button" class="stat-btn" data-stat-op="sub" data-stat-key="${k}" ${canSub ? '' : 'disabled'} aria-label="Giảm ${meta.label}">−</button>
           <button type="button" class="stat-btn" data-stat-op="add" data-stat-key="${k}" ${canAdd ? '' : 'disabled'} title="Tốn ${plusCost} điểm" aria-label="Tăng ${meta.label}">+</button>
         </div>
@@ -884,8 +928,13 @@ function showScoutCard(autoCloseMs = 0) {
     : (BOT_ROSTER[game.settings.botId] || BOT_ROSTER.lindan).name;
   const oppSum = summarizeProfile(oppStats);
 
-  dom.scoutYouName.textContent = game.settings.playerName || 'Bạn';
-  dom.scoutOppName.textContent = oppName;
+  const myC = getCountryInfo(game.settings.playerCountry);
+  const oppCode = game.online.active
+    ? (game.players[1 - game.online.localSide]?.country || 'VN')
+    : (BOT_ROSTER[game.settings.botId] || BOT_ROSTER.lindan).country;
+  const oppC = getCountryInfo(oppCode);
+  dom.scoutYouName.innerHTML = `<span class="flag" title="${myC.name}">${myC.flag}</span>${game.settings.playerName || 'Bạn'} <small>(${myC.code3})</small>`;
+  dom.scoutOppName.innerHTML = `<span class="flag" title="${oppC.name}">${oppC.flag}</span>${oppName} <small>(${oppC.code3})</small>`;
   dom.scoutRadar.innerHTML = renderRadarSVG(myStats, oppStats, {
     size: 224,
     colorA: '#53f2a3',

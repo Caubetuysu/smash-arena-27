@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/style.css?v=20">
+  <link rel="stylesheet" href="css/style.css?v=21">
 </head>
 <body>
   <canvas id="game" aria-label="Sân cầu lông 3D"></canvas>
@@ -28,6 +28,7 @@
       <div class="bc-row" id="rowP0">
         <div class="bc-player">
           <span class="flag" id="flag0" aria-hidden="true"></span>
+          <span class="bc-code" id="code0">VIE</span>
           <div class="bc-name-wrap">
             <span class="bc-name" id="name0">Trần Minh Khoa</span>
             <div class="bc-stam"><i id="stamBar0" style="width:100%"></i></div>
@@ -41,6 +42,7 @@
       <div class="bc-row" id="rowP1">
         <div class="bc-player">
           <span class="flag" id="flag1" aria-hidden="true"></span>
+          <span class="bc-code" id="code1">CHN</span>
           <div class="bc-name-wrap">
             <span class="bc-name" id="name1">Lin Dan</span>
             <div class="bc-stam"><i id="stamBar1" style="width:100%"></i></div>
@@ -68,7 +70,7 @@
           <path d="M5 17l3 3 9-8-6-6-6 11z" fill="#e2e8f0" stroke="#94a3b8" stroke-width="1"/>
           <circle cx="5.5" cy="18.5" r="3" fill="#f8fafc" stroke="#ef4444" stroke-width="1.2"/>
         </svg>
-        <span class="wear-model">Sunex S90</span>
+        <span class="wear-model">PT NEX S90</span>
         <span class="wear-text">Độ mòn <b id="wearPct">100%</b></span>
         <div class="wear-bar"><i id="wearFill" style="width:100%"></i></div>
         <button class="mini-btn" id="btnChangeShuttle" title="Thay cầu khi dưới 90% (T)" disabled>Thay cầu</button>
@@ -279,6 +281,7 @@
           </div>
           <div id="statsRadar" class="stats-radar"></div>
           <div class="stats-summary" id="statsSummary"></div>
+          <div class="stats-metrics" id="statsMetrics"></div>
         </div>
         <div class="stats-right">
           <div id="statsRows" class="stats-rows"></div>
@@ -332,9 +335,18 @@
         <button id="tabOnline" data-tab="online" role="tab">Đấu Online <span class="tab-dot"></span></button>
       </div>
 
-      <div class="field">
-        <label for="inpName">Tên vận động viên</label>
-        <input id="inpName" class="text-input" type="text" maxlength="22" value="Trần Minh Khoa" placeholder="Nhập tên của bạn">
+      <div class="profile-row">
+        <div class="field">
+          <label for="inpName">Tên vận động viên</label>
+          <input id="inpName" class="text-input" type="text" maxlength="22" value="Trần Minh Khoa" placeholder="Nhập tên của bạn">
+        </div>
+        <div class="field">
+          <label for="selCountry">Quốc gia / Cờ</label>
+          <div class="country-picker">
+            <span class="flag" id="myFlagPreview" aria-hidden="true"></span>
+            <select id="selCountry" class="text-input country-select" aria-label="Chọn quốc gia"></select>
+          </div>
+        </div>
       </div>
 
       <button type="button" class="attr-btn" id="btnOpenStats">
@@ -496,6 +508,6 @@
     </div>
   </section>
 
-  <script type="module" src="js/main.js?v=20"></script>
+  <script type="module" src="js/main.js?v=21"></script>
 </body>
 </html>
