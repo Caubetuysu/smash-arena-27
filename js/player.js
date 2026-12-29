@@ -1,5 +1,5 @@
 'use strict';
-import { PH, clamp, lerp, stepShuttle3D } from './physics.js?v=13';
+import { PH, clamp, lerp, stepShuttle3D } from './physics.js?v=16';
 
 /* ============================================================
    Vận động viên 3D: chuyển động sân, chiều cao, thể lực & độ mỏi
@@ -278,17 +278,20 @@ export class Player3D {
     if (sw) {
       sw.t += dt;
       const st = this.getSwingState();
+      const lt = Number.isFinite(sw.lungeTarget) ? sw.lungeTarget : (sw.fam === 'under' ? 0.55 : 0);
       const lGoal = st.phase === 'wind' || st.phase === 'strike'
-        ? sw.lungeTarget * st.u
+        ? lt * st.u
         : st.phase === 'follow'
-          ? sw.lungeTarget
-          : sw.lungeTarget * (1 - st.u);
-      this.lunge = lerp(this.lunge, lGoal, 1 - Math.exp(-dt * 14));
+          ? lt
+          : lt * (1 - st.u);
+      const curLunge = Number.isFinite(this.lunge) ? this.lunge : 0;
+      this.lunge = lerp(curLunge, Number.isFinite(lGoal) ? lGoal : 0, 1 - Math.exp(-dt * 14));
       if (sw.t > sw.tc + SW.FOLLOW + SW.RECOVER) {
         this.swing = null;
       }
     } else {
-      this.lunge = lerp(this.lunge, 0, 1 - Math.exp(-dt * 10));
+      const curLunge = Number.isFinite(this.lunge) ? this.lunge : 0;
+      this.lunge = lerp(curLunge, 0, 1 - Math.exp(-dt * 10));
     }
   }
 }

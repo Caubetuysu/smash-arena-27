@@ -1,6 +1,6 @@
 'use strict';
 import * as THREE from '../vendor/three/three.module.js';
-import { PH, clamp, lerp } from './physics.js?v=13';
+import { PH, clamp, lerp } from './physics.js?v=16';
 
 /* ============================================================
    Bộ dựng 3D Three.js: Nhà thi đấu chuẩn BWF (Jakarta Senayan style)
@@ -908,24 +908,32 @@ export class Renderer3D {
 
   animatePlayerRig(rigHolder, state, dirZ, stamina, isHumanServeTarget, heightScale = 1.0) {
     const u = rigHolder.userData;
-    rigHolder.position.set(state.x, 0, state.z);
+    const sx = Number.isFinite(state.x) ? state.x : 0;
+    const sy = Number.isFinite(state.y) ? state.y : 0;
+    const sz = Number.isFinite(state.z) ? state.z : 0;
+    const svx = Number.isFinite(state.vx) ? state.vx : 0;
+    const svz = Number.isFinite(state.vz) ? state.vz : 0;
+    const sGait = Number.isFinite(state.gait) ? state.gait : 0;
+    const sLunge = Number.isFinite(state.lunge) ? state.lunge : 0;
+    const sLean = Number.isFinite(state.facingLean) ? state.facingLean : 0;
+    rigHolder.position.set(sx, 0, sz);
     if (Math.abs(u.root.scale.y - heightScale) > 0.005) {
       u.root.scale.setScalar(heightScale);
     }
 
     // Đặt gốc cơ thể xoay mặt về phía lưới (dirZ=-1 -> facing PI; dirZ=+1 -> facing 0)
     const baseYaw = dirZ < 0 ? Math.PI : 0;
-    u.root.position.y = state.y;
-    u.root.rotation.y = baseYaw - state.facingLean * 0.4;
-    u.root.rotation.z = state.facingLean * 0.16;
+    u.root.position.y = sy;
+    u.root.rotation.y = baseYaw - sLean * 0.4;
+    u.root.rotation.z = sLean * 0.16;
 
     // Nhún cơ thể khi chạy / đỡ / nhảy
-    const mv = clamp(Math.hypot(state.vx, state.vz) / 4.5, 0, 1);
+    const mv = clamp(Math.hypot(svx, svz) / 4.5, 0, 1);
     const bob = state.onGround
-      ? Math.sin(this.time * 5.5) * 0.015 * (1 - mv) - Math.abs(Math.sin(state.gait)) * 0.05 * mv - state.lunge * 0.24
+      ? Math.sin(this.time * 5.5) * 0.015 * (1 - mv) - Math.abs(Math.sin(sGait)) * 0.05 * mv - sLunge * 0.24
       : 0.04;
     u.body.position.y = 0.88 + bob;
-    u.torso.rotation.x = 0.12 + mv * 0.16 + state.lunge * 0.34;
+    u.torso.rotation.x = 0.12 + mv * 0.16 + sLunge * 0.34;
     u.torso.rotation.y = 0;
 
     // Chân bước chạy / lunge / co gối trên không
@@ -934,13 +942,13 @@ export class Renderer3D {
       u.legR.knee.rotation.x = 0.85;
       u.legL.hip.rotation.x = 0.25;
       u.legL.knee.rotation.x = 0.6;
-    } else if (state.lunge > 0.08) {
-      u.legR.hip.rotation.x = -0.78 * state.lunge - 0.18;
-      u.legR.knee.rotation.x = 0.72 * state.lunge + 0.18;
-      u.legL.hip.rotation.x = 0.55 * state.lunge;
-      u.legL.knee.rotation.x = 0.25 * state.lunge;
+    } else if (sLunge > 0.08) {
+      u.legR.hip.rotation.x = -0.78 * sLunge - 0.18;
+      u.legR.knee.rotation.x = 0.72 * sLunge + 0.18;
+      u.legL.hip.rotation.x = 0.55 * sLunge;
+      u.legL.knee.rotation.x = 0.25 * sLunge;
     } else {
-      const s = Math.sin(state.gait) * mv * 0.68;
+      const s = Math.sin(sGait) * mv * 0.68;
       u.legR.hip.rotation.x = s - 0.14;
       u.legR.knee.rotation.x = Math.max(0.18, -s * 0.7 + 0.28);
       u.legL.hip.rotation.x = -s - 0.14;

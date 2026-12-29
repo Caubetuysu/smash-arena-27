@@ -12,11 +12,11 @@ import {
   stepShuttle3D,
   simulate3D,
   solveShot3D,
-} from './physics.js?v=13';
-import { Player3D, KITS, SW } from './player.js?v=13';
-import { AIController3D, BOT_ROSTER, DIFF_TIERS } from './ai.js?v=13';
-import { Sound } from './audio.js?v=13';
-import { computePlayerMods, normalizeStats, STAT_PRESETS } from './stats.js?v=13';
+} from './physics.js?v=16';
+import { Player3D, KITS, SW } from './player.js?v=16';
+import { AIController3D, BOT_ROSTER, DIFF_TIERS } from './ai.js?v=16';
+import { Sound } from './audio.js?v=16';
+import { computePlayerMods, normalizeStats, STAT_PRESETS } from './stats.js?v=16';
 
 /* ============================================================
    Logic trận đấu 3D chuẩn BWF:
@@ -1485,7 +1485,10 @@ export class Game3D {
         p0.vx = sp0.vx; p0.vy = sp0.vy; p0.vz = sp0.vz;
         p0.gait = sp0.g; p0.lunge = sp0.l; p0.facingLean = sp0.fl; p0.onGround = !!sp0.og;
       }
-      p0.swing = sp0.sw ? { fam: sp0.sw.fam, t: sp0.sw.t, tc: sp0.sw.tc, sideSign: sp0.sw.sideSign } : null;
+      p0.swing = sp0.sw ? {
+        fam: sp0.sw.fam, t: sp0.sw.t, tc: sp0.sw.tc, sideSign: sp0.sw.sideSign,
+        lungeTarget: sp0.sw.fam === 'under' ? 0.55 : 0,
+      } : null;
     }
 
     // Guest cục bộ (players[1]): hòa trộn nhẹ với dự đoán client (reconciliation mượt)
@@ -1493,6 +1496,7 @@ export class Game3D {
     const p1 = this.players[1];
     if (sp1 && p1) {
       p1.stamina = sp1.st;
+      if (!Number.isFinite(p1.lunge)) p1.lunge = sp1.l || 0;
       const sx = clamp(sp1.x + sp1.vx * halfRtt, p1.minX, p1.maxX);
       const sz = clamp(sp1.z + sp1.vz * halfRtt, p1.minZ, p1.maxZ);
       const err = Math.hypot(p1.x - sx, p1.z - sz);
@@ -1507,7 +1511,10 @@ export class Game3D {
       }
       if (sp1.sw || this.time >= (this.online.localSwingLockUntil || 0)) {
         if (sp1.sw) {
-          p1.swing = { fam: sp1.sw.fam, t: sp1.sw.t, tc: sp1.sw.tc, sideSign: sp1.sw.sideSign };
+          p1.swing = {
+            fam: sp1.sw.fam, t: sp1.sw.t, tc: sp1.sw.tc, sideSign: sp1.sw.sideSign,
+            lungeTarget: sp1.sw.fam === 'under' ? 0.55 : 0,
+          };
         } else if (this.time >= (this.online.localSwingLockUntil || 0)) {
           p1.swing = null;
         }
