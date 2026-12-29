@@ -12,11 +12,11 @@ import {
   stepShuttle3D,
   simulate3D,
   solveShot3D,
-} from './physics.js?v=21';
-import { Player3D, KITS, SW } from './player.js?v=21';
-import { AIController3D, BOT_ROSTER, DIFF_TIERS } from './ai.js?v=21';
-import { Sound } from './audio.js?v=21';
-import { computePlayerMods, normalizeStats, STAT_PRESETS } from './stats.js?v=21';
+} from './physics.js?v=22';
+import { Player3D, KITS, SW } from './player.js?v=22';
+import { AIController3D, BOT_ROSTER, DIFF_TIERS } from './ai.js?v=22';
+import { Sound } from './audio.js?v=22';
+import { computePlayerMods, normalizeStats, STAT_PRESETS } from './stats.js?v=22';
 
 /* ============================================================
    Logic trận đấu 3D chuẩn BWF:
@@ -176,6 +176,12 @@ export class Game3D {
     this.irsTimer = 0;
     this.lastCall = null;
 
+    this.cutscene = null;
+    this.sweatCounter = 0;
+    this.rallyEffort = 0;
+    this.lastEffortZone = { x: 0, z: 1.8 };
+    this.pendingMop = false;
+
     this.newMatch(true);
   }
 
@@ -205,6 +211,7 @@ export class Game3D {
     this.rallyPeakIdx = 0;
     this.rallyPeakShot = '';
     this.rallyLastShot = '';
+    this.rallyEffort = 0;
   }
 
   applyProfile() {
@@ -325,6 +332,12 @@ export class Game3D {
     this.irsActive = false;
     this.canChallenge = false;
     this.lastCall = null;
+    this.cutscene = null;
+    this.sweatCounter = 0;
+    this.rallyEffort = 0;
+    this.lastEffortZone = { x: 0, z: 1.8 };
+    this.pendingMop = false;
+    this.ui.onCutscene && this.ui.onCutscene(this, null);
     this.applyProfile();
     this.players[0].stamina = 100;
     this.players[1].stamina = 100;
@@ -340,11 +353,50 @@ export class Game3D {
     return this.score[this.server.side] % 2 === 0 ? 'phải' : 'trái';
   }
 
+  startCutscene(type, meta = {}) {
+    if (this.demo || this.online.active || this.replaying || this.irsActive) return false;
+    if (type === 'shuttle') {
+      this.cutscene = {
+        type: 'shuttle',
+        t: 0,
+        dur: 2.15,
+        mode: meta.mode || 'requested',
+        serverSide: meta.serverSide ?? this.server.side,
+      };
+      this.sfx('click');
+    } else if (type === 'mop') {
+      this.cutscene = {
+        type: 'mop',
+        t: 0,
+        dur: 2.65,
+        zoneX: clamp(meta.zoneX || 0, -1.6, 1.6),
+        zoneZ: clamp(meta.zoneZ || 1.6, -2.6, 2.6),
+      };
+      this.sfx('click');
+    } else {
+      return false;
+    }
+    this.ui.onCutscene && this.ui.onCutscene(this, this.cutscene);
+    return true;
+  }
+
+  stopCutscene() {
+    if (!this.cutscene) return;
+    this.cutscene = null;
+    this.ui.onCutscene && this.ui.onCutscene(this, null);
+  }
+
+  skipCutscene() {
+    this.stopCutscene();
+  }
+
   setupServe() {
     // Tự động thay cầu khi độ mòn < 50% hoặc khi người chơi đã bấm yêu cầu lúc đang rally (< 90%)
+    let changedShuttleMode = null;
     if (this.shuttleWear < 50) {
       this.shuttleWear = 100;
       this.pendingShuttleRequest = false;
+      changedShuttleMode = 'auto';
       this.sfx('click');
       this.ui.onShuttle && this.ui.onShuttle(this, true, 'auto');
       if (this.online.active && this.online.isHost) {
@@ -353,6 +405,7 @@ export class Game3D {
     } else if (this.pendingShuttleRequest) {
       this.shuttleWear = 100;
       this.pendingShuttleRequest = false;
+      changedShuttleMode = 'requested';
       this.sfx('click');
       this.ui.onShuttle && this.ui.onShuttle(this, true, 'requested');
       if (this.online.active && this.online.isHost) {
@@ -399,6 +452,17 @@ export class Game3D {
     this.attachShuttle();
     this.ai.forEach((a) => a.reset());
     this.ui.onScore && this.ui.onScore(this);
+    if (!this.demo && !this.online.active) {
+      if (changedShuttleMode) {
+        this.pendingMop = false;
+        this.startCutscene('shuttle', { mode: changedShuttleMode, serverSide: this.server.side });
+      } else if (this.pendingMop) {
+        this.pendingMop = false;
+        this.players[0].recoverBetweenPoints(12);
+        this.players[1].recoverBetweenPoints(12);
+        this.startCutscene('mop', { zoneX: this.lastEffortZone.x, zoneZ: this.lastEffortZone.z });
+      }
+    }
     if (!this.demo && (this.isGamePoint(0) || this.isGamePoint(1) || (this.score[0] >= this.settings.points - 1 && this.score[1] >= this.settings.points - 1))) {
       this.sfx('crowd_tension');
     }
@@ -435,6 +499,8 @@ export class Game3D {
     this.ui.onShuttle && this.ui.onShuttle(this, true, 'requested');
     if (this.online.active && this.online.isHost) {
       this.ui.onNetEvent && this.ui.onNetEvent('shuttle', { changed: true, wear: 100, mode: 'requested' });
+    } else if (!this.demo && !this.online.active) {
+      this.startCutscene('shuttle', { mode: 'requested', serverSide: this.server.side });
     }
     return { ok: true, reason: 'changed' };
   }
@@ -444,7 +510,7 @@ export class Game3D {
   }
 
   requestSwing(p, intent) {
-    if (this.replaying || this.irsActive) return false;
+    if (this.replaying || this.irsActive || this.cutscene) return false;
     if (this.state === 'serve') {
       if (p !== this.server) return true;
       if (this.serving) return false;
@@ -647,6 +713,12 @@ export class Game3D {
     }
 
     this.time += dt;
+    if (this.cutscene) {
+      this.cutscene.t += dt;
+      this.updateFx(dt);
+      if (this.cutscene.t >= this.cutscene.dur) this.stopCutscene();
+      return;
+    }
     if (this.irsActive) {
       this.irsTimer -= dt;
       if (this.irsTimer <= 0) this.resolveIRS();
@@ -676,6 +748,19 @@ export class Game3D {
     for (const p of this.players) p.update(dt);
     this.updateShuttle(dt);
     this.checkHits();
+
+    if (this.state === 'rally') {
+      const p0 = this.players[0];
+      const p1 = this.players[1];
+      const sp0 = Math.hypot(p0.vx, p0.vz);
+      const sp1 = Math.hypot(p1.vx, p1.vz);
+      this.rallyEffort += (sp0 + sp1) * dt + (p0.lunge > 0.45 ? 1.5 * dt : 0) + (p1.lunge > 0.45 ? 1.5 * dt : 0);
+      if (p0.lunge > 0.45 || sp0 > sp1 + 0.6) {
+        this.lastEffortZone = { x: clamp(p0.x, -1.6, 1.6), z: clamp(p0.z * 0.65, -2.5, 2.5) };
+      } else if (p1.lunge > 0.45 || sp1 > sp0 + 0.6) {
+        this.lastEffortZone = { x: clamp(p1.x, -1.6, 1.6), z: clamp(p1.z * 0.65, -2.5, 2.5) };
+      }
+    }
 
     if (this.state === 'rally' || this.serving || (this.state === 'point' && this.pointTimer > 0.7)) {
       this.replayAcc += dt;
@@ -1307,6 +1392,13 @@ export class Game3D {
     this.server = winner;
 
     const { gameWon, matchWon } = this.checkWin(winner);
+    if (!this.demo && !this.online.active && !matchWon) {
+      if (this.rally >= 6 || this.rallyEffort >= 16) this.sweatCounter++;
+      if (this.sweatCounter >= 2 || this.rally >= 11 || this.rallyEffort >= 28) {
+        this.pendingMop = true;
+        this.sweatCounter = 0;
+      }
+    }
     const clip = this.evaluateHighlight(winner, reason, gameWon, matchWon, dist);
 
     if (gameWon) this.pointTimer = offerIRS ? 3.8 : 2.4;

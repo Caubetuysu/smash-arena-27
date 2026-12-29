@@ -232,6 +232,18 @@ kbd {
   background: rgba(11, 17, 29, 0.94); border: 1.5px solid rgba(250, 204, 21, 0.55);
   box-shadow: 0 12px 32px rgba(0,0,0,0.52);
 }
+.cutscene-banner {
+  position: fixed; bottom: 58px; left: 50%; transform: translateX(-50%); z-index: 18;
+  display: flex; align-items: center; gap: 12px; padding: 10px 16px; border-radius: 14px;
+  background: rgba(7, 16, 28, 0.94); border: 1.5px solid rgba(94, 234, 212, 0.65);
+  box-shadow: 0 14px 36px rgba(0,0,0,0.55); white-space: nowrap;
+}
+.cutscene-banner.is-shuttle { border-color: rgba(250, 204, 21, 0.72); }
+.cs-ico { font-size: 22px; line-height: 1; flex: none; }
+.cs-info { display: flex; flex-direction: column; gap: 2px; }
+.cs-badge { font-size: 11px; font-weight: 900; letter-spacing: .06em; color: #5eead4; }
+.cutscene-banner.is-shuttle .cs-badge { color: #fde047; }
+.cs-sub { font-size: 12px; font-weight: 600; color: #e2e8f0; }
 .replay-banner.is-highlight { border-color: #facc15; background: linear-gradient(135deg, rgba(20,16,32,0.96), rgba(66,32,6,0.94)); }
 .rec-dot { width: 11px; height: 11px; border-radius: 50%; background: #ef4444; box-shadow: 0 0 10px #ef4444; animation: blink .9s infinite; flex: none; }
 .replay-banner.is-highlight .rec-dot { background: #facc15; box-shadow: 0 0 10px #facc15; }
@@ -563,6 +575,10 @@ kbd {
   }
   .bottom-hint { display: none; }
   .replay-banner { top: 44px; padding: 6px 11px; }
+  .cutscene-banner { bottom: 10px; padding: 7px 12px; gap: 8px; }
+  .cs-ico { font-size: 17px; }
+  .cs-badge { font-size: 9.5px; }
+  .cs-sub { font-size: 10.5px; }
   .irs-prompt { bottom: 16px; padding: 7px 14px; font-size: 12px; }
 
   .panel.menu-panel { width: min(520px, 94vw); max-height: 92dvh; padding: 13px; gap: 7px; }

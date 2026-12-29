@@ -1,10 +1,10 @@
 'use strict';
-import { PH, clamp } from './physics.js?v=21';
-import { Game3D, SPEEDS, getContextualShots } from './game.js?v=21';
-import { Renderer3D } from './render3d.js?v=21';
-import { Sound } from './audio.js?v=21';
-import { BOT_LIST, BOT_ROSTER, DIFF_TIERS } from './ai.js?v=21';
-import { OnlineClient, defaultWsUrl, isStaticHost } from './net.js?v=21';
+import { PH, clamp } from './physics.js?v=22';
+import { Game3D, SPEEDS, getContextualShots } from './game.js?v=22';
+import { Renderer3D } from './render3d.js?v=22';
+import { Sound } from './audio.js?v=22';
+import { BOT_LIST, BOT_ROSTER, DIFF_TIERS } from './ai.js?v=22';
+import { OnlineClient, defaultWsUrl, isStaticHost } from './net.js?v=22';
 import {
   COUNTRIES,
   getCountryInfo,
@@ -22,7 +22,7 @@ import {
   summarizeProfile,
   computeRealisticMetrics,
   renderRadarSVG,
-} from './stats.js?v=21';
+} from './stats.js?v=22';
 
 /* ============================================================
    Smash Arena 27 — Controller tối ưu FPS (dirty-checked HUD)
@@ -141,6 +141,11 @@ const dom = {
   replaySpeed: $('replaySpeed'),
   replayTitle: $('replayTitle'),
   btnSkipReplay: $('btnSkipReplay'),
+  cutsceneBanner: $('cutsceneBanner'),
+  cutsceneIcon: $('cutsceneIcon'),
+  cutsceneBadge: $('cutsceneBadge'),
+  cutsceneSub: $('cutsceneSub'),
+  btnSkipCutscene: $('btnSkipCutscene'),
   irsPrompt: $('irsPrompt'),
   irsOverlay: $('irsOverlay'),
   irsStatus: $('irsStatus'),
@@ -560,6 +565,22 @@ const ui = {
       dom.replayTitle.textContent = 'Pha cầu vừa đánh';
       dom.replaySpeed.textContent = '0.5×';
     }
+  },
+
+  onCutscene(g, cs) {
+    if (!dom.cutsceneBanner) return;
+    if (!cs) {
+      dom.cutsceneBanner.classList.add('hidden');
+      return;
+    }
+    const isShuttle = cs.type === 'shuttle';
+    dom.cutsceneBanner.classList.toggle('is-shuttle', isShuttle);
+    dom.cutsceneIcon.textContent = isShuttle ? '🏸' : '🧹';
+    dom.cutsceneBadge.textContent = isShuttle ? 'THAY CẦU MỚI · PT NEX S90' : 'LAU SÂN · COURT WIPING';
+    dom.cutsceneSub.textContent = isShuttle
+      ? (cs.mode === 'auto' ? 'Tự động thay cầu mới (100%)' : 'Nhân viên sân đưa cầu mới cho tay vợt giao bóng')
+      : 'Hồi phục +12 thể lực sau loạt cầu dài cường độ cao';
+    dom.cutsceneBanner.classList.remove('hidden');
   },
 
   onIRS(g, phase, call) {
@@ -1008,6 +1029,7 @@ function startMatch() {
   dom.over.classList.add('hidden');
   dom.highlightsModal.classList.add('hidden');
   dom.replayBanner.classList.add('hidden');
+  if (dom.cutsceneBanner) dom.cutsceneBanner.classList.add('hidden');
   dom.irsOverlay.classList.add('hidden');
   dom.hud.classList.remove('hidden');
   dom.onlinePill.classList.add('hidden');
@@ -1038,6 +1060,7 @@ function startOnlineGame(msg) {
   dom.over.classList.add('hidden');
   dom.highlightsModal.classList.add('hidden');
   dom.replayBanner.classList.add('hidden');
+  if (dom.cutsceneBanner) dom.cutsceneBanner.classList.add('hidden');
   dom.irsOverlay.classList.add('hidden');
   dom.hud.classList.remove('hidden');
   dom.onlinePill.classList.remove('hidden');
@@ -1157,6 +1180,7 @@ dom.btnPlayReel.addEventListener('click', () => {
   game.startHighlightReel(0);
 });
 dom.btnSkipReplay.addEventListener('click', () => game.stopReplay());
+if (dom.btnSkipCutscene) dom.btnSkipCutscene.addEventListener('click', () => game.skipCutscene());
 dom.btnChangeShuttle.addEventListener('click', () => { Sound.init(); game.requestChangeShuttle(); });
 dom.btnShuttleQuick.addEventListener('click', () => { Sound.init(); game.requestChangeShuttle(); });
 dom.btnReplay.addEventListener('click', () => {
@@ -1356,10 +1380,12 @@ window.addEventListener('keydown', (e) => {
     else if (!dom.help.classList.contains('hidden')) closeHelp();
     else if (!dom.highlightsModal.classList.contains('hidden')) closeHighlights();
     else if (game.replaying) game.stopReplay();
+    else if (game.cutscene) game.skipCutscene();
     else if (!game.demo && game.state !== 'over') togglePause();
     return;
   }
   if (game.replaying && e.code === 'Space') { game.stopReplay(); return; }
+  if (game.cutscene && e.code === 'Space') { game.skipCutscene(); return; }
   if (game.demo || game.state === 'over') return;
   if (e.code === 'KeyV') {
     if (dom.scoutCard.classList.contains('hidden')) showScoutCard(0);

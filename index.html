@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/style.css?v=21">
+  <link rel="stylesheet" href="css/style.css?v=22">
 </head>
 <body>
   <canvas id="game" aria-label="Sân cầu lông 3D"></canvas>
@@ -191,6 +191,16 @@
     <div class="bottom-hint" id="bottomHint">
       <kbd>WASD</kbd> Di chuyển · <kbd>K</kbd> Đập/Chặn · <kbd>J</kbd> Tạt/Nâng · <kbd>L</kbd> Bỏ nhỏ/Kéo lưới · <kbd>Space</kbd> Phông/Nâng · <kbd>T</kbd> Thay cầu
     </div>
+  </div>
+
+  <!-- Thanh broadcast cảnh Thay cầu / Lau sân -->
+  <div id="cutsceneBanner" class="cutscene-banner hidden">
+    <span class="cs-ico" id="cutsceneIcon">🧹</span>
+    <div class="cs-info">
+      <div class="cs-badge" id="cutsceneBadge">LAU SÂN · COURT WIPING</div>
+      <div class="cs-sub" id="cutsceneSub">Hồi phục +12 thể lực sau loạt cầu dài</div>
+    </div>
+    <button class="replay-skip" id="btnSkipCutscene">Bỏ qua <kbd>Space</kbd></button>
   </div>
 
   <!-- Thanh broadcast Highlight / Xem lại -->
@@ -508,6 +518,6 @@
     </div>
   </section>
 
-  <script type="module" src="js/main.js?v=21"></script>
+  <script type="module" src="js/main.js?v=22"></script>
 </body>
 </html>
