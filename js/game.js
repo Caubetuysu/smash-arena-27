@@ -12,11 +12,11 @@ import {
   stepShuttle3D,
   simulate3D,
   solveShot3D,
-} from './physics.js?v=10';
-import { Player3D, KITS, SW } from './player.js?v=10';
-import { AIController3D, BOT_ROSTER, DIFF_TIERS } from './ai.js?v=10';
-import { Sound } from './audio.js?v=10';
-import { computePlayerMods, normalizeStats, STAT_PRESETS } from './stats.js?v=11';
+} from './physics.js?v=12';
+import { Player3D, KITS, SW } from './player.js?v=12';
+import { AIController3D, BOT_ROSTER, DIFF_TIERS } from './ai.js?v=12';
+import { Sound } from './audio.js?v=12';
+import { computePlayerMods, normalizeStats, STAT_PRESETS } from './stats.js?v=12';
 
 /* ============================================================
    Logic trận đấu 3D chuẩn BWF:
@@ -464,17 +464,22 @@ export class Game3D {
   updateLocalAim(dt) {
     const side = this.online.active ? this.online.localSide : 0;
     const p = this.players[side];
-    const hasSteer = Math.abs(this.input.moveX) > 0.12;
+    const holding = !!this.input.heldSwing;
+    const hasSteer = Math.abs(this.input.moveX) > 0.1;
     const targetX = hasSteer
-      ? clamp(this.input.moveX * 2.28, -2.38, 2.38)
-      : clamp(p.x * -0.18, -2.35, 2.35);
+      ? clamp(this.input.moveX * 2.38, -2.42, 2.42)
+      : (holding ? 0 : clamp(p.x * -0.18, -2.35, 2.35));
     let targetZ;
     if (side === 0) {
-      targetZ = this.input.moveZ < -0.1 ? -5.85 : this.input.moveZ > 0.1 ? -1.45 : -4.1;
+      targetZ = this.input.moveZ < -0.1 ? clamp(-4.1 + this.input.moveZ * 2.0, -6.1, -1.2)
+        : this.input.moveZ > 0.1 ? clamp(-4.1 + this.input.moveZ * 2.9, -6.1, -1.2)
+          : -4.1;
     } else {
-      targetZ = this.input.moveZ > 0.1 ? 5.85 : this.input.moveZ < -0.1 ? 1.45 : 4.1;
+      targetZ = this.input.moveZ > 0.1 ? clamp(4.1 + this.input.moveZ * 2.0, 1.2, 6.1)
+        : this.input.moveZ < -0.1 ? clamp(4.1 + this.input.moveZ * 2.9, 1.2, 6.1)
+          : 4.1;
     }
-    const k = 1 - Math.exp(-dt * (this.input.heldSwing ? 13 : 8.5));
+    const k = 1 - Math.exp(-dt * (holding ? 18 : 9));
     this.aimX = lerp(this.aimX, targetX, k);
     this.aimZ = lerp(this.aimZ, targetZ, k);
   }
@@ -483,7 +488,16 @@ export class Game3D {
     const p = this.players[0];
     const inp = this.input;
     this.updateLocalAim(dt);
-    if (!this.online.active && this.settings.assist && Math.hypot(inp.moveX, inp.moveZ) < 0.05 && this.state === 'rally') {
+    // Hold-to-Aim + Auto-Approach: khi đang đè giữ nút đánh để chọn hướng,
+    // VĐV tự chạy áp sát cầu để tránh bị kéo lệch khỏi cầu khi bấm WASD/kéo la bàn.
+    const autoApproach = !this.online.active && this.state === 'rally' && (
+      !!inp.heldSwing || (this.settings.assist && Math.hypot(inp.moveX, inp.moveZ) < 0.05)
+    );
+    if (autoApproach) {
+      if (inp.heldSwing && this.lastHitter !== p && this.path) {
+        this.ai[0].react = 0;
+        if (!this.ai[0].plan) this.ai[0].needPlan = true;
+      }
       this.ai[0].update(dt, this, true);
     } else {
       p.moveX = inp.moveX;
@@ -919,7 +933,7 @@ export class Game3D {
     const q = clamp(1 - d / 1.25, 0, 1) * 0.65 + timingQ * 0.35;
     const human = this.isHuman(p);
     const sigma = human
-      ? Math.max(0.03, 0.08 + (1 - q) * 0.36 + (p.controlSigma || 0))
+      ? Math.max(0.02, 0.035 + (1 - q) * 0.16 + (p.controlSigma || 0))
       : this.ai[p.side].lv.sigma * (1.12 - q * 0.32);
     const H = sh.y;
     const distNet = Math.abs(sh.z);
@@ -963,20 +977,20 @@ export class Game3D {
       else if (key === 'drop') tz = 1.75;
       else tz = 0.95;
     } else if (human) {
-      // Đè phím đánh đồng thời đè phím hướng: cầu bay chính xác về hướng người chơi đang đè
-      tx = Math.abs(this.input.moveX) > 0.12 ? clamp(this.input.moveX * 2.28, -2.38, 2.38) : this.aimX;
+      // Đè phím đánh + đè hướng: khóa góc ngang/sâu chính xác theo tâm ngắm & phím hướng
+      tx = Math.abs(this.input.moveX) > 0.1 ? clamp(this.input.moveX * 2.38, -2.42, 2.42) : this.aimX;
       if (key === 'netCross') {
-        const steerX = Math.abs(this.input.moveX) > 0.18
+        const steerX = Math.abs(this.input.moveX) > 0.15
           ? Math.sign(this.input.moveX)
           : -(Math.abs(sh.x) > 0.35 ? Math.sign(sh.x) : 1);
-        tx = clamp(steerX * (1.85 + Math.random() * 0.42), -2.35, 2.35);
-        tz = -0.68 - Math.random() * 0.48;
-      } else if (key === 'clear' || key === 'lift') tz = clamp(this.aimZ < -3 ? this.aimZ : -5.85, -6.4, -4.6);
-      else if (key === 'smash') tz = clamp(-3.35 + (this.input.moveZ * 1.45), -5.5, -1.9);
-      else if (key === 'kill') tz = -2.4;
-      else if (key === 'drive' || key === 'push') tz = clamp(-4.7 + (this.input.moveZ * 0.75), -5.6, -3.4);
-      else if (key === 'drop') tz = -1.75;
-      else tz = -0.95;
+        tx = clamp(steerX * (1.92 + Math.random() * 0.36), -2.38, 2.38);
+        tz = -0.68 - Math.random() * 0.44;
+      } else if (key === 'clear' || key === 'lift') tz = clamp(this.aimZ < -3 ? this.aimZ : -5.9, -6.4, -4.6);
+      else if (key === 'smash') tz = clamp(-3.35 + (this.input.moveZ * 1.55), -5.6, -1.85);
+      else if (key === 'kill') tz = clamp(-2.4 + (this.input.moveZ * 0.65), -3.2, -1.65);
+      else if (key === 'drive' || key === 'push') tz = clamp(-4.7 + (this.input.moveZ * 0.85), -5.7, -3.3);
+      else if (key === 'drop') tz = clamp(-1.75 + (this.input.moveZ * 0.45), -2.45, -1.15);
+      else tz = clamp(-0.95 + (this.input.moveZ * 0.25), -1.4, -0.62);
     } else {
       const tgt = this.ai[p.side].chooseTarget(this, key);
       tx = tgt.tx;

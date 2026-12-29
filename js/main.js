@@ -1,10 +1,10 @@
 'use strict';
-import { PH, clamp } from './physics.js?v=10';
-import { Game3D, SPEEDS, getContextualShots } from './game.js?v=11';
-import { Renderer3D } from './render3d.js?v=10';
-import { Sound } from './audio.js?v=10';
-import { BOT_LIST, BOT_ROSTER, DIFF_TIERS } from './ai.js?v=10';
-import { OnlineClient, defaultWsUrl, isStaticHost } from './net.js?v=10';
+import { PH, clamp } from './physics.js?v=12';
+import { Game3D, SPEEDS, getContextualShots } from './game.js?v=12';
+import { Renderer3D } from './render3d.js?v=12';
+import { Sound } from './audio.js?v=12';
+import { BOT_LIST, BOT_ROSTER, DIFF_TIERS } from './ai.js?v=12';
+import { OnlineClient, defaultWsUrl, isStaticHost } from './net.js?v=12';
 import {
   STAT_KEYS,
   STAT_MIN,
@@ -19,7 +19,7 @@ import {
   findMatchingPreset,
   summarizeProfile,
   renderRadarSVG,
-} from './stats.js?v=11';
+} from './stats.js?v=12';
 
 /* ============================================================
    Smash Arena 27 — Controller tối ưu FPS (dirty-checked HUD)
@@ -528,7 +528,13 @@ const ui = {
 
   onReplay(g, active, meta = {}) {
     dom.replayBanner.classList.toggle('hidden', !active);
-    if (!active) return;
+    if (!active) {
+      if (g.state === 'over') {
+        dom.hud.classList.add('hidden');
+        dom.over.classList.remove('hidden');
+      }
+      return;
+    }
     const clip = meta.clip;
     dom.replayBanner.classList.toggle('is-highlight', !!clip);
     if (clip) {
@@ -1266,6 +1272,7 @@ window.addEventListener('keydown', (e) => {
     else if (!game.demo && game.state !== 'over') togglePause();
     return;
   }
+  if (game.replaying && e.code === 'Space') { game.stopReplay(); return; }
   if (game.demo || game.state === 'over') return;
   if (e.code === 'KeyV') {
     if (dom.scoutCard.classList.contains('hidden')) showScoutCard(0);
@@ -1451,7 +1458,7 @@ function frame(now) {
   const rawDt = Math.min(0.05, Math.max(0, (now - lastT) / 1000));
   lastT = now;
 
-  if (!game.paused && game.state !== 'over') {
+  if (!game.paused && (game.state !== 'over' || game.replaying)) {
     const mul = SPEEDS[game.settings.speed] || SPEEDS.normal;
     acc += rawDt * mul;
     let steps = 0;

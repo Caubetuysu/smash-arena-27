@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/style.css?v=11">
+  <link rel="stylesheet" href="css/style.css?v=12">
 </head>
 <body>
   <canvas id="game" aria-label="Sân cầu lông 3D"></canvas>
@@ -443,28 +443,28 @@
       <h2>Hướng dẫn điều khiển & Chiến thuật</h2>
       <div class="help-grid">
         <div class="help-card">
-          <h3>Di chuyển & Ngắm</h3>
-          <p><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> / mũi tên trên laptop, hoặc <b>kéo la bàn Ngắm</b> trên điện thoại để chạy 3D và chọn góc đánh.</p>
+          <h3>Di chuyển &amp; Lái hướng cầu (Đè để ngắm)</h3>
+          <p><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> / mũi tên hoặc <b>kéo la bàn Ngắm</b> để di chuyển. Khi <b>đè giữ nút đánh + đè hướng</b>, VĐV sẽ <b>tự áp sát cầu</b> trong khi vòng ngắm &amp; tia ngắm vàng khóa chuẩn vào góc bạn chọn.</p>
         </div>
         <div class="help-card">
-          <h3>4 nút kỹ năng tự thích ứng</h3>
-          <p><kbd>K</kbd>: <b>Đập cầu / Chặn lưới / Đẩy sâu / Giao nhanh</b>. <kbd>J</kbd>: <b>Tạt cầu / Nâng cầu / Giao cao</b>.</p>
+          <h3>4 nút kỹ năng tự thích ứng &amp; Nhảy đập</h3>
+          <p><kbd>K</kbd>: <b>Đập / Chặn lưới / Đẩy sâu / Giao nhanh</b> · <kbd>J</kbd>: <b>Tạt / Nâng / Giao cao</b> · <kbd>L</kbd>: <b>Bỏ nhỏ / Bỏ lưới / Kéo lưới</b> · <kbd>Space</kbd>: <b>Giao / Phông / Nâng</b> · <kbd>Shift</kbd>: <b>Nhảy đập</b>.</p>
         </div>
         <div class="help-card">
-          <h3><kbd>L</kbd> Lưới / Bỏ nhỏ · <kbd>Space</kbd> Chính</h3>
-          <p><kbd>L</kbd>: <b>Bỏ nhỏ / Bỏ lưới / Kéo lưới</b> (khi sát lưới lệch biên). <kbd>Space</kbd>: <b>Giao cầu / Phông cầu / Nâng cầu</b>. (Phím phụ: <kbd>U</kbd> Kéo lưới · <kbd>O</kbd> Tạt cầu).</p>
+          <h3>Thuộc tính 5 chỉ số &amp; Mạng nhện (<kbd>V</kbd>)</h3>
+          <p>Quỹ <b>72 điểm lũy tiến</b> (<em>được này mất kia</em>) với 6 kiểu dáng dựng sẵn. Khi vào trận sẽ hiện <b>biểu đồ mạng nhện đối thủ</b>; bấm nút ngũ giác góc phải hoặc phím <kbd>V</kbd> để xem lại bất kỳ lúc nào.</p>
         </div>
         <div class="help-card">
           <h3>Thay cầu mới (<kbd>T</kbd>)</h3>
           <p>Khi độ mòn <b>dưới 90%</b>, bấm nút <b>Yêu cầu thay cầu</b> (hoặc ấn <kbd>T</kbd>) để hẹn thay sau pha cầu. Khi <b>dưới 50%</b>, trận đấu sẽ <b>tự động thay cầu</b>.</p>
         </div>
         <div class="help-card">
-          <h3>Highlight & Xem lại</h3>
-          <p><kbd>H</kbd> mở thư viện Highlight (Reel slow-mo) · <kbd>R</kbd> xem lại pha vừa đánh · <kbd>I</kbd> khiếu nại IRS · <kbd>C</kbd> đổi camera · <kbd>P</kbd> tạm dừng.</p>
+          <h3>Highlight, IRS &amp; Online 1v1</h3>
+          <p><kbd>H</kbd> mở Highlight Reel slow-mo (xem được cả cuối trận) · <kbd>R</kbd> xem lại pha vừa đánh · <kbd>I</kbd> khiếu nại IRS · <kbd>C</kbd> đổi camera · <kbd>P</kbd> tạm dừng. Tab <b>Đấu Online</b> tự nối server 1v1.</p>
         </div>
         <div class="help-card">
-          <h3>Thể lực & 8 Tay vợt Bot</h3>
-          <p>Mỗi Bot có phong cách riêng (tấn công, điều tiết, phản công, tạt/kéo lưới) và sẽ <b>đuối sức / đánh lỗi</b> khi bị bạn kéo chạy nhiều. Chọn mức <b>Tập chơi</b> hoặc <b>Dễ</b> để làm quen!</p>
+          <h3>Thể lực &amp; 8 Tay vợt Bot</h3>
+          <p>Mỗi Bot đều có bộ chỉ số cân bằng <b>≤ 72 điểm</b> (có điểm mạnh/yếu rõ rệt trên mạng nhện) và sẽ <b>đuối sức / đánh lỗi</b> khi bị bạn kéo chạy nhiều. Chọn <b>Tập chơi</b> hoặc <b>Dễ</b> để làm quen!</p>
         </div>
       </div>
       <button class="btn primary" data-close="help">Đã hiểu</button>
@@ -496,6 +496,6 @@
     </div>
   </section>
 
-  <script type="module" src="js/main.js?v=11"></script>
+  <script type="module" src="js/main.js?v=12"></script>
 </body>
 </html>

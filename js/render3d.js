@@ -1,6 +1,6 @@
 'use strict';
 import * as THREE from '../vendor/three/three.module.js';
-import { PH, clamp, lerp } from './physics.js?v=10';
+import { PH, clamp, lerp } from './physics.js?v=12';
 
 /* ============================================================
    Bộ dựng 3D Three.js: Nhà thi đấu chuẩn BWF (Jakarta Senayan style)
@@ -853,6 +853,18 @@ export class Renderer3D {
     this.aimRing.position.y = 0.018;
     this.scene.add(this.aimRing);
 
+    // Tia ngắm hướng cầu từ VĐV tới vòng ngắm (pre-allocated Float32Array, không cấp phát mỗi frame)
+    this.aimLinePos = new Float32Array(6);
+    const aimGeo = new THREE.BufferGeometry();
+    aimGeo.setAttribute('position', new THREE.BufferAttribute(this.aimLinePos, 3));
+    this.aimLine = new THREE.Line(
+      aimGeo,
+      new THREE.LineBasicMaterial({ color: 0x4ade80, transparent: true, opacity: 0.58 })
+    );
+    this.aimLine.frustumCulled = false;
+    this.aimLine.visible = false;
+    this.scene.add(this.aimLine);
+
     // Vòng gợi ý điểm rơi sân mình
     this.predRing = new THREE.Mesh(
       new THREE.RingGeometry(0.26, 0.34, 28),
@@ -1123,10 +1135,26 @@ export class Renderer3D {
     this.netMesh.position.z = wob;
 
     const showAim = !game.demo && !game.replaying && !game.irsActive && game.state === 'rally';
+    const aimHeld = !!game.input.heldSwing;
     this.aimRing.visible = showAim;
     if (showAim) {
       this.aimRing.position.set(game.aimX, 0.018, game.aimZ);
-      this.aimRing.scale.setScalar(0.92 + Math.sin(this.time * 7) * 0.1);
+      const baseSc = aimHeld ? 1.22 : 0.92;
+      this.aimRing.scale.setScalar(baseSc + Math.sin(this.time * (aimHeld ? 11 : 7)) * 0.1);
+      const col = aimHeld ? 0xfde047 : 0x4ade80;
+      this.aimRing.children[0].material.color.setHex(col);
+      this.aimRing.children[1].material.color.setHex(col);
+    }
+    const showAimLine = showAim && (aimHeld || Math.abs(game.input.moveX) > 0.15);
+    this.aimLine.visible = showAimLine;
+    if (showAimLine) {
+      const lp = game.players[localSide];
+      const arr = this.aimLinePos;
+      arr[0] = lp.x; arr[1] = 0.06; arr[2] = lp.z;
+      arr[3] = game.aimX; arr[4] = 0.06; arr[5] = game.aimZ;
+      this.aimLine.geometry.attributes.position.needsUpdate = true;
+      this.aimLine.material.color.setHex(aimHeld ? 0xfde047 : 0x4ade80);
+      this.aimLine.material.opacity = aimHeld ? 0.85 : 0.45;
     }
 
     const comingToMe = game.path && (localSide === 0 ? game.path.landZ > -0.1 : game.path.landZ < 0.1);
