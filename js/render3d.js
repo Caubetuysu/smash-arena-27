@@ -1,6 +1,6 @@
 'use strict';
 import * as THREE from '../vendor/three/three.module.js';
-import { PH, clamp, lerp } from './physics.js?v=17';
+import { PH, clamp, lerp } from './physics.js?v=18';
 
 /* ============================================================
    Bộ dựng 3D Three.js: Nhà thi đấu chuẩn BWF (Jakarta Senayan style)
@@ -199,19 +199,34 @@ function drawNetTexture(ctx, W, H) {
 
 function createRacketRig(kit) {
   const g = new THREE.Group();
+  g.rotation.order = 'XZY'; // Y quay trước (sấp/ngửa cẳng tay quanh cán vợt), sau đó nghiêng Z cắt cầu & gập X
   const gripMat = new THREE.MeshStandardMaterial({ color: kit.grip, roughness: 0.8 });
   const shaftMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.75, roughness: 0.25 });
   const frameMat = new THREE.MeshStandardMaterial({ color: kit.racket, metalness: 0.45, roughness: 0.3, emissive: kit.racket, emissiveIntensity: 0.12 });
-  const strMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.32, side: THREE.DoubleSide });
+  // Lưới đan vợt có hoa văn caro + logo mảnh giúp thấy rõ góc mặt vợt khi pronate/supinate
+  const { tex: strTex } = makeCanvasTex(128, 128, (ctx, W, H) => {
+    ctx.fillStyle = 'rgba(255,255,255,0.16)';
+    ctx.fillRect(0, 0, W, H);
+    ctx.strokeStyle = 'rgba(248,250,252,0.72)';
+    ctx.lineWidth = 2;
+    for (let i = 10; i < W; i += 12) {
+      ctx.beginPath(); ctx.moveTo(i, 0); ctx.lineTo(i, H); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(0, i); ctx.lineTo(W, i); ctx.stroke();
+    }
+    ctx.strokeStyle = 'rgba(83,242,163,0.68)';
+    ctx.lineWidth = 4;
+    ctx.beginPath(); ctx.moveTo(W * 0.34, H * 0.56); ctx.lineTo(W * 0.5, H * 0.34); ctx.lineTo(W * 0.66, H * 0.56); ctx.stroke();
+  });
+  const strMat = new THREE.MeshBasicMaterial({ map: strTex, transparent: true, opacity: 0.85, side: THREE.DoubleSide });
 
   const grip = new THREE.Mesh(new THREE.CylinderGeometry(0.017, 0.019, 0.18, 10), gripMat);
   grip.position.y = 0.05;
   const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.007, 0.009, 0.29, 8), shaftMat);
   shaft.position.y = 0.28;
-  const head = new THREE.Mesh(new THREE.TorusGeometry(0.115, 0.011, 8, 22), frameMat);
-  head.scale.set(0.86, 1.18, 0.7);
+  const head = new THREE.Mesh(new THREE.TorusGeometry(0.115, 0.012, 8, 24), frameMat);
+  head.scale.set(0.86, 1.18, 0.72);
   head.position.y = 0.54;
-  const strings = new THREE.Mesh(new THREE.CircleGeometry(0.108, 18), strMat);
+  const strings = new THREE.Mesh(new THREE.CircleGeometry(0.108, 20), strMat);
   strings.scale.set(0.86, 1.18, 1);
   strings.position.y = 0.54;
 
@@ -325,8 +340,8 @@ function createPlayerRig(kit) {
     body.add(hip);
     return { hip, knee };
   };
-  const legR = makeLeg(1);
-  const legL = makeLeg(-1);
+  const legR = makeLeg(-1); // Chân phải giải phẫu cùng bên tay cầm vợt (-X local)
+  const legL = makeLeg(1);  // Chân trái không cầm vợt (+X local)
 
   // Bóng tròn sạch dưới chân
   const blob = new THREE.Mesh(
@@ -906,7 +921,7 @@ export class Renderer3D {
     m.frameMat.emissive.setHex(kit.racket);
   }
 
-  animatePlayerRig(rigHolder, state, dirZ, stamina, isHumanServeTarget, heightScale = 1.0) {
+  animatePlayerRig(rigHolder, state, dirZ, stamina, isHumanServeTarget, heightScale = 1.0, shuttlePos = null) {
     const u = rigHolder.userData;
     const sx = Number.isFinite(state.x) ? state.x : 0;
     const sy = Number.isFinite(state.y) ? state.y : 0;
@@ -918,80 +933,107 @@ export class Renderer3D {
     const sLean = Number.isFinite(state.facingLean) ? state.facingLean : 0;
     const sLand = Number.isFinite(state.landT) ? clamp(state.landT, 0, 1) : 0;
     const sSplit = Number.isFinite(state.splitT) ? clamp(state.splitT, 0, 1) : 0;
+    const rightX = -dirZ;
     rigHolder.position.set(sx, 0, sz);
     if (Math.abs(u.root.scale.y - heightScale) > 0.005) {
       u.root.scale.setScalar(heightScale);
     }
 
-    // Gốc cơ thể xoay mặt về lưới + hơi nghiêng hông khi chạy ngang kiểu chasse
-    const baseYaw = dirZ < 0 ? Math.PI : 0;
+    // Phân loại bộ chân 6 góc sân BWF: chasse ngang / lùi xoay hông / lao lưới / bay nhảy
     const mv = clamp(Math.hypot(svx, svz) / 4.5, 0, 1);
+    const isChasse = state.onGround && sLunge <= 0.08 && mv > 0.12 && Math.abs(svx) > Math.abs(svz) * 1.15;
+    const isRetreat = state.onGround && sLunge <= 0.08 && mv > 0.15 && (svz * dirZ) < -0.55;
+    const baseYaw = dirZ < 0 ? Math.PI : 0;
+    const retreatPivot = isRetreat ? -0.55 : 0; // Lùi sau xoay ngang vai về phía tay thuận để đón cầu trên đầu
+    const chasseYaw = isChasse ? -sLean * 0.35 : -sLean * 0.55;
+
     const splitHop = sSplit > 0 ? Math.sin(sSplit * Math.PI) * 0.075 : 0;
     const splitDip = sSplit > 0 ? (1 - sSplit) * sSplit * 0.14 : 0;
     const landDip = sLand > 0 ? Math.sin(sLand * Math.PI) * 0.16 : 0;
 
     u.root.position.y = sy + (state.onGround ? splitHop : 0);
-    u.root.rotation.y = baseYaw - sLean * 0.55;
-    u.root.rotation.z = sLean * 0.19;
+    u.root.rotation.y = baseYaw + chasseYaw + retreatPivot;
+    u.root.rotation.z = sLean * 0.18;
 
-    // Tư thế thủ thấp chuẩn pro (như CD.mp4): trọng tâm hạ thấp, chùng gối sẵn sàng bật
+    // Tư thế thủ thấp chuẩn pro: trọng tâm thấp, chùng gối sẵn sàng bật
     const readySquat = 0.065;
     const bob = state.onGround
-      ? -readySquat + Math.sin(this.time * 5.8) * 0.014 * (1 - mv) - Math.abs(Math.sin(sGait)) * 0.055 * mv - sLunge * 0.31 - splitDip - landDip
+      ? -readySquat + Math.sin(this.time * 5.8) * 0.014 * (1 - mv) - Math.abs(Math.sin(sGait)) * (isChasse ? 0.065 : 0.05) * mv - sLunge * 0.31 - splitDip - landDip
       : 0.05;
     u.body.position.y = 0.88 + bob;
-    u.torso.rotation.x = 0.22 + mv * 0.18 + sLunge * 0.48 + landDip * 0.55;
+    u.torso.rotation.x = 0.22 + mv * 0.16 + sLunge * 0.46 + landDip * 0.52;
     u.torso.rotation.y = 0;
 
     const sw = state.sw || { active: false };
-    let rShX = -0.92, rShZ = 0.32, rElbX = -1.05, rkX = -0.25;
+    const aimYaw = Number.isFinite(sw.aimYaw) ? clamp(sw.aimYaw, -0.95, 0.95) : 0;
+    const shotKey = sw.shotKey || '';
+    const jumpKind = sw.jumpKind || 'scissor';
+
+    let rShX = -0.92, rShZ = 0.32, rElbX = -1.05, rElbY = 0;
+    let rkX = -0.22, rkY = 0, rkZ = 0;
     let lShX = -0.48, lShZ = -0.46, lElbX = -0.62;
     let swooOp = 0;
 
-    // Chân: split-step bật rộng, bước chạy đàn hồi, lao lưới sâu (deep lunge) & đá kéo trên không (scissor kick)
-    let rHipZ = 0.11 + sSplit * 0.10;
-    let lHipZ = -(0.11 + sSplit * 0.10);
+    // Chân giải phẫu đúng bên: legR (-X cùng bên tay vợt -> dang ngoài là âm -Z), legL (+X -> dang ngoài là dương +Z)
+    const wideBase = 0.11 + sSplit * 0.11;
+    let rHipZ = -wideBase;
+    let lHipZ = wideBase;
 
     if (!state.onGround) {
-      if (sw.active && sw.fam === 'over' && sw.phase === 'strike') {
-        // Cú đá kéo giữa không trung khi đập cầu (scissor-kick leg snap)
-        const e = easeInQ(sw.u);
-        u.legR.hip.rotation.x = lerp(0.15, -0.68, e);
-        u.legR.knee.rotation.x = lerp(1.25, 0.32, e);
-        u.legL.hip.rotation.x = lerp(-0.1, 0.58, e);
-        u.legL.knee.rotation.x = lerp(1.15, 0.28, e);
-      } else if (sw.active && sw.fam === 'over' && sw.phase === 'wind') {
-        const e = easeOutQ(sw.u);
-        u.legR.hip.rotation.x = lerp(-0.1, 0.22, e);
-        u.legR.knee.rotation.x = lerp(0.65, 1.25, e);
-        u.legL.hip.rotation.x = lerp(-0.1, -0.25, e);
-        u.legL.knee.rotation.x = lerp(0.6, 1.15, e);
+      if (sw.active && sw.fam === 'over' && jumpKind === 'scissor') {
+        // Đá kéo trên không (Scissor Kick) khi nhảy lùi/di chuyển
+        if (sw.phase === 'wind') {
+          const e = easeOutQ(sw.u);
+          u.legR.hip.rotation.x = lerp(-0.1, 0.28, e);
+          u.legR.knee.rotation.x = lerp(0.65, 1.25, e);
+          u.legL.hip.rotation.x = lerp(-0.1, -0.28, e);
+          u.legL.knee.rotation.x = lerp(0.6, 1.15, e);
+        } else if (sw.phase === 'strike') {
+          const e = easeInQ(sw.u);
+          u.legR.hip.rotation.x = lerp(0.28, -0.72, e);
+          u.legR.knee.rotation.x = lerp(1.25, 0.3, e);
+          u.legL.hip.rotation.x = lerp(-0.28, 0.62, e);
+          u.legL.knee.rotation.x = lerp(1.15, 0.26, e);
+        } else {
+          u.legR.hip.rotation.x = -0.42; u.legR.knee.rotation.x = 0.72;
+          u.legL.hip.rotation.x = 0.36; u.legL.knee.rotation.x = 0.58;
+        }
       } else {
-        u.legR.hip.rotation.x = -0.32;
-        u.legR.knee.rotation.x = 0.88;
-        u.legL.hip.rotation.x = 0.28;
-        u.legL.knee.rotation.x = 0.65;
+        // China Jump (nhảy song song 2 chân vững chắc)
+        const tuck = sw.active && sw.phase === 'wind' ? easeOutQ(sw.u) : 0.4;
+        u.legR.hip.rotation.x = -0.26 - tuck * 0.18;
+        u.legR.knee.rotation.x = 0.72 + tuck * 0.5;
+        u.legL.hip.rotation.x = -0.26 - tuck * 0.18;
+        u.legL.knee.rotation.x = 0.72 + tuck * 0.5;
       }
-      rHipZ = 0.13; lHipZ = -0.13;
+      rHipZ = -0.15; lHipZ = 0.15;
     } else if (sLunge > 0.08) {
-      // Lao lưới / cứu cầu góc sâu kiểu pro: chân trước gập sâu, chân sau duỗi dài sát sàn
-      u.legR.hip.rotation.x = -1.02 * sLunge - 0.16;
+      // Lao lưới chân thuận (racket leg = legR) gập sâu về trước, chân trái duỗi thẳng phía sau
+      u.legR.hip.rotation.x = -1.04 * sLunge - 0.14;
       u.legR.knee.rotation.x = 0.96 * sLunge + 0.18;
-      u.legL.hip.rotation.x = 0.78 * sLunge;
-      u.legL.knee.rotation.x = Math.max(0.14, 0.26 - 0.1 * sLunge);
-      rHipZ = 0.14; lHipZ = -0.18;
+      u.legL.hip.rotation.x = 0.8 * sLunge;
+      u.legL.knee.rotation.x = Math.max(0.14, 0.28 - 0.12 * sLunge);
+      rHipZ = -0.14; lHipZ = 0.18;
       // Tay trái duỗi thẳng ra sau làm đối trọng giữ thăng bằng
       lShX = lerp(lShX, 0.92, clamp(sLunge, 0, 1));
       lShZ = lerp(lShZ, -0.62, clamp(sLunge, 0, 1));
-      lElbX = lerp(lElbX, -0.18, clamp(sLunge, 0, 1));
+      lElbX = lerp(lElbX, -0.16, clamp(sLunge, 0, 1));
+    } else if (isChasse) {
+      // Bước trượt ngang Chasse: hai chân mở - khép nhịp nhàng không bắt chéo
+      const ch = (Math.sin(sGait * 1.15) * 0.5 + 0.5) * mv;
+      rHipZ = -(0.12 + ch * 0.34);
+      lHipZ = 0.12 + ch * 0.34;
+      u.legR.hip.rotation.x = -0.32 - landDip * 0.4;
+      u.legR.knee.rotation.x = 0.48 + ch * 0.18 + landDip * 0.9;
+      u.legL.hip.rotation.x = -0.32 - landDip * 0.4;
+      u.legL.knee.rotation.x = 0.48 + ch * 0.18 + landDip * 0.9;
     } else if (mv > 0.08) {
-      const s = Math.sin(sGait) * mv * 0.74;
+      const s = Math.sin(sGait) * mv * (isRetreat ? 0.62 : 0.74);
       u.legR.hip.rotation.x = s - 0.24 - landDip * 0.6;
       u.legR.knee.rotation.x = Math.max(0.32, -s * 0.72 + 0.44 + landDip * 1.1);
       u.legL.hip.rotation.x = -s - 0.24 - landDip * 0.6;
       u.legL.knee.rotation.x = Math.max(0.32, s * 0.72 + 0.44 + landDip * 1.1);
     } else {
-      // Tư thế đứng thủ nhún gối sẵn sàng (wide athletic base)
       const kneeBase = 0.38 + splitDip * 1.8 + landDip * 1.6;
       u.legR.hip.rotation.x = -kneeBase * 0.62;
       u.legR.knee.rotation.x = kneeBase;
@@ -1001,118 +1043,160 @@ export class Renderer3D {
     u.legR.hip.rotation.z = rHipZ;
     u.legL.hip.rotation.z = lHipZ;
 
-    // Tay & vợt theo chuyển động sinh cơ học thực tế (học từ CD.mp4)
+    // Tay & MẶT VỢT khớp chuỗi động lực học (xoay sấp pronation / xoay ngửa supination) theo đúng hướng aimYaw
     if (sw.active) {
       const { fam, phase, u: p } = sw;
       if (fam === 'over') {
         const isJump = !state.onGround;
+        const isDrop = shotKey === 'drop';
+        const isClear = shotKey === 'clear';
+        const impactPitch = isClear ? -0.16 : isDrop ? 0.12 : 0.48; // Smash chúc xuống, Clear mở lên, Drop cắt nhẹ
+        const sliceRoll = isDrop ? (aimYaw >= 0 ? 0.34 : -0.34) : 0;
         if (phase === 'wind') {
           const e = easeOutQ(p);
           rShX = lerp(-0.92, isJump ? -3.05 : -2.92, e);
-          rShZ = lerp(0.32, 0.66, e);
+          rShZ = lerp(0.32, 0.68, e);
           rElbX = lerp(-1.05, -1.25, e);
-          rkX = lerp(-0.25, -0.65, e);
-          // Tay trái giơ cao ngắm thẳng vào quả cầu (tracking arm)
+          // Vào cầu bằng cạnh vợt (edge-first) + slight supination chuẩn BWF
+          rElbY = lerp(0, -0.35, e);
+          rkY = lerp(0, -1.15 + aimYaw * 0.2, e);
+          rkX = lerp(-0.22, -0.58, e);
+          // Tay trái giơ cao ngắm thẳng quả cầu
           lShX = lerp(-0.48, isJump ? -2.25 : -1.85, e);
           lShZ = lerp(-0.46, -0.58, e);
           lElbX = lerp(-0.62, -0.15, e);
-          u.torso.rotation.y = lerp(0, isJump ? -0.78 : -0.6, e);
+          u.torso.rotation.y = lerp(0, (isJump ? -0.78 : -0.62) + aimYaw * 0.22, e);
           u.torso.rotation.x -= (isJump ? 0.3 : 0.22) * e;
         } else if (phase === 'strike') {
           const e = easeInQ(p);
+          // Xoay sấp cẳng tay bùng nổ (forearm pronation) ở khoảnh khắc chạm cầu để mặt vợt hướng thẳng về aimYaw
           rShX = lerp(isJump ? -3.05 : -2.92, -1.22, e);
-          rShZ = lerp(0.66, 0.08, e);
+          rShZ = lerp(0.68, 0.08 - aimYaw * 0.25, e);
           rElbX = lerp(-1.25, -0.06, e);
-          rkX = lerp(-0.65, 0.42, e);
-          // Tay trái gập mạnh kéo sát hông tạo momen xoắn đập sấm sét
+          rElbY = lerp(-0.35, 0.35 + aimYaw * 0.35, e);
+          rkY = lerp(-1.15, aimYaw * 0.95, e);
+          rkX = lerp(-0.58, impactPitch, e);
+          rkZ = lerp(0, sliceRoll, e);
           lShX = lerp(isJump ? -2.25 : -1.85, 0.35, e);
           lShZ = lerp(-0.58, -0.22, e);
           lElbX = lerp(-0.15, -0.95, e);
-          u.torso.rotation.y = lerp(isJump ? -0.78 : -0.6, isJump ? 0.52 : 0.38, e);
+          u.torso.rotation.y = lerp(isJump ? -0.78 : -0.62, (isJump ? 0.48 : 0.34) + aimYaw * 0.42, e);
           u.torso.rotation.x += (isJump ? 0.44 : 0.28) * e;
-          swooOp = isJump ? 0.72 : 0.56;
+          swooOp = isJump ? 0.72 : (isDrop ? 0.28 : 0.56);
         } else if (phase === 'follow') {
           const e = easeOutC(p);
           rShX = lerp(-1.22, -0.28, e);
-          rShZ = lerp(0.08, -0.52, e);
+          rShZ = lerp(0.08 - aimYaw * 0.25, -0.52, e);
           rElbX = lerp(-0.06, -0.78, e);
-          rkX = lerp(0.42, 0.14, e);
+          rElbY = lerp(0.35 + aimYaw * 0.35, 0.12, e);
+          rkY = lerp(aimYaw * 0.95, aimYaw * 0.3, e);
+          rkX = lerp(impactPitch, 0.14, e);
+          rkZ = lerp(sliceRoll, 0, e);
           lShX = lerp(0.35, -0.15, e);
-          u.torso.rotation.y = lerp(isJump ? 0.52 : 0.38, 0.14, e);
-          swooOp = (isJump ? 0.46 : 0.36) * (1 - e);
+          u.torso.rotation.y = lerp((isJump ? 0.48 : 0.34) + aimYaw * 0.42, 0.12, e);
+          swooOp = (isJump ? 0.46 : (isDrop ? 0.16 : 0.36)) * (1 - e);
         } else {
           const e = easeInOut(p);
           rShX = lerp(-0.28, -0.92, e);
           rShZ = lerp(-0.52, 0.32, e);
           rElbX = lerp(-0.78, -1.05, e);
-          rkX = lerp(0.14, -0.25, e);
+          rkX = lerp(0.14, -0.22, e);
+          rkY = lerp(aimYaw * 0.3, 0, e);
         }
       } else if (fam === 'forehand') {
         if (phase === 'wind') {
           const e = easeOutQ(p);
           rShX = lerp(-0.75, -0.35, e); rShZ = lerp(0.32, 1.48, e); rElbX = lerp(-0.9, -0.32, e);
+          rElbY = lerp(0, -0.32, e); rkY = lerp(0, -0.88, e); rkX = -0.05;
           lShX = lerp(-0.48, -1.12, e); lShZ = lerp(-0.46, -0.68, e);
-          u.torso.rotation.y = -0.62 * e;
+          u.torso.rotation.y = (-0.6 + aimYaw * 0.2) * e;
         } else if (phase === 'strike') {
           const e = easeInQ(p);
-          rShX = lerp(-0.35, -1.42, e); rShZ = lerp(1.48, 0.25, e); rElbX = -0.08; rkX = lerp(-0.3, 0.38, e);
+          rShX = lerp(-0.35, -1.42, e); rShZ = lerp(1.48, 0.24 - aimYaw * 0.3, e); rElbX = -0.08;
+          rElbY = lerp(-0.32, 0.32 + aimYaw * 0.35, e);
+          rkY = lerp(-0.88, aimYaw * 0.95, e); rkX = shotKey === 'kill' ? 0.36 : -0.05;
           lShX = lerp(-1.12, 0.22, e);
-          u.torso.rotation.y = lerp(-0.62, 0.44, e);
-          swooOp = 0.52;
+          u.torso.rotation.y = lerp(-0.6, 0.42 + aimYaw * 0.4, e);
+          swooOp = 0.54;
         } else {
           const e = easeOutC(p);
-          rShX = lerp(-1.42, -0.92, e); rShZ = lerp(0.25, 0.32, e); rElbX = lerp(-0.08, -1.05, e);
-          u.torso.rotation.y = lerp(0.44, 0, e);
+          rShX = lerp(-1.42, -0.92, e); rShZ = lerp(0.24, 0.32, e); rElbX = lerp(-0.08, -1.05, e);
+          rkY = lerp(aimYaw * 0.95, 0, e);
+          u.torso.rotation.y = lerp(0.42 + aimYaw * 0.4, 0, e);
           swooOp = phase === 'follow' ? 0.28 * (1 - e) : 0;
         }
       } else if (fam === 'backhand') {
         if (phase === 'wind') {
           const e = easeOutQ(p);
-          // Quay lưng vai rõ rệt + giơ cùi chỏ dẫn đường đúng kỹ thuật trái tay
-          rShX = lerp(-0.92, -1.45, e); rShZ = lerp(0.32, -1.08, e); rElbX = lerp(-1.05, -1.18, e); rkX = lerp(-0.25, -0.52, e);
+          rShX = lerp(-0.92, -1.45, e); rShZ = lerp(0.32, -1.08, e); rElbX = lerp(-1.05, -1.18, e);
+          rElbY = lerp(0, 0.45, e); rkY = lerp(0, 1.15, e); rkX = lerp(-0.22, -0.42, e);
           lShX = lerp(-0.48, 0.42, e); lShZ = lerp(-0.46, -0.62, e);
-          u.torso.rotation.y = 0.86 * e;
+          u.torso.rotation.y = (0.86 + aimYaw * 0.2) * e;
         } else if (phase === 'strike') {
           const e = easeInQ(p);
-          rShX = -1.45; rShZ = lerp(-1.08, 0.72, e); rElbX = lerp(-1.18, -0.06, e); rkX = lerp(-0.52, 0.42, e);
+          // Xoay ngửa cẳng tay (forearm supination) quất mặt trái tay hướng thẳng vào aimYaw
+          rShX = -1.45; rShZ = lerp(-1.08, 0.72 + aimYaw * 0.2, e); rElbX = lerp(-1.18, -0.06, e);
+          rElbY = lerp(0.45, -0.4 + aimYaw * 0.35, e);
+          rkY = lerp(1.15, aimYaw * 0.95, e); rkX = lerp(-0.42, shotKey === 'kill' ? 0.35 : 0.08, e);
           lShX = lerp(0.42, 0.65, e);
-          u.torso.rotation.y = lerp(0.86, -0.32, e);
+          u.torso.rotation.y = lerp(0.86, -0.32 + aimYaw * 0.35, e);
           swooOp = 0.54;
         } else {
           const e = easeOutC(p);
-          rShX = lerp(-1.45, -0.92, e); rShZ = lerp(0.72, 0.32, e); rElbX = lerp(-0.06, -1.05, e); rkX = lerp(0.42, -0.25, e);
-          u.torso.rotation.y = lerp(-0.32, 0, e);
+          rShX = lerp(-1.45, -0.92, e); rShZ = lerp(0.72, 0.32, e); rElbX = lerp(-0.06, -1.05, e);
+          rkX = lerp(0.08, -0.22, e); rkY = lerp(aimYaw * 0.95, 0, e);
+          u.torso.rotation.y = lerp(-0.32 + aimYaw * 0.35, 0, e);
           swooOp = phase === 'follow' ? 0.26 * (1 - e) : 0;
         }
       } else {
-        // under (giao cầu / nâng cầu / bỏ lưới & kéo lưới cổ tay tinh tế)
+        // under (giao cầu / nâng cầu / bỏ lưới & kéo lưới xoáy ngửa mặt vợt)
+        const isNet = shotKey === 'net' || shotKey === 'netCross';
+        const netPitch = isNet ? -0.68 : -0.45;
+        const netBrush = shotKey === 'netCross' ? (aimYaw >= 0 ? -0.42 : 0.42) : (isNet ? 0.14 : 0);
         if (phase === 'wind') {
           const e = easeOutQ(p);
-          rShX = lerp(-0.62, 0.52, e); rElbX = -0.22; rkX = -0.28;
+          rShX = lerp(-0.62, isNet ? -0.32 : 0.52, e); rElbX = -0.22;
+          rkX = lerp(-0.22, netPitch, e); rkY = lerp(0, -aimYaw * 0.45, e);
           u.torso.rotation.y = -0.26 * e;
         } else if (phase === 'strike') {
           const e = easeInQ(p);
-          rShX = lerp(0.52, -1.32, e); rElbX = -0.18; rkX = lerp(-0.28, -0.58, e);
-          u.torso.rotation.y = lerp(-0.26, 0.2, e);
-          swooOp = 0.34;
+          rShX = lerp(isNet ? -0.32 : 0.52, isNet ? -1.18 : -1.32, e); rElbX = -0.18;
+          rkX = netPitch; rkY = lerp(-aimYaw * 0.45, aimYaw * 0.95, e); rkZ = lerp(0, netBrush, e);
+          u.torso.rotation.y = lerp(-0.26, 0.18 + aimYaw * 0.32, e);
+          swooOp = isNet ? 0.22 : 0.34;
         } else if (phase === 'follow') {
           const e = easeOutC(p);
-          rShX = lerp(-1.32, -1.08, e); rElbX = -0.45;
-          u.torso.rotation.y = lerp(0.2, 0, e);
-          swooOp = 0.18 * (1 - e);
+          rShX = lerp(-1.22, -1.04, e); rElbX = -0.45;
+          rkY = lerp(aimYaw * 0.95, aimYaw * 0.25, e); rkZ = lerp(netBrush, 0, e);
+          u.torso.rotation.y = lerp(0.18 + aimYaw * 0.32, 0, e);
+          swooOp = 0.16 * (1 - e);
         } else {
           const e = easeInOut(p);
-          rShX = lerp(-1.08, -0.92, e); rElbX = -1.05;
+          rShX = lerp(-1.04, -0.92, e); rElbX = -1.05; rkY = lerp(aimYaw * 0.25, 0, e);
         }
       }
     }
 
     u.rSh.rotation.set(rShX, 0, -rShZ);
-    u.rElb.rotation.x = rElbX;
-    u.racket.rotation.x = rkX + Math.PI / 2;
+    u.rElb.rotation.set(rElbX, rElbY, 0);
+    u.racket.rotation.set(rkX + Math.PI / 2, rkY, rkZ);
     u.lSh.rotation.set(lShX, 0, -lShZ);
     u.lElb.rotation.x = lElbX;
     u.torso.rotation.y = -u.torso.rotation.y;
+
+    // Đầu luôn dõi theo quả cầu 3D (dynamic head-to-shuttle tracking)
+    if (shuttlePos && Number.isFinite(shuttlePos.y)) {
+      const dsX = (shuttlePos.x - sx) * rightX;
+      const dsZ = (shuttlePos.z - sz) * dirZ;
+      const dsH = Math.hypot(dsX, dsZ);
+      const dy = shuttlePos.y - (sy + 1.55 * heightScale);
+      const hPitch = clamp(-Math.atan2(dy, Math.max(0.8, dsH)), -0.38, 0.15);
+      const hYaw = clamp(Math.atan2(dsX, Math.max(1.0, dsZ)) * 0.55, -0.35, 0.35);
+      u.headGrp.rotation.x = hPitch;
+      u.headGrp.rotation.y = hYaw;
+    } else {
+      u.headGrp.rotation.set(0, 0, 0);
+    }
 
     u.swoosh.material.opacity = swooOp;
     u.swoosh.rotation.z = this.time * 12;
@@ -1201,10 +1285,12 @@ export class Renderer3D {
 
     const rf = game.getReplayFrame();
     if (rf) {
-      this.animatePlayerRig(this.playerRigs[0], rf.p0, -1, game.players[0].stamina, false, game.players[0].heightScale);
-      this.animatePlayerRig(this.playerRigs[1], rf.p1, 1, game.players[1].stamina, false, game.players[1].heightScale);
+      const shR = { x: rf.sx, y: rf.sy, z: rf.sz };
+      this.animatePlayerRig(this.playerRigs[0], rf.p0, -1, game.players[0].stamina, false, game.players[0].heightScale, shR);
+      this.animatePlayerRig(this.playerRigs[1], rf.p1, 1, game.players[1].stamina, false, game.players[1].heightScale, shR);
       this.updateShuttleVisual(rf.sx, rf.sy, rf.sz, rf.ox, rf.oy, rf.oz, rf.inFlight, rf.speed ?? 16, rf.shot || '');
     } else {
+      const shLive = game.shuttle;
       for (let i = 0; i < 2; i++) {
         const p = game.players[i];
         this.animatePlayerRig(this.playerRigs[i], {
@@ -1212,7 +1298,7 @@ export class Renderer3D {
           gait: p.gait, lunge: p.lunge, facingLean: p.facingLean, onGround: p.onGround,
           landT: p.landT, splitT: p.splitT,
           sw: p.getSwingState(),
-        }, p.dirZ, p.stamina, false, p.heightScale);
+        }, p.dirZ, p.stamina, false, p.heightScale, shLive);
       }
       const s = game.shuttle;
       const spd = Math.hypot(s.vx, s.vy, s.vz);

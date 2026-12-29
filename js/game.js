@@ -12,11 +12,11 @@ import {
   stepShuttle3D,
   simulate3D,
   solveShot3D,
-} from './physics.js?v=17';
-import { Player3D, KITS, SW } from './player.js?v=17';
-import { AIController3D, BOT_ROSTER, DIFF_TIERS } from './ai.js?v=17';
-import { Sound } from './audio.js?v=17';
-import { computePlayerMods, normalizeStats, STAT_PRESETS } from './stats.js?v=17';
+} from './physics.js?v=18';
+import { Player3D, KITS, SW } from './player.js?v=18';
+import { AIController3D, BOT_ROSTER, DIFF_TIERS } from './ai.js?v=18';
+import { Sound } from './audio.js?v=18';
+import { computePlayerMods, normalizeStats, STAT_PRESETS } from './stats.js?v=18';
 
 /* ============================================================
    Logic trận đấu 3D chuẩn BWF:
@@ -519,6 +519,12 @@ export class Game3D {
     } else if (inp.heldSwing && this.state === 'rally' && !p.swing) {
       this.requestSwing(p, inp.heldSwing);
     }
+    // Xem trước góc xoay mặt vợt trong pha chuẩn bị (wind) theo đúng tâm ngắm hiện tại
+    if (p.swing && !p.swing.hit) {
+      const dxL = (this.aimX - p.x) * p.rightX;
+      const dzL = (this.aimZ - p.z) * p.dirZ;
+      p.swing.aimYaw = clamp(Math.atan2(dxL, Math.max(0.6, dzL)), -0.95, 0.95);
+    }
   }
 
   controlRemoteGuest(dt) {
@@ -698,6 +704,7 @@ export class Game3D {
     const snapP = (p) => ({
       x: p.x, y: p.y, z: p.z, vx: p.vx, vy: p.vy, vz: p.vz,
       gait: p.gait, lunge: p.lunge, facingLean: p.facingLean, onGround: p.onGround,
+      landT: p.landT, splitT: p.splitT, footMode: p.footMode || 'ready',
       sw: p.getSwingState(),
     });
     const spd = Math.hypot(this.shuttle.vx, this.shuttle.vy, this.shuttle.vz);
@@ -1048,6 +1055,12 @@ export class Game3D {
     }
 
     const jump = !p.onGround && fam === 'over';
+    // Ghi lại góc đánh ngang thực tế, tên cú đánh & kiểu nhảy để mặt vợt khớp 100% hướng cầu bay
+    const dxLocal = (tx - sh.x) * p.rightX;
+    const dzLocal = (tz - sh.z) * p.dirZ;
+    sw.aimYaw = clamp(Math.atan2(dxLocal, Math.max(0.6, dzLocal)), -0.95, 0.95);
+    sw.shotKey = key;
+    sw.jumpKind = Math.hypot(p.vx, p.vz) > 1.3 ? 'scissor' : 'china';
     this.isServeShot = false;
     const speed = this.launch(p, key, sh.x, sh.y, sh.z, tx, tz, q, sigma, jump);
 
@@ -1417,7 +1430,10 @@ export class Game3D {
       l: +p.lunge.toFixed(2),
       fl: +p.facingLean.toFixed(2),
       og: p.onGround ? 1 : 0,
-      sw: p.swing ? { fam: p.swing.fam, t: +p.swing.t.toFixed(3), tc: +p.swing.tc.toFixed(3), sideSign: p.swing.sideSign } : null,
+      sw: p.swing ? {
+        fam: p.swing.fam, t: +p.swing.t.toFixed(3), tc: +p.swing.tc.toFixed(3), sideSign: p.swing.sideSign,
+        ay: +(p.swing.aimYaw || 0).toFixed(2), sk: p.swing.shotKey || '', jk: p.swing.jumpKind || 'scissor',
+      } : null,
     });
     const s = this.shuttle;
     return {
@@ -1488,6 +1504,9 @@ export class Game3D {
       }
       p0.swing = sp0.sw ? {
         fam: sp0.sw.fam, t: sp0.sw.t, tc: sp0.sw.tc, sideSign: sp0.sw.sideSign,
+        aimYaw: Number.isFinite(sp0.sw.ay) ? sp0.sw.ay : 0,
+        shotKey: sp0.sw.sk || '',
+        jumpKind: sp0.sw.jk || 'scissor',
         lungeTarget: sp0.sw.fam === 'under' ? 0.55 : 0,
       } : null;
     }
@@ -1514,6 +1533,9 @@ export class Game3D {
         if (sp1.sw) {
           p1.swing = {
             fam: sp1.sw.fam, t: sp1.sw.t, tc: sp1.sw.tc, sideSign: sp1.sw.sideSign,
+            aimYaw: Number.isFinite(sp1.sw.ay) ? sp1.sw.ay : 0,
+            shotKey: sp1.sw.sk || '',
+            jumpKind: sp1.sw.jk || 'scissor',
             lungeTarget: sp1.sw.fam === 'under' ? 0.55 : 0,
           };
         } else if (this.time >= (this.online.localSwingLockUntil || 0)) {

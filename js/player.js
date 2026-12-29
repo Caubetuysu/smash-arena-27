@@ -1,5 +1,5 @@
 'use strict';
-import { PH, clamp, lerp, stepShuttle3D } from './physics.js?v=17';
+import { PH, clamp, lerp, stepShuttle3D } from './physics.js?v=18';
 
 /* ============================================================
    Vận động viên 3D: chuyển động sân, chiều cao, thể lực & độ mỏi
@@ -50,6 +50,7 @@ export class Player3D {
     this.landT = 0;
     this.splitT = 0;
     this.lunge = 0;
+    this.footMode = 'ready';
     this.facingLean = 0;
     this.t = Math.random() * 10;
     this.swing = null;
@@ -183,6 +184,7 @@ export class Player3D {
     const lungeTarget = fam === 'under'
       ? clamp(Math.max(0.38, (distXZ - 0.55) * 0.92), 0.38, 1.12)
       : (distXZ > 0.85 ? clamp((distXZ - 0.58) * 0.92, 0, 1.12) : 0);
+    const jumpKind = Math.hypot(this.vx, this.vz) > 1.3 ? 'scissor' : 'china';
     this.swing = {
       fam,
       intent,
@@ -195,7 +197,10 @@ export class Player3D {
       whoosh: false,
       sideSign: lx >= -0.1 ? 1 : -1,
       lungeTarget,
-      contactDist: Math.hypot(lx, lz),
+      aimYaw: 0,
+      shotKey: '',
+      jumpKind,
+      contactDist: distXZ,
     };
 
     const cost = (intent === 'attack' || intent === 'drive' ? 2.8 : intent === 'netCross' ? 1.8 : 1.5) + lungeTarget * 3.0;
@@ -205,14 +210,17 @@ export class Player3D {
 
   getSwingState() {
     const sw = this.swing;
-    if (!sw) return { active: false, fam: 'idle', phase: 'idle', u: 0, sideSign: 1 };
+    if (!sw) return { active: false, fam: 'idle', phase: 'idle', u: 0, sideSign: 1, aimYaw: 0, shotKey: '', jumpKind: 'scissor' };
     const { t, tc, fam, sideSign } = sw;
+    const aimYaw = Number.isFinite(sw.aimYaw) ? sw.aimYaw : 0;
+    const shotKey = sw.shotKey || '';
+    const jumpKind = sw.jumpKind || 'scissor';
     const strDur = Math.min(SW.STRIKE, tc * 0.6);
     const windEnd = Math.max(0.01, tc - strDur);
-    if (t < windEnd) return { active: true, fam, phase: 'wind', u: clamp(t / windEnd, 0, 1), sideSign };
-    if (t < tc) return { active: true, fam, phase: 'strike', u: clamp((t - windEnd) / strDur, 0, 1), sideSign };
-    if (t < tc + SW.FOLLOW) return { active: true, fam, phase: 'follow', u: clamp((t - tc) / SW.FOLLOW, 0, 1), sideSign };
-    return { active: true, fam, phase: 'recover', u: clamp((t - tc - SW.FOLLOW) / SW.RECOVER, 0, 1), sideSign };
+    if (t < windEnd) return { active: true, fam, phase: 'wind', u: clamp(t / windEnd, 0, 1), sideSign, aimYaw, shotKey, jumpKind };
+    if (t < tc) return { active: true, fam, phase: 'strike', u: clamp((t - windEnd) / strDur, 0, 1), sideSign, aimYaw, shotKey, jumpKind };
+    if (t < tc + SW.FOLLOW) return { active: true, fam, phase: 'follow', u: clamp((t - tc) / SW.FOLLOW, 0, 1), sideSign, aimYaw, shotKey, jumpKind };
+    return { active: true, fam, phase: 'recover', u: clamp((t - tc - SW.FOLLOW) / SW.RECOVER, 0, 1), sideSign, aimYaw, shotKey, jumpKind };
   }
 
   update(dt) {
@@ -285,6 +293,14 @@ export class Player3D {
 
     const leanTarget = clamp(this.vx * this.rightX / 6, -0.35, 0.35);
     this.facingLean = lerp(this.facingLean, leanTarget, 1 - Math.exp(-dt * 10));
+
+    // Xác định kiểu di chuyển chân (6 góc sân chuẩn BWF)
+    if (!this.onGround) this.footMode = 'air';
+    else if (this.lunge > 0.12) this.footMode = 'lunge';
+    else if (curSpeed < 0.45) this.footMode = 'ready';
+    else if (Math.abs(this.vx) > Math.abs(this.vz) * 1.15) this.footMode = 'chasse';
+    else if (this.vz * this.dirZ < -0.55) this.footMode = 'retreat';
+    else this.footMode = 'advance';
 
     if (sw) {
       sw.t += dt;
