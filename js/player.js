@@ -1,5 +1,5 @@
 'use strict';
-import { PH, clamp, lerp, stepShuttle3D } from './physics.js?v=16';
+import { PH, clamp, lerp, stepShuttle3D } from './physics.js?v=17';
 
 /* ============================================================
    Vận động viên 3D: chuyển động sân, chiều cao, thể lực & độ mỏi
@@ -48,6 +48,7 @@ export class Player3D {
     if (fullStamina) this.stamina = 100;
     this.gait = 0;
     this.landT = 0;
+    this.splitT = 0;
     this.lunge = 0;
     this.facingLean = 0;
     this.t = Math.random() * 10;
@@ -61,6 +62,12 @@ export class Player3D {
 
   recoverBetweenPoints(amount = 28) {
     this.stamina = clamp(this.stamina + amount, 10, 100);
+  }
+
+  triggerSplitStep() {
+    if (this.onGround && !this.swing) {
+      this.splitT = 1.0;
+    }
   }
 
   get minX() { return -3.45; }
@@ -172,7 +179,10 @@ export class Player3D {
     else if (ly < -0.32) fam = 'under';
     else fam = lx >= -0.14 ? 'forehand' : 'backhand';
 
-    const lungeTarget = fam === 'under' || Math.hypot(lx, lz) > 0.9 ? clamp((Math.hypot(lx, lz) - 0.65) * 0.85, 0, 0.65) : 0;
+    const distXZ = Math.hypot(lx, lz);
+    const lungeTarget = fam === 'under'
+      ? clamp(Math.max(0.38, (distXZ - 0.55) * 0.92), 0.38, 1.12)
+      : (distXZ > 0.85 ? clamp((distXZ - 0.58) * 0.92, 0, 1.12) : 0);
     this.swing = {
       fam,
       intent,
@@ -267,6 +277,7 @@ export class Player3D {
       }
     }
     this.landT = Math.max(0, this.landT - dt * 5);
+    this.splitT = Math.max(0, this.splitT - dt * 4.2);
 
     if (this.onGround) {
       this.gait += (curSpeed * dt / 1.15) * Math.PI * 2;

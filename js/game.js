@@ -12,11 +12,11 @@ import {
   stepShuttle3D,
   simulate3D,
   solveShot3D,
-} from './physics.js?v=16';
-import { Player3D, KITS, SW } from './player.js?v=16';
-import { AIController3D, BOT_ROSTER, DIFF_TIERS } from './ai.js?v=16';
-import { Sound } from './audio.js?v=16';
-import { computePlayerMods, normalizeStats, STAT_PRESETS } from './stats.js?v=16';
+} from './physics.js?v=17';
+import { Player3D, KITS, SW } from './player.js?v=17';
+import { AIController3D, BOT_ROSTER, DIFF_TIERS } from './ai.js?v=17';
+import { Sound } from './audio.js?v=17';
+import { computePlayerMods, normalizeStats, STAT_PRESETS } from './stats.js?v=17';
 
 /* ============================================================
    Logic trận đấu 3D chuẩn BWF:
@@ -1134,6 +1134,7 @@ export class Game3D {
     this.rally++;
     this.lastShot = key;
     this.recomputePath();
+    this.other(p).triggerSplitStep();
     this.ai.forEach((a) => a.onHit(a.p === p));
     if (Math.floor(prevWear) !== Math.floor(this.shuttleWear)) {
       this.ui.onShuttle && this.ui.onShuttle(this, false, 'wear');
