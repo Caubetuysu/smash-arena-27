@@ -1,6 +1,6 @@
 services:
   - type: web
-    name: smash-arena-27-ws
+    name: smash-arena-27-sg
     runtime: node
     region: singapore
     plan: free
