@@ -338,11 +338,11 @@ export const SHOES = [
 ];
 
 export const RACKET_MAP = Object.fromEntries(RACKETS.map((r) => {
-  if (!r.img) r.img = `assets/shop/${r.id}.jpg?v=30`;
+  if (!r.img) r.img = `assets/shop/${r.id}.jpg?v=31`;
   return [r.id, r];
 }));
 export const SHOE_MAP = Object.fromEntries(SHOES.map((s) => {
-  if (!s.img) s.img = `assets/shop/${s.id}.jpg?v=30`;
+  if (!s.img) s.img = `assets/shop/${s.id}.jpg?v=31`;
   return [s.id, s];
 }));
 

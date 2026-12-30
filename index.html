@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/style.css?v=30">
+  <link rel="stylesheet" href="css/style.css?v=31">
 </head>
 <body>
   <canvas id="game" aria-label="Sân cầu lông 3D"></canvas>
@@ -21,7 +21,7 @@
     <div class="intro-streak" aria-hidden="true"></div>
     <div class="intro-burst" aria-hidden="true"></div>
     <div class="intro-logo-wrap" id="introLogoWrap">
-      <img src="assets/logo-smash-arena-27.jpg?v=30" alt="Smash Arena 27" class="intro-logo-img">
+      <img src="assets/logo-smash-arena-27.jpg?v=31" alt="Smash Arena 27" class="intro-logo-img">
       <div class="intro-tag">PHUOC THANH OPEN 2027 · PT NEX CHAMPIONSHIP COURT</div>
     </div>
     <div class="intro-skip">Chạm hoặc bấm <kbd>Space</kbd> để vào sảnh</div>
@@ -165,16 +165,32 @@
     <!-- Thanh ticker bình luận viên nhỏ gọn sát mép trên (không che sân đấu) -->
     <div id="commTicker" class="comm-ticker hidden" aria-live="polite">
       <span class="comm-dot" aria-hidden="true"></span>
-      <span id="commTickerText">🎙️ Trận đấu sẵn sàng!</span>
+      <span id="commTickerText">🎙️ Commentary ready!</span>
+    </div>
+
+    <!-- Bảng nhỏ trong suốt hiển thị tốc độ đường cầu vừa mới đánh -->
+    <div id="shotSpeedPill" class="shot-speed-pill hidden" aria-live="polite">
+      <div class="ssp-top">
+        <span class="ssp-type" id="sspType">SMASH</span>
+        <span class="ssp-max" id="sspMax">Max —</span>
+      </div>
+      <div class="ssp-main">
+        <b id="sspVal">0</b>
+        <span class="ssp-unit">km/h</span>
+      </div>
+      <div class="ssp-hitter" id="sspHitter">—</div>
     </div>
 
     <!-- Cụm nút chức năng góc trên phải -->
     <div class="top-actions">
-      <button class="pill-btn hl-btn" id="btnHighlights" title="Xem các pha Highlight hay nhất (H)">
-        <svg viewBox="0 0 24 24" width="17" height="17" fill="#facc15">
-          <path d="M12 2l2.9 6.26L22 9.27l-5 4.87L18.18 21 12 17.77 5.82 21 7 14.14l-5-4.87 7.1-1.01L12 2z"/>
+      <button class="pill-btn hl-btn" id="btnHighlights" title="Mở Bản đồ đường cầu & Phân tích lối đánh (H)">
+        <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="#53f2a3" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="4" y="2" width="16" height="20" rx="2"/>
+          <line x1="4" y1="12" x2="20" y2="12"/>
+          <path d="M8 17c2-4 5-6 8-9"/>
+          <circle cx="16" cy="8" r="1.4" fill="#fb923c" stroke="none"/>
         </svg>
-        <span>Highlight</span>
+        <span>Đường cầu</span>
         <span class="hl-badge" id="hlCount">0</span>
         <kbd>H</kbd>
       </button>
@@ -385,20 +401,45 @@
     </div>
   </section>
 
-  <!-- ===== THƯ VIỆN HIGHLIGHT ===== -->
+  <!-- ===== BẢN ĐỒ ĐƯỜNG CẦU & PHÂN TÍCH LỐI ĐÁNH ĐỐI THỦ ===== -->
   <section id="highlightsModal" class="overlay hidden">
-    <div class="panel hl-panel glass-surface">
+    <div class="panel shotmap-panel glass-surface">
       <div class="hl-head">
         <div>
-          <h2>⭐ Highlight trận đấu</h2>
-          <p class="hl-sub">Tự động lưu nhảy đập, siêu đập, kéo lưới, tạt cầu, rally dài, chạm mép lưới & sát biên.</p>
+          <h2>📊 Bản đồ đường cầu &amp; Phân tích lối đánh</h2>
+          <p class="hl-sub">Biểu diễn quỹ đạo đường cầu đã đánh và nhận diện phong cách chiến đấu của đối thủ theo dữ liệu thực tế.</p>
         </div>
         <button class="mini-close" id="btnCloseHighlights" aria-label="Đóng">✕</button>
       </div>
-      <div id="hlList" class="hl-list"></div>
-      <div class="hl-actions">
-        <button class="btn primary" id="btnPlayReel">Phát tất cả (Highlight Reel) ▶</button>
-        <button class="btn ghost" id="btnCloseHighlights2">Đóng</button>
+      <div class="shotmap-layout">
+        <div class="shotmap-left">
+          <div class="shotmap-filters">
+            <div class="sm-filter-row" id="shotMapSideFilters">
+              <button type="button" class="sm-pill on" data-sm-side="opp">Đối thủ</button>
+              <button type="button" class="sm-pill" data-sm-side="me">Bạn</button>
+              <button type="button" class="sm-pill" data-sm-side="both">Cả 2</button>
+            </div>
+            <div class="sm-filter-row" id="shotMapTypeFilters">
+              <button type="button" class="sm-pill on" data-sm-type="all">Tất cả</button>
+              <button type="button" class="sm-pill" data-sm-type="smash">Đập</button>
+              <button type="button" class="sm-pill" data-sm-type="net">Lưới</button>
+              <button type="button" class="sm-pill" data-sm-type="drive">Tạt</button>
+              <button type="button" class="sm-pill" data-sm-type="clear">Phông</button>
+            </div>
+          </div>
+          <div id="shotMapSvg" class="shotmap-canvas-wrap"></div>
+          <div class="shotmap-legend">
+            <span><i style="background:#fb923c"></i>Đập</span>
+            <span><i style="background:#2dd4bf"></i>Lưới</span>
+            <span><i style="background:#38bdf8"></i>Tạt</span>
+            <span><i style="background:#a3e635"></i>Phông</span>
+            <span><i style="background:#f87171"></i>Ngoài</span>
+          </div>
+        </div>
+        <div id="shotAnalysisBox" class="shotmap-right"></div>
+      </div>
+      <div class="hl-actions" style="justify-content:flex-end">
+        <button class="btn ghost" id="btnCloseHighlights2" style="width:auto;padding:9px 22px">Đóng</button>
       </div>
     </div>
   </section>
@@ -413,7 +454,7 @@
           </button>
           <div class="brand">
             <div class="logo-img-wrap">
-              <img src="assets/logo-smash-arena-27.jpg?v=30" alt="Smash Arena 27" class="logo-img">
+              <img src="assets/logo-smash-arena-27.jpg?v=31" alt="Smash Arena 27" class="logo-img">
             </div>
             <div class="brand-meta">
               <div class="brand-title-row">
@@ -670,6 +711,15 @@
                   <div class="seg" data-key="games"><button data-v="1" class="on">1</button><button data-v="3">3</button></div>
                 </div>
               </div>
+              <div class="field">
+                <label>Sân thi đấu (4 đấu trường BWF)</label>
+                <div class="seg arena-seg" data-key="arena">
+                  <button type="button" data-v="ptnex" class="on">PT NEX</button>
+                  <button type="button" data-v="allengland">All England</button>
+                  <button type="button" data-v="tokyo">Tokyo Wood</button>
+                  <button type="button" data-v="wtf">WTF Black</button>
+                </div>
+              </div>
               <button class="btn primary shimmer cta-lg" id="btnPlay">Vào trận <span>▶</span></button>
             </div>
           </aside>
@@ -798,6 +848,15 @@
 
             <div id="setTabDisplay" class="set-pane hidden">
               <div class="set-row">
+                <div class="set-row-lbl">Sân thi đấu<small>Đổi trực tiếp nhà thi đấu 3D &amp; ánh sáng</small></div>
+                <div class="seg arena-seg" data-key="arena">
+                  <button type="button" data-v="ptnex" class="on">PT NEX</button>
+                  <button type="button" data-v="allengland">England</button>
+                  <button type="button" data-v="tokyo">Tokyo</button>
+                  <button type="button" data-v="wtf">WTF</button>
+                </div>
+              </div>
+              <div class="set-row">
                 <div class="set-row-lbl">Góc máy ảnh<small>Góc quay nhà thi đấu 3D</small></div>
                 <div class="seg" data-key="camera">
                   <button type="button" data-v="broadcast" class="on">TV</button>
@@ -842,7 +901,7 @@
                 <label class="switch"><input type="checkbox" id="optCrowdAudio" checked><i></i><span>Khán giả</span></label>
               </div>
               <div class="set-row">
-                <div class="set-row-lbl">Bình luận viên trận đấu<small>Đọc tiếng Việt thay thế chữ nổi che sân</small></div>
+                <div class="set-row-lbl">Bình luận viên trận đấu (Tiếng Anh BWF)<small>Đọc tiếng Anh liền mạch chuẩn BWF TV, không che sân</small></div>
                 <label class="switch"><input type="checkbox" id="optCommentary" checked><i></i><span>BLV</span></label>
               </div>
             </div>
@@ -862,7 +921,7 @@
                 </div>
               </div>
               <div class="set-row">
-                <div class="set-row-lbl">Phiên bản Smash Arena 27<small>Lưu tự động trên trình duyệt (v30)</small></div>
+                <div class="set-row-lbl">Phiên bản Smash Arena 27<small>Lưu tự động trên trình duyệt (v31)</small></div>
                 <button type="button" class="mini-btn" id="btnResetSettings">Mặc định</button>
               </div>
             </div>
@@ -896,12 +955,12 @@
           <p>Khi độ mòn <b>dưới 90%</b>, bấm nút <b>Yêu cầu thay cầu</b> (hoặc ấn <kbd>T</kbd>) để hẹn thay từ ống 12 quả; <b>dưới 50%</b> tự thay. Mục <b>Luyện tập kỹ năng</b> có Bot HLV mớm cầu theo 6 bài tập chuyên sâu.</p>
         </div>
         <div class="help-card">
-          <h3>Highlight, IRS &amp; Online 1v1 đồng bộ</h3>
-          <p><kbd>H</kbd> mở Highlight Reel slow-mo · <kbd>R</kbd> xem lại · <kbd>I</kbd> IRS · <kbd>C</kbd> đổi camera · <kbd>P</kbd> tạm dừng. Đấu <b>Online 1v1</b>: Highlight chiếu <b>đồng bộ cả 2</b> (1 người bỏ qua sẽ tiếp tục), tạm dừng chỉ khi <b>cầm cầu</b> (tối đa <b>3 lần/người</b>).</p>
+          <h3>Bản đồ đường cầu, IRS &amp; Online 1v1</h3>
+          <p><kbd>H</kbd> mở <b>Bản đồ đường cầu &amp; Phân tích lối đánh đối thủ</b> · <kbd>R</kbd> xem lại pha vừa đánh · <kbd>I</kbd> IRS · <kbd>C</kbd> đổi camera · <kbd>P</kbd> tạm dừng. Đấu <b>Online 1v1</b>: tạm dừng chỉ khi <b>cầm cầu</b> (tối đa <b>3 lần/người</b>).</p>
         </div>
         <div class="help-card">
-          <h3>Nghi thức thi đấu &amp; 8 Tay vợt Bot</h3>
-          <p>Mở đầu trận 2 VĐV bước lên lưới <b>chạm vợt &amp; chào trọng tài</b>; kết thúc trận <b>ôm nhau thân thiện</b> trước khi nhận <b>PT Coin</b>. Mỗi Bot đều sở hữu bộ Vợt/Giày riêng và 6 chỉ số cân bằng.</p>
+          <h3>4 Đấu trường BWF &amp; Bình luận viên Anh</h3>
+          <p>Chọn sân <b>PT NEX</b>, <b>All England</b>, <b>Tokyo Wood</b> (sàn gỗ) hoặc <b>WTF Black</b>. Bình luận viên tiếng Anh đọc liền mạch chuẩn BWF TV kết hợp bảng tốc độ cầu trực tiếp.</p>
         </div>
       </div>
       <button class="btn primary shimmer" data-close="help">Đã hiểu</button>
@@ -914,7 +973,7 @@
       <h2>Tạm dừng</h2>
       <p id="pauseNotice" class="pause-notice hidden"></p>
       <button class="btn primary shimmer" id="btnResume">Tiếp tục</button>
-      <button class="btn ghost" id="btnPauseHighlights">Highlight trận đấu ⭐</button>
+      <button class="btn ghost" id="btnPauseHighlights">📊 Bản đồ đường cầu &amp; Phân tích</button>
       <button class="btn ghost" id="btnRestart">Chơi lại</button>
       <button class="btn ghost" id="btnPauseHelp">Hướng dẫn</button>
       <button class="btn ghost" id="btnMenu">Về menu</button>
@@ -931,11 +990,11 @@
       <div class="stats" id="overStats"></div>
       <button class="btn primary shimmer hidden" id="btnOverTournament">Tiếp tục Giải đấu 🏆</button>
       <button class="btn primary shimmer" id="btnAgain">Chơi lại</button>
-      <button class="btn ghost" id="btnOverHighlights">⭐ Xem Highlight trận đấu</button>
+      <button class="btn ghost" id="btnOverHighlights">📊 Xem bản đồ đường cầu &amp; Lối đánh đối thủ</button>
       <button class="btn ghost" id="btnOverMenu">Về menu</button>
     </div>
   </section>
 
-  <script type="module" src="js/main.js?v=30"></script>
+  <script type="module" src="js/main.js?v=31"></script>
 </body>
 </html>

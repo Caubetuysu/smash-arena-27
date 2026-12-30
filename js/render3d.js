@@ -1,8 +1,8 @@
 'use strict';
 import * as THREE from '../vendor/three/three.module.js';
-import { PH, clamp, lerp } from './physics.js?v=30';
-import { getCountryCode3 } from './stats.js?v=30';
-import { getRacket, getShoe } from './equipment.js?v=30';
+import { PH, clamp, lerp } from './physics.js?v=31';
+import { getCountryCode3 } from './stats.js?v=31';
+import { getRacket, getShoe } from './equipment.js?v=31';
 
 /* ============================================================
    Bộ dựng 3D Three.js: Nhà thi đấu chuẩn BWF — PHUOC THANH OPEN / PT NEX
@@ -34,8 +34,237 @@ function makeCanvasTex(w, h, drawFn, opts = {}) {
   return { tex, cv, ctx };
 }
 
-function drawCourtTexture(ctx, W, H, isMain = true) {
-  // Nền ngoài viền teal đậm (apron: 0.7m mỗi cạnh X, 1.05m mỗi cạnh Z)
+export const ARENA_THEMES = {
+  ptnex: {
+    id: 'ptnex',
+    name: 'PT NEX',
+    sub: 'Crimson Super 1000',
+    titleTop: 'PHUOC THANH OPEN 2027',
+    titleMain: 'PHUOC THANH',
+    titleSub: 'PT NEX CHAMPIONSHIP COURT',
+    apronMain: '#08634f',
+    apronSide: '#075240',
+    courtTop: '#09785f',
+    courtMid: '#0f9a79',
+    courtSideTop: '#08604c',
+    courtSideMid: '#0c785f',
+    spotGlow: 'rgba(167, 243, 208, 0.16)',
+    endLogo: 'PHUOC THANH',
+    endSide: 'PT NEX',
+    floorBase: '#6d0c1e',
+    floorGlow: 'rgba(196, 28, 58, 0.52)',
+    floorMid: 'rgba(128, 16, 36, 0.18)',
+    floorEdge: 'rgba(22, 3, 10, 0.62)',
+    woodFloor: false,
+    bgHex: 0x160a14,
+    fogHex: 0x1a0b15,
+    hallBackHex: 0x1e0b13,
+    tierHex: 0x171a26,
+    backdropTop: '#4f0c18',
+    backdropMid: '#8c1627',
+    backdropBot: '#3b0711',
+    accentCss: '#fde68a',
+    accentHex: 0x53f2a3,
+    hemiSky: 0xeef9ff,
+    hemiGnd: 0x3b0c19,
+    keyHex: 0xf8fafc,
+    fillHex: 0xffdfe5,
+    rimHex: 0x7dd3fc,
+    lampHex: 0xe0f2fe,
+    coneHex: 0xbae6fd,
+    sbHeader: '#11203a',
+    sbTitle: 'PHUOC THANH OPEN',
+    sbTag: 'PT NEX',
+  },
+  allengland: {
+    id: 'allengland',
+    name: 'All England',
+    sub: 'Royal Blue · Birmingham',
+    titleTop: 'ALL ENGLAND OPEN 2027',
+    titleMain: 'ALL ENGLAND',
+    titleSub: 'BIRMINGHAM · SUPER 1000',
+    apronMain: '#183a5c',
+    apronSide: '#132e4a',
+    courtTop: '#1d4f75',
+    courtMid: '#256696',
+    courtSideTop: '#173f5e',
+    courtSideMid: '#1f537a',
+    spotGlow: 'rgba(186, 230, 253, 0.18)',
+    endLogo: 'ALL ENGLAND',
+    endSide: 'BWF 1000',
+    floorBase: '#111a2c',
+    floorGlow: 'rgba(37, 99, 235, 0.28)',
+    floorMid: 'rgba(30, 58, 138, 0.16)',
+    floorEdge: 'rgba(6, 10, 22, 0.72)',
+    woodFloor: false,
+    bgHex: 0x091326,
+    fogHex: 0x0b162b,
+    hallBackHex: 0x0f1d36,
+    tierHex: 0x151e30,
+    backdropTop: '#0c1f40',
+    backdropMid: '#1b3f78',
+    backdropBot: '#09162e',
+    accentCss: '#93c5fd',
+    accentHex: 0x38bdf8,
+    hemiSky: 0xeff6ff,
+    hemiGnd: 0x1e293b,
+    keyHex: 0xffffff,
+    fillHex: 0xdbeafe,
+    rimHex: 0x60a5fa,
+    lampHex: 0xf0f9ff,
+    coneHex: 0x93c5fd,
+    sbHeader: '#0f274a',
+    sbTitle: 'ALL ENGLAND OPEN',
+    sbTag: 'S1000',
+  },
+  tokyo: {
+    id: 'tokyo',
+    name: 'Tokyo Wood',
+    sub: 'Sàn gỗ Maple · Yoyogi',
+    titleTop: 'TOKYO OPEN 2027',
+    titleMain: 'TOKYO ARENA',
+    titleSub: 'YOYOGI GYMNASIUM · SUPER 750',
+    apronMain: '#0a5e4a',
+    apronSide: '#084b3b',
+    courtTop: '#0c6e56',
+    courtMid: '#128a6c',
+    courtSideTop: '#095845',
+    courtSideMid: '#0e6f57',
+    spotGlow: 'rgba(254, 243, 199, 0.16)',
+    endLogo: 'TOKYO OPEN',
+    endSide: 'YOYOGI',
+    floorBase: '#8f5d32',
+    floorGlow: 'rgba(217, 155, 92, 0.34)',
+    floorMid: 'rgba(138, 86, 42, 0.22)',
+    floorEdge: 'rgba(42, 24, 12, 0.65)',
+    woodFloor: true,
+    bgHex: 0x101720,
+    fogHex: 0x121b24,
+    hallBackHex: 0x17212b,
+    tierHex: 0x1a202c,
+    backdropTop: '#0f2b38',
+    backdropMid: '#155e75',
+    backdropBot: '#0d222c',
+    accentCss: '#fde68a',
+    accentHex: 0xfacc15,
+    hemiSky: 0xfff8eb,
+    hemiGnd: 0x3b2615,
+    keyHex: 0xfff6e5,
+    fillHex: 0xfde68a,
+    rimHex: 0x67e8f9,
+    lampHex: 0xfffbeb,
+    coneHex: 0xfef08a,
+    sbHeader: '#12313d',
+    sbTitle: 'TOKYO OPEN 2027',
+    sbTag: 'S750',
+  },
+  wtf: {
+    id: 'wtf',
+    name: 'WTF Black',
+    sub: 'World Tour Finals · Gold',
+    titleTop: 'WORLD TOUR FINALS',
+    titleMain: 'GRAND FINALS',
+    titleSub: 'CHAMPIONSHIP BLACK COURT',
+    apronMain: '#0c1018',
+    apronSide: '#090c13',
+    courtTop: '#141a24',
+    courtMid: '#1e2635',
+    courtSideTop: '#10151e',
+    courtSideMid: '#161d29',
+    spotGlow: 'rgba(250, 204, 21, 0.14)',
+    endLogo: 'WORLD TOUR',
+    endSide: 'FINALS',
+    floorBase: '#07080d',
+    floorGlow: 'rgba(217, 119, 6, 0.24)',
+    floorMid: 'rgba(24, 24, 34, 0.28)',
+    floorEdge: 'rgba(0, 0, 0, 0.80)',
+    woodFloor: false,
+    bgHex: 0x050609,
+    fogHex: 0x07080c,
+    hallBackHex: 0x0b0c12,
+    tierHex: 0x111219,
+    backdropTop: '#090a0f',
+    backdropMid: '#231c10',
+    backdropBot: '#050608',
+    accentCss: '#fbbf24',
+    accentHex: 0xfbbf24,
+    hemiSky: 0xf8fafc,
+    hemiGnd: 0x1a150b,
+    keyHex: 0xfffbeb,
+    fillHex: 0xfcd34d,
+    rimHex: 0x38bdf8,
+    lampHex: 0xfef3c7,
+    coneHex: 0xfde68a,
+    sbHeader: '#1c1810',
+    sbTitle: 'WORLD TOUR FINALS',
+    sbTag: 'FINALS',
+  },
+};
+
+export const ARENA_LIST = [ARENA_THEMES.ptnex, ARENA_THEMES.allengland, ARENA_THEMES.tokyo, ARENA_THEMES.wtf];
+
+function drawArenaFloor(ctx, W, H, theme = ARENA_THEMES.ptnex) {
+  if (theme.woodFloor) {
+    // Sàn gỗ phong (maple hardwood planks) chân thực cho Tokyo Open
+    ctx.fillStyle = '#9c6b3b';
+    ctx.fillRect(0, 0, W, H);
+    const rows = 28;
+    const rowH = H / rows;
+    const plankW = W / 6;
+    for (let r = 0; r < rows; r++) {
+      const y = r * rowH;
+      const offset = (r % 2) * (plankW * 0.5) + ((r * 37) % 19) * 3;
+      for (let c = -1; c < 7; c++) {
+        const x = c * plankW + offset;
+        const seed = Math.sin(r * 19.7 + c * 43.1);
+        const shade = Math.round(seed * 18);
+        const rr = clamp(156 + shade, 122, 186);
+        const gg = clamp(106 + Math.round(shade * 0.72), 78, 134);
+        const bb = clamp(58 + Math.round(shade * 0.45), 38, 82);
+        ctx.fillStyle = `rgb(${rr},${gg},${bb})`;
+        ctx.fillRect(x, y, plankW - 1, rowH - 1);
+        // Vân gỗ ngang mịn
+        ctx.fillStyle = seed > 0 ? 'rgba(255,235,200,0.06)' : 'rgba(55,28,10,0.08)';
+        ctx.fillRect(x, y + rowH * 0.25, plankW - 1, rowH * 0.22);
+        ctx.fillStyle = 'rgba(42,20,8,0.18)';
+        ctx.fillRect(x, y, 1.5, rowH);
+      }
+      ctx.fillStyle = 'rgba(42,20,8,0.14)';
+      ctx.fillRect(0, y, W, 1.2);
+    }
+    const rg = ctx.createRadialGradient(W * 0.5, H * 0.5, W * 0.08, W * 0.5, H * 0.5, W * 0.58);
+    rg.addColorStop(0, theme.floorGlow);
+    rg.addColorStop(0.58, 'rgba(0,0,0,0.04)');
+    rg.addColorStop(1, theme.floorEdge);
+    ctx.fillStyle = rg;
+    ctx.fillRect(0, 0, W, H);
+    return;
+  }
+
+  ctx.fillStyle = theme.floorBase;
+  ctx.fillRect(0, 0, W, H);
+  const rg = ctx.createRadialGradient(W * 0.5, H * 0.5, W * 0.08, W * 0.5, H * 0.5, W * 0.58);
+  rg.addColorStop(0, theme.floorGlow);
+  rg.addColorStop(0.55, theme.floorMid);
+  rg.addColorStop(1, theme.floorEdge);
+  ctx.fillStyle = rg;
+  ctx.fillRect(0, 0, W, H);
+  if (theme.id === 'wtf') {
+    // Vòng viền ánh vàng tinh tế cho sân World Tour Finals
+    ctx.strokeStyle = 'rgba(251, 191, 36, 0.22)';
+    ctx.lineWidth = 4;
+    ctx.strokeRect(W * 0.22, H * 0.14, W * 0.56, H * 0.72);
+  }
+  ctx.fillStyle = 'rgba(255,255,255,0.018)';
+  for (let i = 0; i < 1600; i++) {
+    const rx = Math.abs((Math.sin(i * 19.31) * 43758.54) % 1) * W;
+    const ry = Math.abs((Math.sin(i * 67.19) * 19341.12) % 1) * H;
+    ctx.fillRect(rx, ry, 2, 2);
+  }
+}
+
+function drawCourtTexture(ctx, W, H, isMain = true, theme = ARENA_THEMES.ptnex) {
+  // Nền ngoài viền apron (0.75m mỗi cạnh X, 1.05m mỗi cạnh Z)
   const padX = 0.75;
   const padZ = 1.05;
   const totalW = PH.COURT_W + padX * 2;
@@ -43,16 +272,16 @@ function drawCourtTexture(ctx, W, H, isMain = true) {
   const sx = (x) => ((x + totalW / 2) / totalW) * W;
   const sz = (z) => ((z + totalL / 2) / totalL) * H;
 
-  ctx.fillStyle = isMain ? '#08634f' : '#075240';
+  ctx.fillStyle = isMain ? theme.apronMain : theme.apronSide;
   ctx.fillRect(0, 0, W, H);
 
-  // Mặt thảm thi đấu chuẩn giải đấu quốc tế (Taraflex xanh ngọc đậm + ánh đèn rọi trần)
+  // Mặt thảm thi đấu chuẩn giải đấu quốc tế
   const cx0 = sx(-PH.HALF_W), cz0 = sz(-PH.HALF_L);
   const cw = sx(PH.HALF_W) - cx0, ch = sz(PH.HALF_L) - cz0;
   const grad = ctx.createLinearGradient(0, cz0, 0, cz0 + ch);
-  grad.addColorStop(0, isMain ? '#09785f' : '#08604c');
-  grad.addColorStop(0.5, isMain ? '#0f9a79' : '#0c785f');
-  grad.addColorStop(1, isMain ? '#09765d' : '#08604c');
+  grad.addColorStop(0, isMain ? theme.courtTop : theme.courtSideTop);
+  grad.addColorStop(0.5, isMain ? theme.courtMid : theme.courtSideMid);
+  grad.addColorStop(1, isMain ? theme.courtTop : theme.courtSideTop);
   ctx.fillStyle = grad;
   ctx.fillRect(cx0, cz0, cw, ch);
 
@@ -72,31 +301,29 @@ function drawCourtTexture(ctx, W, H, isMain = true) {
   }
 
   if (isMain) {
-    // Vệt đèn rọi LED trên cao & đổ bóng AO nhẹ quanh chân lưới + mép thảm
     const spot = ctx.createRadialGradient(W * 0.5, H * 0.5, W * 0.04, W * 0.5, H * 0.5, H * 0.44);
-    spot.addColorStop(0, 'rgba(167, 243, 208, 0.16)');
-    spot.addColorStop(0.52, 'rgba(56, 189, 248, 0.05)');
-    spot.addColorStop(1, 'rgba(2, 20, 16, 0.24)');
+    spot.addColorStop(0, theme.spotGlow);
+    spot.addColorStop(0.52, 'rgba(56, 189, 248, 0.04)');
+    spot.addColorStop(1, 'rgba(2, 12, 18, 0.24)');
     ctx.fillStyle = spot;
     ctx.fillRect(0, 0, W, H);
 
     // AO dưới hai chân trụ lưới và dải bóng mảnh ngay dưới đường lưới
     const netAO = ctx.createLinearGradient(0, sz(-0.45), 0, sz(0.45));
-    netAO.addColorStop(0, 'rgba(2, 18, 14, 0)');
-    netAO.addColorStop(0.5, 'rgba(2, 18, 14, 0.20)');
-    netAO.addColorStop(1, 'rgba(2, 18, 14, 0)');
+    netAO.addColorStop(0, 'rgba(2, 14, 14, 0)');
+    netAO.addColorStop(0.5, 'rgba(2, 14, 14, 0.20)');
+    netAO.addColorStop(1, 'rgba(2, 14, 14, 0)');
     ctx.fillStyle = netAO;
     ctx.fillRect(cx0 - 20, sz(-0.45), cw + 40, sz(0.45) - sz(-0.45));
     for (const psx of [-PH.HALF_W - 0.28, PH.HALF_W + 0.28]) {
       const pao = ctx.createRadialGradient(sx(psx), sz(0), 6, sx(psx), sz(0), 48);
-      pao.addColorStop(0, 'rgba(2, 16, 12, 0.42)');
-      pao.addColorStop(1, 'rgba(2, 16, 12, 0)');
+      pao.addColorStop(0, 'rgba(2, 14, 12, 0.42)');
+      pao.addColorStop(1, 'rgba(2, 14, 12, 0)');
       ctx.fillStyle = pao;
       ctx.fillRect(sx(psx) - 52, sz(0) - 52, 104, 104);
     }
 
-    // Viền tối cực mảnh ngoài cùng mô phỏng độ dày cạnh thảm cao su
-    ctx.strokeStyle = 'rgba(2, 18, 14, 0.45)';
+    ctx.strokeStyle = theme.id === 'wtf' ? 'rgba(251, 191, 36, 0.55)' : 'rgba(2, 18, 14, 0.45)';
     ctx.lineWidth = 10;
     ctx.strokeRect(5, 5, W - 10, H - 10);
   }
@@ -128,7 +355,7 @@ function drawCourtTexture(ctx, W, H, isMain = true) {
   }
 
   // Vạch kẻ chuẩn BWF (0.04m)
-  ctx.strokeStyle = 'rgba(248, 252, 250, 0.96)';
+  ctx.strokeStyle = theme.id === 'wtf' ? 'rgba(255, 255, 255, 0.98)' : 'rgba(248, 252, 250, 0.96)';
   ctx.lineWidth = Math.max(4, (0.048 / totalW) * W);
   const line = (x1, z1, x2, z2) => {
     ctx.beginPath();
@@ -137,37 +364,32 @@ function drawCourtTexture(ctx, W, H, isMain = true) {
     ctx.stroke();
   };
 
-  // 4 đường biên dọc
   for (const x of [-PH.HALF_W, -PH.SINGLES_HALF_W, PH.SINGLES_HALF_W, PH.HALF_W]) {
     line(x, -PH.HALF_L, x, PH.HALF_L);
   }
-  // 6 đường ngang
   for (const z of [-PH.HALF_L, -PH.LONG_D_Z, -PH.SHORT_Z, PH.SHORT_Z, PH.LONG_D_Z, PH.HALF_L]) {
     line(-PH.HALF_W, z, PH.HALF_W, z);
   }
-  // Đường giữa ô giao cầu
   line(0, -PH.HALF_L, 0, -PH.SHORT_Z);
   line(0, PH.SHORT_Z, 0, PH.HALF_L);
 
-  // Vạch lưới mờ dưới sàn
   ctx.strokeStyle = 'rgba(255,255,255,0.22)';
   ctx.lineWidth = 3;
   line(-PH.HALF_W - 0.15, 0, PH.HALF_W + 0.15, 0);
 
   if (isMain) {
-    // Chữ nhà tài trợ cuối sân (apron)
     const drawEndLogos = (z) => {
       ctx.save();
       ctx.translate(W / 2, sz(z));
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.font = `800 ${Math.round(H * 0.015)}px "Be Vietnam Pro", system-ui, sans-serif`;
-      ctx.fillStyle = '#e0f2fe';
-      ctx.fillText('PHUOC THANH', 0, 0);
-      ctx.font = `800 ${Math.round(H * 0.0135)}px "Be Vietnam Pro", system-ui, sans-serif`;
-      ctx.fillStyle = '#7dd3fc';
-      ctx.fillText('PT NEX', -W * 0.35, 0);
-      ctx.fillText('PT NEX', W * 0.35, 0);
+      ctx.fillStyle = theme.id === 'wtf' ? '#fde68a' : '#e0f2fe';
+      ctx.fillText(theme.endLogo, 0, 0);
+      ctx.font = `800 ${Math.round(H * 0.013)}px "Be Vietnam Pro", system-ui, sans-serif`;
+      ctx.fillStyle = theme.id === 'wtf' ? '#fbbf24' : '#7dd3fc';
+      ctx.fillText(theme.endSide, -W * 0.35, 0);
+      ctx.fillText(theme.endSide, W * 0.35, 0);
       ctx.restore();
     };
     drawEndLogos(-PH.HALF_L - 0.52);
@@ -198,16 +420,15 @@ function drawSponsorStrip(ctx, W, H, items) {
   });
 }
 
-function drawBackdrop(ctx, W, H) {
+function drawBackdrop(ctx, W, H, theme = ARENA_THEMES.ptnex) {
   const g = ctx.createLinearGradient(0, 0, 0, H);
-  g.addColorStop(0, '#4f0c18');
-  g.addColorStop(0.45, '#8c1627');
-  g.addColorStop(1, '#3b0711');
+  g.addColorStop(0, theme.backdropTop);
+  g.addColorStop(0.45, theme.backdropMid);
+  g.addColorStop(1, theme.backdropBot);
   ctx.fillStyle = g;
   ctx.fillRect(0, 0, W, H);
 
-  // Sọc chéo thể thao
-  ctx.fillStyle = 'rgba(255,255,255,0.045)';
+  ctx.fillStyle = theme.id === 'wtf' ? 'rgba(251,191,36,0.06)' : 'rgba(255,255,255,0.045)';
   for (let i = -2; i < 10; i++) {
     ctx.beginPath();
     ctx.moveTo(i * 150, 0);
@@ -217,19 +438,19 @@ function drawBackdrop(ctx, W, H) {
     ctx.closePath();
     ctx.fill();
   }
-  ctx.fillStyle = '#fef3c7';
+  ctx.fillStyle = theme.accentCss;
   ctx.fillRect(W * 0.36, H * 0.15, W * 0.28, H * 0.015);
   ctx.fillStyle = 'rgba(255,255,255,0.92)';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.font = `900 ${Math.round(H * 0.11)}px "Be Vietnam Pro", system-ui, sans-serif`;
-  ctx.fillText('PHUOC THANH OPEN 2027', W / 2, H * 0.34);
-  ctx.font = `800 ${Math.round(H * 0.19)}px "Be Vietnam Pro", system-ui, sans-serif`;
+  ctx.font = `900 ${Math.round(H * 0.105)}px "Be Vietnam Pro", system-ui, sans-serif`;
+  ctx.fillText(theme.titleTop, W / 2, H * 0.34);
+  ctx.font = `800 ${Math.round(H * 0.185)}px "Be Vietnam Pro", system-ui, sans-serif`;
   ctx.fillStyle = '#ffffff';
-  ctx.fillText('PHUOC THANH', W / 2, H * 0.56);
-  ctx.font = `700 ${Math.round(H * 0.08)}px "Be Vietnam Pro", system-ui, sans-serif`;
-  ctx.fillStyle = '#fde68a';
-  ctx.fillText('PT NEX CHAMPIONSHIP COURT', W / 2, H * 0.78);
+  ctx.fillText(theme.titleMain, W / 2, H * 0.56);
+  ctx.font = `700 ${Math.round(H * 0.075)}px "Be Vietnam Pro", system-ui, sans-serif`;
+  ctx.fillStyle = theme.accentCss;
+  ctx.fillText(theme.titleSub, W / 2, H * 0.78);
 }
 
 function drawNetTexture(ctx, W, H) {
@@ -1369,6 +1590,8 @@ export class Renderer3D {
     this.scene.fog = new THREE.FogExp2(0x1a0b15, 0.013);
 
     this.quality = 'smooth';
+    this.arenaId = 'ptnex';
+    this._arenaTexCache = new Map();
     this.camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 120);
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
     this.renderer.setPixelRatio(Math.min(1.25, window.devicePixelRatio || 1));
@@ -1465,6 +1688,7 @@ export class Renderer3D {
 
   setupLights() {
     const hemi = new THREE.HemisphereLight(0xeef9ff, 0x3b0c19, 1.38);
+    this.hemiLight = hemi;
     this.scene.add(hemi);
 
     // Đèn chính trên trần chuẩn nhà thi đấu giải Super 1000
@@ -1487,35 +1711,79 @@ export class Renderer3D {
     // Đèn phụ ấm + đèn viền cyan giúp khối cơ & nếp áo tách nền 3D sắc nét
     const fill = new THREE.DirectionalLight(0xffdfe5, 0.80);
     fill.position.set(-4.5, 9, 13);
+    this.fillLight = fill;
     this.scene.add(fill);
 
     const rim = new THREE.DirectionalLight(0x7dd3fc, 0.78);
     rim.position.set(-6, 11, -11);
+    this.rimLight = rim;
     this.scene.add(rim);
   }
 
+  _getArenaTextures(arenaId) {
+    const id = ARENA_THEMES[arenaId] ? arenaId : 'ptnex';
+    if (this._arenaTexCache.has(id)) return this._arenaTexCache.get(id);
+    const theme = ARENA_THEMES[id];
+    const pack = {
+      floorTex: makeCanvasTex(512, 512, (ctx, W, H) => drawArenaFloor(ctx, W, H, theme)).tex,
+      mainTex: makeCanvasTex(1024, 2048, (ctx, w, h) => drawCourtTexture(ctx, w, h, true, theme)).tex,
+      sideTex: makeCanvasTex(512, 1024, (ctx, w, h) => drawCourtTexture(ctx, w, h, false, theme)).tex,
+      backdropTex: makeCanvasTex(1024, 512, (ctx, w, h) => drawBackdrop(ctx, w, h, theme)).tex,
+    };
+    this._arenaTexCache.set(id, pack);
+    return pack;
+  }
+
+  setArena(arenaId) {
+    const id = ARENA_THEMES[arenaId] ? arenaId : 'ptnex';
+    const theme = ARENA_THEMES[id];
+    const tex = this._getArenaTextures(id);
+    this.arenaId = id;
+    if (this.scene.background) this.scene.background.setHex(theme.bgHex);
+    if (this.scene.fog) this.scene.fog.color.setHex(theme.fogHex);
+    if (this.hemiLight) {
+      this.hemiLight.color.setHex(theme.hemiSky);
+      this.hemiLight.groundColor.setHex(theme.hemiGnd);
+    }
+    if (this.keyLight) this.keyLight.color.setHex(theme.keyHex);
+    if (this.fillLight) this.fillLight.color.setHex(theme.fillHex);
+    if (this.rimLight) this.rimLight.color.setHex(theme.rimHex);
+    if (this.lampMat) this.lampMat.color.setHex(theme.lampHex);
+    if (this.volumetricCones) {
+      this.volumetricCones.forEach((c) => c.material.color.setHex(theme.coneHex));
+    }
+    if (this.floorMesh) {
+      this.floorMesh.material.map = tex.floorTex;
+      this.floorMesh.material.roughness = theme.woodFloor ? 0.30 : 0.44;
+      this.floorMesh.material.clearcoat = theme.woodFloor ? 0.42 : 0.14;
+      this.floorMesh.material.clearcoatRoughness = theme.woodFloor ? 0.24 : 0.48;
+      this.floorMesh.material.needsUpdate = true;
+    }
+    if (this.mainCourtMesh) {
+      this.mainCourtMesh.material.map = tex.mainTex;
+      this.mainCourtMesh.material.needsUpdate = true;
+    }
+    if (this.sideCourtMat) {
+      this.sideCourtMat.map = tex.sideTex;
+      this.sideCourtMat.needsUpdate = true;
+    }
+    if (this.backdropMesh) {
+      this.backdropMesh.material.map = tex.backdropTex;
+      this.backdropMesh.material.emissiveMap = tex.backdropTex;
+      this.backdropMesh.material.needsUpdate = true;
+    }
+    if (this.hallBackMesh) this.hallBackMesh.material.color.setHex(theme.hallBackHex);
+    if (this.tierMat) this.tierMat.color.setHex(theme.tierHex);
+    if (this.sbAccentMat) this.sbAccentMat.color.setHex(theme.accentHex);
+    this.lastScoreKey = '';
+  }
+
   buildArena() {
-    // Sàn đỏ crimson sâu chuẩn giải đấu (kèm vệt ánh đèn sân khấu & độ bóng satin nhẹ)
-    const floorTex = makeCanvasTex(512, 512, (ctx, W, H) => {
-      ctx.fillStyle = '#6d0c1e';
-      ctx.fillRect(0, 0, W, H);
-      const rg = ctx.createRadialGradient(W * 0.5, H * 0.5, W * 0.08, W * 0.5, H * 0.5, W * 0.58);
-      rg.addColorStop(0, 'rgba(196, 28, 58, 0.52)');
-      rg.addColorStop(0.55, 'rgba(128, 16, 36, 0.18)');
-      rg.addColorStop(1, 'rgba(22, 3, 10, 0.62)');
-      ctx.fillStyle = rg;
-      ctx.fillRect(0, 0, W, H);
-      // Hạt sàn cao su mờ nhẹ chống cảm giác phẳng nhựa
-      ctx.fillStyle = 'rgba(255,255,255,0.018)';
-      for (let i = 0; i < 1600; i++) {
-        const rx = Math.abs((Math.sin(i * 19.31) * 43758.54) % 1) * W;
-        const ry = Math.abs((Math.sin(i * 67.19) * 19341.12) % 1) * H;
-        ctx.fillRect(rx, ry, 2, 2);
-      }
-    }).tex;
+    const theme = ARENA_THEMES[this.arenaId] || ARENA_THEMES.ptnex;
+    const initTex = this._getArenaTextures(theme.id);
     const floorRough = makeArenaFloorRoughMap();
     const floorMat = new THREE.MeshPhysicalMaterial({
-      map: floorTex,
+      map: initTex.floorTex,
       roughnessMap: floorRough,
       roughness: 0.44,
       metalness: 0.10,
@@ -1525,18 +1793,18 @@ export class Renderer3D {
     const floor = new THREE.Mesh(new THREE.PlaneGeometry(46, 36), floorMat);
     floor.rotation.x = -Math.PI / 2;
     floor.receiveShadow = true;
+    this.floorMesh = floor;
     this.scene.add(floor);
 
     // Thảm sân chính PBR Taraflex PVC (bumpMap + roughnessMap + clearcoat satin)
     const padX = 0.75, padZ = 1.05;
     const courtW = PH.COURT_W + padX * 2;
     const courtL = PH.COURT_L + padZ * 2;
-    const mainTex = makeCanvasTex(1024, 2048, (ctx, w, h) => drawCourtTexture(ctx, w, h, true)).tex;
     const { bumpTex, roughTex } = makeCourtMicroMaps();
     const mainCourt = new THREE.Mesh(
       new THREE.PlaneGeometry(courtW, courtL),
       new THREE.MeshPhysicalMaterial({
-        map: mainTex,
+        map: initTex.mainTex,
         bumpMap: bumpTex,
         bumpScale: 0.009,
         roughnessMap: roughTex,
@@ -1549,11 +1817,12 @@ export class Renderer3D {
     mainCourt.rotation.x = -Math.PI / 2;
     mainCourt.position.y = 0.004;
     mainCourt.receiveShadow = true;
+    this.mainCourtMesh = mainCourt;
     this.scene.add(mainCourt);
 
     // 2 sân phụ hai bên
-    const sideTex = makeCanvasTex(512, 1024, (ctx, w, h) => drawCourtTexture(ctx, w, h, false)).tex;
-    const sideMat = new THREE.MeshStandardMaterial({ map: sideTex, roughness: 0.65, metalness: 0.02 });
+    const sideMat = new THREE.MeshStandardMaterial({ map: initTex.sideTex, roughness: 0.65, metalness: 0.02 });
+    this.sideCourtMat = sideMat;
     for (const sx of [-11.4, 11.4]) {
       const sc = new THREE.Mesh(new THREE.PlaneGeometry(courtW, courtL), sideMat);
       sc.rotation.x = -Math.PI / 2;
@@ -1602,23 +1871,32 @@ export class Renderer3D {
       this.scene.add(sb, scCap);
     }
 
-    // Dàn đèn pha nhà thi đấu tạo chiều sâu trần sân + tia sáng volumetric nhẹ cho Intro
-    const trussMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, metalness: 0.6, roughness: 0.4 });
-    const lampMat = new THREE.MeshBasicMaterial({ color: 0xe0f2fe });
+    // Dàn giàn thép đèn pha nhà thi đấu + cáp treo + cụm LED floodlights + tia sáng volumetric nhẹ
+    const trussMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.78, roughness: 0.32 });
+    const lampMat = new THREE.MeshBasicMaterial({ color: theme.lampHex });
     this.lampMat = lampMat;
     this.volumetricCones = [];
     const coneGeo = new THREE.ConeGeometry(2.6, 8.8, 16, 1, true);
-    for (const lz of [-9.5, -2.5]) {
-      const bar = new THREE.Mesh(new THREE.BoxGeometry(20, 0.18, 0.18), trussMat);
-      bar.position.set(0, 8.6, lz);
-      this.scene.add(bar);
+    for (const lz of [-9.5, -2.5, 4.4]) {
+      const barTop = new THREE.Mesh(new THREE.BoxGeometry(22, 0.16, 0.22), trussMat);
+      barTop.position.set(0, 8.95, lz);
+      const barBot = new THREE.Mesh(new THREE.BoxGeometry(22, 0.16, 0.22), trussMat);
+      barBot.position.set(0, 8.55, lz);
+      this.scene.add(barTop, barBot);
+      for (let bx = -10; bx <= 10; bx += 2.0) {
+        const strut = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.42, 0.08), trussMat);
+        strut.position.set(bx, 8.75, lz);
+        this.scene.add(strut);
+      }
       for (const lx of [-6.5, -3.2, 0, 3.2, 6.5]) {
-        const lamp = new THREE.Mesh(new THREE.BoxGeometry(0.85, 0.12, 0.32), lampMat);
-        lamp.position.set(lx, 8.48, lz);
-        this.scene.add(lamp);
+        const housing = new THREE.Mesh(new THREE.BoxGeometry(1.02, 0.14, 0.42), bezelMat);
+        housing.position.set(lx, 8.46, lz);
+        const lamp = new THREE.Mesh(new THREE.BoxGeometry(0.88, 0.07, 0.30), lampMat);
+        lamp.position.set(lx, 8.39, lz);
+        this.scene.add(housing, lamp);
         if (lz === -2.5) {
           const cMat = new THREE.MeshBasicMaterial({
-            color: lx === 0 ? 0xbae6fd : 0x7dd3fc,
+            color: theme.coneHex,
             transparent: true,
             opacity: 0.035,
             depthWrite: false,
@@ -1632,29 +1910,73 @@ export class Renderer3D {
         }
       }
     }
+    // Thanh dầm nối dọc trần nhà thi đấu + cáp treo
+    for (const sx of [-9.5, 9.5]) {
+      const sideRail = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.18, 16), trussMat);
+      sideRail.position.set(sx, 8.85, -2.5);
+      this.scene.add(sideRail);
+    }
 
     // Phông nền giải đấu phía sau
-    const bgWallTex = makeCanvasTex(1024, 512, drawBackdrop).tex;
     const backdrop = new THREE.Mesh(
       new THREE.PlaneGeometry(11.5, 4.1),
-      new THREE.MeshStandardMaterial({ map: bgWallTex, emissiveMap: bgWallTex, emissive: 0xffffff, emissiveIntensity: 0.32, roughness: 0.6 })
+      new THREE.MeshStandardMaterial({ map: initTex.backdropTex, emissiveMap: initTex.backdropTex, emissive: 0xffffff, emissiveIntensity: 0.34, roughness: 0.58 })
     );
     backdrop.position.set(0, 2.45, -11.4);
+    this.backdropMesh = backdrop;
     this.scene.add(backdrop);
 
     // Tường tối phía xa & khán đài
     const hallBack = new THREE.Mesh(
       new THREE.PlaneGeometry(46, 12),
-      new THREE.MeshStandardMaterial({ color: 0x1e0b13, roughness: 0.9 })
+      new THREE.MeshStandardMaterial({ color: theme.hallBackHex, roughness: 0.9 })
     );
     hallBack.position.set(0, 5.5, -13.2);
+    this.hallBackMesh = hallBack;
     this.scene.add(hallBack);
 
-    const tierMat = new THREE.MeshStandardMaterial({ color: 0x171a26, roughness: 0.95 });
+    const tierMat = new THREE.MeshStandardMaterial({ color: theme.tierHex, roughness: 0.95 });
+    this.tierMat = tierMat;
     for (let r = 0; r < 6; r++) {
       const step = new THREE.Mesh(new THREE.BoxGeometry(42, 0.55, 0.8), tierMat);
       step.position.set(0, 1.3 + r * 0.62, -12.0 - r * 0.55);
       this.scene.add(step);
+    }
+
+    // Lan can an toàn khán đài trước sân
+    const railMat = new THREE.MeshStandardMaterial({ color: 0x475569, metalness: 0.72, roughness: 0.30 });
+    const railBar = new THREE.Mesh(new THREE.BoxGeometry(36, 0.045, 0.045), railMat);
+    railBar.position.set(0, 1.66, -11.52);
+    this.scene.add(railBar);
+    for (let px = -16; px <= 16; px += 3.2) {
+      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.024, 0.62, 6), railMat);
+      post.position.set(px, 1.35, -11.52);
+      this.scene.add(post);
+    }
+
+    // Hàng rào bảo vệ + cụm máy quay truyền hình trên chân đế (Broadcast TV cameras)
+    const camBodyMat = new THREE.MeshStandardMaterial({ color: 0x111827, metalness: 0.55, roughness: 0.38 });
+    const lensMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, metalness: 0.88, roughness: 0.16 });
+    const tallyMat = new THREE.MeshBasicMaterial({ color: 0xef4444 });
+    for (const [cx, cz, yaw] of [[-5.15, -9.2, 0.42], [5.15, -9.2, -0.42]]) {
+      const camGrp = new THREE.Group();
+      camGrp.position.set(cx, 0, cz);
+      camGrp.rotation.y = yaw;
+      for (const [lx, lz] of [[-0.26, -0.22], [0.26, -0.22], [0, 0.28]]) {
+        const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.014, 1.24, 6), railMat);
+        leg.position.set(lx * 0.55, 0.6, lz * 0.55);
+        leg.rotation.set(-lz * 0.42, 0, lx * 0.42);
+        camGrp.add(leg);
+      }
+      const head = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.24, 0.48), camBodyMat);
+      head.position.set(0, 1.24, 0);
+      const lens = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.072, 0.26, 12), lensMat);
+      lens.rotation.x = Math.PI / 2;
+      lens.position.set(0, 1.24, 0.32);
+      const tally = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.035, 0.035), tallyMat);
+      tally.position.set(0, 1.38, 0.18);
+      camGrp.add(head, lens, tally);
+      this.scene.add(camGrp);
     }
 
     // Khán giả bằng InstancedMesh + 2 cây cổ vũ hơi (thundersticks) đập "bịch bịch" theo nhịp reo hò
@@ -1896,9 +2218,11 @@ export class Renderer3D {
     const sbFrame = new THREE.Mesh(new THREE.BoxGeometry(3.26, 1.66, 0.16), darkMat);
     sbFrame.position.set(0, 1.16, -0.03);
     sbFrame.castShadow = true;
+    const sbAccentMat = new THREE.MeshBasicMaterial({ color: 0x53f2a3 });
+    this.sbAccentMat = sbAccentMat;
     const sbAccent = new THREE.Mesh(
       new THREE.BoxGeometry(3.16, 0.055, 0.19),
-      new THREE.MeshBasicMaterial({ color: 0x53f2a3 })
+      sbAccentMat
     );
     sbAccent.position.set(0, 1.98, 0.01);
     const sbScreen = new THREE.Mesh(
@@ -1916,7 +2240,8 @@ export class Renderer3D {
     const fastest = Math.max(game.stats?.[0]?.fastest || 0, game.stats?.[1]?.fastest || 0);
     const csType = game.cutscene ? game.cutscene.type : '';
     const tr = game.training && game.training.active ? `${game.training.drillId}:${game.training.hits}/${game.training.attempts}` : '';
-    const key = `${c0}-${c1}-${game.players[0].name}-${game.players[1].name}-${game.score[0]}-${game.score[1]}-${game.games[0]}-${game.games[1]}-${game.server.side}-${game.gameNo}-${game.rally}-${fastest}-${csType}-${tr}-${game.shuttlesLeft ?? 12}`;
+    const arenaTheme = ARENA_THEMES[this.arenaId] || ARENA_THEMES.ptnex;
+    const key = `${this.arenaId}-${c0}-${c1}-${game.players[0].name}-${game.players[1].name}-${game.score[0]}-${game.score[1]}-${game.games[0]}-${game.games[1]}-${game.server.side}-${game.gameNo}-${game.rally}-${fastest}-${csType}-${tr}-${game.shuttlesLeft ?? 12}`;
     if (key === this.lastScoreKey) return;
     this.lastScoreKey = key;
     const ctx = this.sb3dCtx;
@@ -1928,16 +2253,16 @@ export class Renderer3D {
     ctx.fillStyle = '#0d172a';
     ctx.fillRect(10, 10, w - 20, h - 20);
 
-    // Thanh tiêu đề trên cùng
-    ctx.fillStyle = '#11203a';
+    // Thanh tiêu đề trên cùng theo sân thi đấu
+    ctx.fillStyle = arenaTheme.sbHeader;
     ctx.fillRect(14, 14, w - 28, 76);
-    ctx.fillStyle = '#53f2a3';
+    ctx.fillStyle = arenaTheme.accentCss;
     ctx.fillRect(14, 88, w - 28, 5);
     ctx.textBaseline = 'middle';
     ctx.textAlign = 'left';
     ctx.font = '900 30px "Be Vietnam Pro", system-ui, sans-serif';
-    ctx.fillStyle = '#fde68a';
-    ctx.fillText('PHUOC THANH OPEN', 36, 52);
+    ctx.fillStyle = arenaTheme.accentCss;
+    ctx.fillText(arenaTheme.sbTitle, 36, 52);
     ctx.textAlign = 'center';
     ctx.fillStyle = '#e2e8f0';
     ctx.font = '800 28px "Be Vietnam Pro", system-ui, sans-serif';
@@ -1946,7 +2271,7 @@ export class Renderer3D {
     ctx.fillRect(808, 28, 178, 46);
     ctx.fillStyle = '#ffffff';
     ctx.font = '900 26px "Be Vietnam Pro", system-ui, sans-serif';
-    ctx.fillText('PT NEX', 897, 52);
+    ctx.fillText(arenaTheme.sbTag, 897, 52);
 
     // 2 hàng VĐV cỡ lớn siêu rõ: Cờ 76x50 + mã 3 ký tự 54px + tên họ ngắn + Số ván + Điểm 96px
     const shortName = (n) => {

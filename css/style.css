@@ -2319,3 +2319,233 @@ body:has(#fpsBadge:not(.hidden)) .comm-ticker { top: 50px; }
     top: auto; bottom: 8px; left: 50%; max-width: 360px; font-size: 11px; padding: 4px 10px;
   }
 }
+
+/* ============================================================
+   v31: TRANSLUCENT SHOT SPEED WIDGET, 4 BWF ARENAS &
+        TACTICAL SHOT MAP / OPPONENT STYLE ANALYZER
+   ============================================================ */
+
+/* Bảng nhỏ trong suốt ghi tốc độ đường cầu vừa mới đánh */
+.shot-speed-pill {
+  position: fixed;
+  top: 66px;
+  right: 16px;
+  z-index: 15;
+  pointer-events: none;
+  min-width: 132px;
+  padding: 8px 13px;
+  border-radius: 14px;
+  background: rgba(6, 14, 28, 0.54);
+  backdrop-filter: blur(12px) saturate(160%);
+  -webkit-backdrop-filter: blur(12px) saturate(160%);
+  border: 1px solid rgba(148, 163, 184, 0.30);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.16);
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  transition: border-color .18s ease, box-shadow .18s ease, transform .14s ease;
+}
+.shot-speed-pill.hot {
+  border-color: rgba(251, 146, 60, 0.85);
+  box-shadow: 0 8px 26px rgba(251, 146, 60, 0.32), inset 0 1px 0 rgba(254, 215, 170, 0.34);
+}
+.shot-speed-pill.pop { transform: scale(1.06); }
+.ssp-top {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  font-size: 9.5px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase;
+}
+.ssp-type { color: #53f2a3; }
+.shot-speed-pill.hot .ssp-type { color: #fb923c; }
+.ssp-max { color: #cbd5e1; font-variant-numeric: tabular-nums; }
+.ssp-main { display: flex; align-items: baseline; gap: 4px; line-height: 1.05; margin-top: 1px; }
+.ssp-main b {
+  font-size: 28px; font-weight: 900; color: #f8fafc;
+  font-variant-numeric: tabular-nums; letter-spacing: -.02em;
+}
+.shot-speed-pill.hot .ssp-main b { color: #fdba74; }
+.ssp-unit { font-size: 11px; font-weight: 700; color: #94a3b8; }
+.ssp-hitter {
+  font-size: 10.5px; font-weight: 700; color: #bae6fd;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 140px;
+}
+
+/* Chọn sân thi đấu trong Đấu với Máy & Cài đặt */
+.seg.arena-seg { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; }
+.seg.arena-seg button { font-size: 12px !important; padding: 7px 4px !important; white-space: nowrap; }
+
+/* Tactical Shot Map & Opponent Style Analyzer Modal */
+.shotmap-panel {
+  width: min(940px, 95vw);
+  max-height: 92dvh;
+  padding: 18px 22px;
+  gap: 12px;
+  display: flex;
+  flex-direction: column;
+}
+.shotmap-layout {
+  display: grid;
+  grid-template-columns: 310px 1fr;
+  gap: 18px;
+  min-height: 0;
+  align-items: start;
+}
+.shotmap-left {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  align-items: center;
+}
+.shotmap-filters {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.sm-filter-row {
+  display: flex;
+  gap: 4px;
+  background: rgba(2, 6, 23, 0.56);
+  padding: 3px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+}
+.sm-pill {
+  flex: 1;
+  font-size: 11.5px;
+  font-weight: 800;
+  padding: 5px 6px;
+  border-radius: 7px;
+  color: #cbd5e1;
+  white-space: nowrap;
+  transition: .14s;
+}
+.sm-pill:hover { color: #f8fafc; background: rgba(255, 255, 255, 0.08); }
+.sm-pill.on { color: #052e16; background: linear-gradient(135deg, #6ef7b2, #38bdf8); }
+.shotmap-canvas-wrap {
+  width: 100%;
+  max-width: 280px;
+  display: flex;
+  justify-content: center;
+}
+.shotmap-svg {
+  width: 100%;
+  height: auto;
+  max-height: 455px;
+  border-radius: 14px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.45);
+}
+.shotmap-legend {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px 12px;
+  font-size: 11px;
+  font-weight: 700;
+  color: #cbd5e1;
+}
+.shotmap-legend span { display: inline-flex; align-items: center; gap: 5px; }
+.shotmap-legend i { width: 9px; height: 9px; border-radius: 50%; display: inline-block; }
+
+.shotmap-right {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+.sa-verdict {
+  padding: 14px 16px;
+  border-radius: 14px;
+  background: rgba(15, 23, 42, 0.84);
+  border: 1.5px solid rgba(83, 242, 163, 0.42);
+}
+.sa-badge {
+  display: inline-block;
+  font-size: 10px;
+  font-weight: 900;
+  letter-spacing: .1em;
+  padding: 3px 9px;
+  border-radius: 99px;
+  color: #052e16;
+  margin-bottom: 6px;
+}
+.sa-title { font-size: 20px; font-weight: 900; color: #f8fafc; line-height: 1.2; }
+.sa-summary { font-size: 13.5px; color: #cbd5e1; margin-top: 5px; line-height: 1.45; }
+
+.sa-kpis {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+}
+.sa-kpi {
+  padding: 9px 10px;
+  border-radius: 11px;
+  background: rgba(2, 6, 23, 0.56);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.sa-kpi small { font-size: 10px; font-weight: 700; color: #94a3b8; text-transform: uppercase; }
+.sa-kpi b { font-size: 15px; font-weight: 900; color: #f8fafc; font-variant-numeric: tabular-nums; }
+
+.sa-bars {
+  padding: 12px 14px;
+  border-radius: 13px;
+  background: rgba(15, 23, 42, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.10);
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+.sa-bar-row { display: flex; flex-direction: column; gap: 4px; }
+.sa-bar-top { display: flex; justify-content: space-between; font-size: 12.5px; font-weight: 700; color: #e2e8f0; }
+.sa-bar-track { height: 9px; border-radius: 99px; background: rgba(255, 255, 255, 0.10); overflow: hidden; }
+.sa-bar-track i { display: block; height: 100%; border-radius: 99px; transition: width .22s ease; }
+
+.sa-tips {
+  padding: 12px 14px;
+  border-radius: 13px;
+  background: rgba(6, 78, 59, 0.22);
+  border: 1px solid rgba(83, 242, 163, 0.30);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.sa-tips-head { font-size: 11px; font-weight: 900; letter-spacing: .08em; color: #86efac; text-transform: uppercase; }
+.sa-tip-item { font-size: 13px; color: #e2e8f0; line-height: 1.4; }
+
+.hl-badge {
+  background: rgba(83, 242, 163, 0.22);
+  color: #86efac;
+}
+
+/* Mobile Landscape 844×390 */
+@media (max-height: 520px), (max-width: 920px) and (orientation: landscape) {
+  .shot-speed-pill {
+    top: calc(max(6px, env(safe-area-inset-top)) + 40px);
+    right: max(8px, env(safe-area-inset-right));
+    min-width: 98px;
+    padding: 5px 9px;
+    border-radius: 10px;
+  }
+  .ssp-top { font-size: 8px; }
+  .ssp-main b { font-size: 20px; }
+  .ssp-unit { font-size: 9.5px; }
+  .ssp-hitter { font-size: 9px; max-width: 96px; }
+  .shotmap-panel { padding: 10px 14px; gap: 8px; overflow-y: auto; }
+  .shotmap-layout { grid-template-columns: 230px 1fr; gap: 12px; flex: none; }
+  .sm-pill { font-size: 9.5px; padding: 4px 3px; }
+  .shotmap-canvas-wrap { max-width: 178px; }
+  .shotmap-svg { max-height: 230px; }
+  .sa-verdict { padding: 9px 11px; }
+  .sa-title { font-size: 15px; }
+  .sa-summary { font-size: 11.5px; }
+  .sa-kpis { grid-template-columns: repeat(2, 1fr); gap: 5px; }
+  .sa-kpi { padding: 5px 8px; }
+  .sa-kpi b { font-size: 13px; }
+  .sa-bars { padding: 8px 10px; gap: 5px; }
+  .sa-bar-top { font-size: 11px; }
+  .sa-tips { padding: 8px 10px; gap: 4px; }
+  .sa-tip-item { font-size: 11px; }
+}

@@ -1,5 +1,5 @@
 'use strict';
-import { BOT_LIST, BOT_ROSTER } from './ai.js?v=30';
+import { BOT_LIST, BOT_ROSTER } from './ai.js?v=31';
 
 /* ============================================================
    Hệ thống Tạo Giải Đấu (Smash Arena 27 v27)

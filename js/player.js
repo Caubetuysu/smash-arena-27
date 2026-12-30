@@ -1,5 +1,5 @@
 'use strict';
-import { PH, clamp, lerp, stepShuttle3D } from './physics.js?v=30';
+import { PH, clamp, lerp, stepShuttle3D } from './physics.js?v=31';
 
 /* ============================================================
    Vận động viên 3D: chuyển động sân, chiều cao, thể lực & độ mỏi
@@ -228,7 +228,7 @@ export class Player3D {
       launchDir: null,
     };
 
-    const cost = ((intent === 'attack' || intent === 'drive' ? 2.8 : intent === 'netCross' ? 1.8 : 1.5) + lungeTarget * 3.0) * (0.85 + 0.45 * ch);
+    const cost = ((intent === 'attack' || intent === 'drive' ? 1.9 : intent === 'netCross' ? 1.25 : 1.05) + lungeTarget * 1.75) * (0.85 + 0.35 * ch);
     this.stamina = Math.max(8, this.stamina - cost * this.staminaDrainMul);
     return true;
   }
@@ -300,17 +300,17 @@ export class Player3D {
 
     const curSpeed = Math.hypot(this.vx, this.vz);
     if (curSpeed > 2.8 && !this.locked) {
-      this.stamina = Math.max(8, this.stamina - dt * 4.8 * this.staminaDrainMul);
+      this.stamina = Math.max(8, this.stamina - dt * 2.8 * this.staminaDrainMul);
     } else if (curSpeed < 1.1) {
-      this.stamina = Math.min(100, this.stamina + dt * 5.2);
+      this.stamina = Math.min(100, this.stamina + dt * 6.8);
     } else {
-      this.stamina = Math.min(100, this.stamina + dt * 1.4);
+      this.stamina = Math.min(100, this.stamina + dt * 2.4);
     }
 
     if (this.wantJump && this.onGround && !this.locked) {
       this.vy = 3.75 * (this.jumpMul || 1.0);
       this.onGround = false;
-      this.stamina = Math.max(8, this.stamina - 6.8 * this.staminaDrainMul);
+      this.stamina = Math.max(8, this.stamina - 4.0 * this.staminaDrainMul);
     }
     this.wantJump = false;
 

@@ -12,12 +12,12 @@ import {
   stepShuttle3D,
   simulate3D,
   solveShot3D,
-} from './physics.js?v=30';
-import { Player3D, KITS, SW } from './player.js?v=30';
-import { AIController3D, BOT_ROSTER, DIFF_TIERS } from './ai.js?v=30';
-import { Sound } from './audio.js?v=30';
-import { computePlayerMods, computeEffectiveStats, normalizeStats, STAT_PRESETS } from './stats.js?v=30';
-import { getRacket, getShoe, BOT_LOADOUTS, STARTER_COINS, STARTER_OWNED_RACKETS, STARTER_OWNED_SHOES } from './equipment.js?v=30';
+} from './physics.js?v=31';
+import { Player3D, KITS, SW } from './player.js?v=31';
+import { AIController3D, BOT_ROSTER, DIFF_TIERS } from './ai.js?v=31';
+import { Sound } from './audio.js?v=31';
+import { computePlayerMods, computeEffectiveStats, normalizeStats, STAT_PRESETS } from './stats.js?v=31';
+import { getRacket, getShoe, BOT_LOADOUTS, STARTER_COINS, STARTER_OWNED_RACKETS, STARTER_OWNED_SHOES } from './equipment.js?v=31';
 
 export const TRAIN_DRILLS = [
   { id: 'smash', name: 'Đập cầu & Nhảy đập', icon: '⚡', desc: 'HLV nâng cầu cao để bạn căn nhảy đập & gồng % lực xuống 2 góc sân.' },
@@ -124,6 +124,7 @@ export class Game3D {
       assist: false,
       autoHighlight: true,
       camera: 'broadcast',
+      arena: 'ptnex',
       reachZone: true,
       showFps: false,
       cutscenes: true,
@@ -208,6 +209,8 @@ export class Game3D {
     this.replayFrames = [];
     this.lastRallyFrames = [];
     this.highlights = [];
+    this.shotLog = [];
+    this.lastLaunchAim = null;
     this.nextHighlightId = 1;
     this.replayAcc = 0;
     this.replaying = false;
@@ -612,6 +615,8 @@ export class Game3D {
     this.pendingAutoHighlight = null;
     this.lastRallyFrames = [];
     this.highlights = [];
+    this.shotLog = [];
+    this.lastLaunchAim = null;
     this.nextHighlightId = 1;
     this.irsActive = false;
     this.canChallenge = false;
@@ -1653,6 +1658,23 @@ export class Game3D {
     }
 
     const kmh = Math.round(speed * 3.6);
+    if (!this.demo && !this.training.active) {
+      const landed = this.lastLaunchAim || { x: tx, z: tz };
+      this.shotLog.push({
+        side: p.side,
+        x0: +sh.x.toFixed(2),
+        z0: +launchZ.toFixed(2),
+        x1: +landed.x.toFixed(2),
+        z1: +landed.z.toFixed(2),
+        key,
+        kmh,
+        rally: this.rally,
+        far: !!farStretch,
+        bh: !!isBackhand,
+        jump: !!jump,
+      });
+      if (this.shotLog.length > 240) this.shotLog.shift();
+    }
     if (this.training.active && p.side === 0) {
       this.training.waitingReturn = true;
       if (kmh > this.training.maxKmh) this.training.maxKmh = kmh;
@@ -1749,6 +1771,7 @@ export class Game3D {
     if (isAiSmashIn) {
       aimZ = p.side === 0 ? clamp(aimZ, -PH.HALF_L + 0.25, -minNetZ) : clamp(aimZ, minNetZ, PH.HALF_L - 0.25);
     }
+    this.lastLaunchAim = { x: aimX, z: aimZ };
 
     const qPower = clamp(q * (p.powerMul || 1.0), 0.25, 1.15);
     const sol = solveShot3D(x0, y0, z0, aimX, aimZ, spec, this.wearMul, qPower, jump, charge);

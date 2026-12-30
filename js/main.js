@@ -1,11 +1,11 @@
 'use strict';
-import { PH, clamp } from './physics.js?v=30';
-import { Game3D, SPEEDS, getContextualShots, TRAIN_DRILLS, TRAIN_DRILL_MAP } from './game.js?v=30';
-import { Renderer3D } from './render3d.js?v=30';
-import { Sound } from './audio.js?v=30';
-import { Commentary } from './commentary.js?v=30';
-import { BOT_LIST, BOT_ROSTER, DIFF_TIERS } from './ai.js?v=30';
-import { OnlineClient, defaultWsUrl, isStaticHost } from './net.js?v=30';
+import { PH, clamp } from './physics.js?v=31';
+import { Game3D, SPEEDS, getContextualShots, TRAIN_DRILLS, TRAIN_DRILL_MAP } from './game.js?v=31';
+import { Renderer3D, ARENA_THEMES } from './render3d.js?v=31';
+import { Sound } from './audio.js?v=31';
+import { Commentary } from './commentary.js?v=31';
+import { BOT_LIST, BOT_ROSTER, DIFF_TIERS } from './ai.js?v=31';
+import { OnlineClient, defaultWsUrl, isStaticHost } from './net.js?v=31';
 import {
   COUNTRIES,
   getCountryInfo,
@@ -24,7 +24,7 @@ import {
   summarizeProfile,
   computeRealisticMetrics,
   renderRadarSVG,
-} from './stats.js?v=30';
+} from './stats.js?v=31';
 import {
   RACKETS,
   SHOES,
@@ -35,14 +35,19 @@ import {
   getRacket,
   getShoe,
   hexIntToCss,
-} from './equipment.js?v=30';
+} from './equipment.js?v=31';
 import {
   TOURNAMENT_MODES,
   createTournament,
   getNextPlayerMatch,
   recordPlayerMatchResult,
   getTournamentSummary,
-} from './tournament.js?v=30';
+} from './tournament.js?v=31';
+import {
+  SHOT_CAT_META,
+  analyzeOpponentStyle,
+  renderShotMapSVG,
+} from './analysis.js?v=31';
 
 /* ============================================================
    Smash Arena 27 — Controller tối ưu FPS (dirty-checked HUD)
@@ -118,10 +123,17 @@ const dom = {
   rallyN: $('rallyN'),
   btnHighlights: $('btnHighlights'),
   hlCount: $('hlCount'),
-  hlList: $('hlList'),
-  btnPlayReel: $('btnPlayReel'),
+  shotMapSvg: $('shotMapSvg'),
+  shotAnalysisBox: $('shotAnalysisBox'),
+  shotMapSideFilters: $('shotMapSideFilters'),
+  shotMapTypeFilters: $('shotMapTypeFilters'),
   btnCloseHighlights: $('btnCloseHighlights'),
   btnCloseHighlights2: $('btnCloseHighlights2'),
+  shotSpeedPill: $('shotSpeedPill'),
+  sspType: $('sspType'),
+  sspMax: $('sspMax'),
+  sspVal: $('sspVal'),
+  sspHitter: $('sspHitter'),
   btnReplay: $('btnReplay'),
   btnScout: $('btnScout'),
   btnCamera: $('btnCamera'),
@@ -346,6 +358,46 @@ let activeSetTab = 'control';
 let fpsFrames = 0;
 let fpsLastAt = performance.now();
 let commTimer = null;
+let shotMapSide = 'opp';
+let shotMapType = 'all';
+let sspPopTimer = null;
+
+const SHOT_BADGE_LABELS = {
+  smash: 'SMASH',
+  kill: 'KILL',
+  netCross: 'NET CROSS',
+  net: 'NET SHOT',
+  drop: 'DROP',
+  drive: 'DRIVE',
+  push: 'PUSH',
+  clear: 'CLEAR',
+  lift: 'LIFT',
+};
+
+function updateShotSpeedWidget(g, hitter, shotKey, speed) {
+  if (!dom.shotSpeedPill || !g || g.demo) return;
+  const kmh = Math.round((speed || 0) * 3.6);
+  if (kmh <= 0) return;
+  const peak = Math.max(kmh, g.rallyMaxKmh || 0, g.stats?.[0]?.fastest || 0, g.stats?.[1]?.fastest || 0);
+  if (dom.sspType) dom.sspType.textContent = SHOT_BADGE_LABELS[shotKey] || String(shotKey || 'SHOT').toUpperCase();
+  if (dom.sspVal) dom.sspVal.textContent = String(kmh);
+  if (dom.sspMax) dom.sspMax.textContent = `Max ${peak}`;
+  if (dom.sspHitter) dom.sspHitter.textContent = hitter?.name || '—';
+  dom.shotSpeedPill.classList.toggle('hot', kmh >= 220);
+  dom.shotSpeedPill.classList.remove('hidden');
+  dom.shotSpeedPill.classList.add('pop');
+  clearTimeout(sspPopTimer);
+  sspPopTimer = setTimeout(() => dom.shotSpeedPill?.classList.remove('pop'), 150);
+}
+
+function resetShotSpeedWidget() {
+  if (!dom.shotSpeedPill) return;
+  dom.shotSpeedPill.classList.add('hidden');
+  dom.shotSpeedPill.classList.remove('hot', 'pop');
+  if (dom.sspVal) dom.sspVal.textContent = '0';
+  if (dom.sspMax) dom.sspMax.textContent = 'Max —';
+  if (dom.sspHitter) dom.sspHitter.textContent = '—';
+}
 
 function showCommTicker(text, priority = 2) {
   if (!dom.commTicker || !dom.commTickerText) return;
@@ -572,37 +624,56 @@ function updateTrainHUD(g) {
 
 function renderHighlightsList(g = null) {
   const targetGame = g || game;
-  const list = (targetGame && targetGame.highlights) || [];
-  dom.hlCount.textContent = String(list.length);
-  dom.btnPlayReel.disabled = list.length === 0;
-  if (!list.length) {
-    dom.hlList.innerHTML = '<div class="hl-empty">Chưa có pha Highlight nào trong trận.<br>Hãy thử nhảy đập, kéo lưới (U), tạt cầu (O) hoặc kéo rally dài!</div>';
-    return;
-  }
-  dom.hlList.innerHTML = list.map((c, idx) => `
-    <div class="hl-item">
-      <div class="hl-meta">
-        <span class="hl-badge-sm">${c.badge}</span>
-        <div class="hl-item-title">${c.title}</div>
-        <div class="hl-item-sub">${c.subtitle} · Điểm của ${c.winnerName}</div>
-      </div>
-      <button class="hl-play-btn" data-hl-idx="${idx}">Phát ▶</button>
-    </div>
-  `).join('');
-  dom.hlList.querySelectorAll('[data-hl-idx]').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      const idx = parseInt(btn.dataset.hlIdx, 10);
-      const target = g || game;
-      const clip = target.highlights[idx];
-      if (!clip) return;
-      dom.highlightsModal.classList.add('hidden');
-      dom.pause.classList.add('hidden');
-      dom.over.classList.add('hidden');
-      dom.hud.classList.remove('hidden');
-      target.paused = false;
-      target.startReplay(clip);
+  const log = (targetGame && Array.isArray(targetGame.shotLog)) ? targetGame.shotLog : [];
+  if (dom.hlCount) dom.hlCount.textContent = String(log.length);
+  const localSide = targetGame?.online?.active ? targetGame.online.localSide : 0;
+  const oppSide = 1 - localSide;
+  const oppName = targetGame?.players?.[oppSide]?.name || 'Đối thủ';
+
+  if (dom.shotMapSideFilters) {
+    dom.shotMapSideFilters.querySelectorAll('[data-sm-side]').forEach((b) => {
+      b.classList.toggle('on', b.dataset.smSide === shotMapSide);
     });
-  });
+  }
+  if (dom.shotMapTypeFilters) {
+    dom.shotMapTypeFilters.querySelectorAll('[data-sm-type]').forEach((b) => {
+      b.classList.toggle('on', b.dataset.smType === shotMapType);
+    });
+  }
+  if (dom.shotMapSvg) {
+    dom.shotMapSvg.innerHTML = renderShotMapSVG(log, shotMapSide, shotMapType, oppSide);
+  }
+  if (dom.shotAnalysisBox) {
+    const a = analyzeOpponentStyle(log, oppSide);
+    const bars = ['smash', 'net', 'drive', 'clear'].map((cat) => {
+      const m = SHOT_CAT_META[cat];
+      return `
+        <div class="sa-bar-row">
+          <div class="sa-bar-top">
+            <span>${m.label}</span>
+            <span style="color:${m.color}">${a.pcts[cat]}% (${a.counts[cat]})</span>
+          </div>
+          <div class="sa-bar-track"><i style="width:${a.pcts[cat]}%;background:${m.color}"></i></div>
+        </div>`;
+    }).join('');
+    dom.shotAnalysisBox.innerHTML = `
+      <div class="sa-verdict" style="border-color:${a.styleColor}88">
+        <span class="sa-badge" style="background:${a.styleColor}">${a.styleBadge}</span>
+        <div class="sa-title">${oppName}: ${a.styleTitle}</div>
+        <div class="sa-summary">${a.styleSummary}</div>
+      </div>
+      <div class="sa-kpis">
+        <div class="sa-kpi"><small>Tổng cú</small><b>${a.total}</b></div>
+        <div class="sa-kpi"><small>Đỉnh tốc độ</small><b>${a.maxKmh || '—'} km/h</b></div>
+        <div class="sa-kpi"><small>Đánh chéo</small><b>${a.crossPct}%</b></div>
+        <div class="sa-kpi"><small>Vùng ưa thích</small><b style="font-size:12.5px">${a.favZone}</b></div>
+      </div>
+      <div class="sa-bars">${bars}</div>
+      <div class="sa-tips">
+        <div class="sa-tips-head">💡 Gợi ý khắc chế chiến thuật</div>
+        ${a.counterTips.map((t) => `<div class="sa-tip-item">• ${t}</div>`).join('')}
+      </div>`;
+  }
 }
 
 // ---------------- Online Client ----------------
@@ -767,6 +838,8 @@ const ui = {
     if (g.settings.vibrate && !g.demo && hitter && g.isLocalHuman(hitter)) {
       try { navigator.vibrate?.(16); } catch (e) {}
     }
+    updateShotSpeedWidget(g, hitter, shotKey, speed);
+    if (dom.hlCount && Array.isArray(g.shotLog)) dom.hlCount.textContent = String(g.shotLog.length);
     Commentary.onShot(g, hitter, shotKey, speed);
     if (g.training?.active) updateTrainHUD(g);
   },
@@ -939,7 +1012,7 @@ const ui = {
     }
     updateCoinUI();
     saveSettings();
-    dom.btnOverHighlights.classList.toggle('hidden', g.highlights.length === 0);
+    dom.btnOverHighlights.classList.toggle('hidden', !g.shotLog || g.shotLog.length === 0);
 
     const s0 = g.stats[0];
     const s1 = g.stats[1];
@@ -974,6 +1047,7 @@ function loadSettings() {
     if (SPEEDS[saved.speed]) game.settings.speed = saved.speed;
     if (saved.quality === 'smooth' || saved.quality === 'high') game.settings.quality = saved.quality;
     if (CAM_ORDER.includes(saved.camera)) game.settings.camera = saved.camera;
+    if (saved.arena && ARENA_THEMES[saved.arena]) game.settings.arena = saved.arena;
     if (typeof saved.hint === 'boolean') game.settings.hint = saved.hint;
     if (typeof saved.assist === 'boolean') game.settings.assist = saved.assist;
     if (typeof saved.sound === 'boolean') game.settings.sound = saved.sound;
@@ -1070,6 +1144,7 @@ function syncSettingsUI() {
   if (dom.actionCluster) dom.actionCluster.classList.toggle('layout-wide', game.settings.btnLayout === 'wide');
   if (dom.fpsBadge) dom.fpsBadge.classList.toggle('hidden', !game.settings.showFps);
   renderer.setQuality(game.settings.quality);
+  renderer.setArena(game.settings.arena || 'ptnex');
   updateAttrSummary();
   syncHubProfile();
   updateCoinUI();
@@ -1096,16 +1171,18 @@ function renderSetPreview(tab = activeSetTab) {
       <p>Hỗ trợ di chuyển thông minh giữ vị trí trước sân khi đối thủ có thể kéo lưới / bỏ nhỏ.</p>`;
   } else if (tab === 'display') {
     const camName = { broadcast: 'TRUYỀN HÌNH (TV)', action: 'GẦN (ACTION)', side: 'NGANG SÂN' }[game.settings.camera] || 'TV';
+    const ar = ARENA_THEMES[game.settings.arena] || ARENA_THEMES.ptnex;
     dom.setPreviewBox.innerHTML = `
       <svg viewBox="0 0 180 112" width="176" height="110" fill="none">
-        <polygon points="34,26 146,26 164,96 16,96" fill="#0d8f72" stroke="#f8fafc" stroke-width="1.6"/>
+        <rect x="6" y="10" width="168" height="92" rx="10" fill="${ar.floorBase}"/>
+        <polygon points="34,26 146,26 164,96 16,96" fill="${ar.courtMid}" stroke="#f8fafc" stroke-width="1.6"/>
         <line x1="25" y1="60" x2="155" y2="60" stroke="#ffffff" stroke-width="2" stroke-dasharray="3 2"/>
         <line x1="90" y1="26" x2="90" y2="96" stroke="rgba(255,255,255,.55)" stroke-width="1"/>
         ${game.settings.reachZone !== false ? '<circle cx="90" cy="79" r="13" fill="rgba(74,222,128,.28)" stroke="#4ade80" stroke-width="1.5"/><circle cx="90" cy="79" r="17" stroke="#facc15" stroke-width="1" stroke-dasharray="3 2"/>' : ''}
         <circle cx="90" cy="100" r="5" fill="#38bdf8"/>
       </svg>
-      <b>MÁY ẢNH: ${camName}</b>
-      <p>Đồ họa: ${game.settings.quality === 'high' ? 'Cao (bóng mềm 1536)' : 'Mượt (60 FPS ổn định)'} · Ô tiếp xúc: ${game.settings.reachZone !== false ? 'Bật' : 'Tắt'}</p>`;
+      <b>SÂN: ${ar.name} · ${camName}</b>
+      <p>${ar.sub} · Đồ họa: ${game.settings.quality === 'high' ? 'Cao (bóng mềm 1536)' : 'Mượt (60 FPS)'}</p>`;
   } else if (tab === 'audio') {
     dom.setPreviewBox.innerHTML = `
       <svg viewBox="0 0 180 112" width="176" height="110" fill="none">
@@ -1113,17 +1190,17 @@ function renderSetPreview(tab = activeSetTab) {
         <path d="M18 56 Q34 ${game.settings.sound ? 24 : 54} 48 56 T78 56 T108 56 T138 56 T162 56" stroke="#53f2a3" stroke-width="2.6" stroke-linecap="round"/>
         <path d="M18 56 Q34 ${game.settings.crowdAudio !== false && game.settings.sound ? 88 : 58} 48 56 T78 56 T108 56 T138 56 T162 56" stroke="#38bdf8" stroke-width="2" stroke-linecap="round"/>
       </svg>
-      <b>${game.settings.sound ? (game.settings.commentary !== false ? 'BLV + KHÁN ĐÀI ĐẦY ĐỦ' : 'CHỈ TIẾNG SÂN') : 'ĐANG TẮT TIẾNG'}</b>
-      <p>Bình luận viên tiếng Việt, tiếng đập vợt, gió cầu &amp; 240 khán giả cổ vũ đồng bộ theo pha cầu.</p>`;
+      <b>${game.settings.sound ? (game.settings.commentary !== false ? 'BLV TIẾNG ANH BWF + KHÁN ĐÀI' : 'CHỈ TIẾNG SÂN') : 'ĐANG TẮT TIẾNG'}</b>
+      <p>Bình luận viên tiếng Anh liền mạch chuẩn BWF TV, tiếng đập vợt &amp; 240 khán giả cổ vũ.</p>`;
   } else {
     dom.setPreviewBox.innerHTML = `
       <svg viewBox="0 0 180 112" width="176" height="110" fill="none">
         <circle cx="90" cy="48" r="28" fill="rgba(83,242,163,.12)" stroke="#53f2a3" stroke-width="2"/>
         <path d="M78 48l8 8 18-18" stroke="#53f2a3" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>
-        <text x="90" y="96" text-anchor="middle" fill="#7dd3fc" font-size="11" font-weight="800">SMASH ARENA 27 · v30</text>
+        <text x="90" y="96" text-anchor="middle" fill="#7dd3fc" font-size="11" font-weight="800">SMASH ARENA 27 · v31</text>
       </svg>
       <b>HỒ SƠ &amp; LƯU TRỮ</b>
-      <p>Cài đặt, Vợt/Giày, PT Coin và tiến độ Giải đấu được lưu tự động trên trình duyệt.</p>`;
+      <p>Cài đặt, sân thi đấu, Vợt/Giày, PT Coin và tiến độ Giải đấu được lưu tự động.</p>`;
   }
 }
 
@@ -1681,6 +1758,12 @@ document.querySelectorAll('.seg[data-key] button').forEach((btn) => {
     seg.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b === btn));
     if (key === 'diff') game.applyProfile();
     if (key === 'quality') renderer.setQuality(v);
+    if (key === 'arena') {
+      document.querySelectorAll(`.seg[data-key="arena"] button`).forEach((b) => b.classList.toggle('on', b.dataset.v === v));
+      renderer.setArena(v);
+      const ar = ARENA_THEMES[v];
+      if (ar) showToast(`Đấu trường: ${ar.name}`, ar.sub, 'gold', 1300);
+    }
     if (key === 'btnLayout' && dom.actionCluster) dom.actionCluster.classList.toggle('layout-wide', v === 'wide');
     renderSetPreview(activeSetTab);
     saveSettings();
@@ -1725,7 +1808,7 @@ if (dom.optCommentary) dom.optCommentary.addEventListener('change', () => {
     Commentary.stop();
     if (dom.commTicker) dom.commTicker.classList.add('hidden');
   } else {
-    Commentary.speak('Bình luận viên trận đấu đã sẵn sàng!', 3, 'test');
+    Commentary.speak('English BWF commentary is live!', 3, 'test');
   }
   renderSetPreview(activeSetTab);
   saveSettings();
@@ -1734,7 +1817,7 @@ if (dom.optVibrate) dom.optVibrate.addEventListener('change', () => { Sound.init
 if (dom.btnResetSettings) dom.btnResetSettings.addEventListener('click', () => {
   Sound.init(); Sound.play('click');
   Object.assign(game.settings, {
-    quality: 'smooth', camera: 'broadcast', hint: true, assist: false, autoHighlight: true,
+    quality: 'smooth', camera: 'broadcast', arena: 'ptnex', hint: true, assist: false, autoHighlight: true,
     sound: true, reachZone: true, showFps: false, cutscenes: true, crowdAudio: true, commentary: true,
     vibrate: false, joyMode: 'fixed', btnLayout: 'default',
   });
@@ -2093,6 +2176,7 @@ function startMatch() {
   lastScores = [0, 0];
   game.paused = false;
   if (dom.cutsceneBanner) dom.cutsceneBanner.classList.add('hidden');
+  resetShotSpeedWidget();
   game.newMatch(false);
   dom.menu.classList.add('hidden');
   dom.statsModal.classList.add('hidden');
@@ -2124,6 +2208,7 @@ function startTrainingMatch(drillId = selectedDrillId) {
   saveSettings();
   lastScores = [0, 0];
   game.paused = false;
+  resetShotSpeedWidget();
   game.startTraining(selectedDrillId);
   dom.menu.classList.add('hidden');
   dom.statsModal.classList.add('hidden');
@@ -2151,6 +2236,7 @@ function startOnlineGame(msg) {
   clearInput();
   lastScores = [0, 0];
   game.paused = false;
+  resetShotSpeedWidget();
   game.settings.playerName = dom.inpName.value.trim() || 'Trần Minh Khoa';
   game.startOnlineMatch({
     isHost: msg.isHost,
@@ -2183,6 +2269,7 @@ function goMenu() {
   Sound.init();
   Sound.play('click');
   Commentary.stop();
+  resetShotSpeedWidget();
   if (dom.commTicker) dom.commTicker.classList.add('hidden');
   hideToast();
   hideScoutCard();
@@ -2331,13 +2418,24 @@ dom.btnPauseHighlights.addEventListener('click', () => openHighlights('pause'));
 dom.btnOverHighlights.addEventListener('click', () => { dom.over.classList.add('hidden'); openHighlights('over'); });
 dom.btnCloseHighlights.addEventListener('click', closeHighlights);
 dom.btnCloseHighlights2.addEventListener('click', closeHighlights);
-dom.btnPlayReel.addEventListener('click', () => {
-  dom.highlightsModal.classList.add('hidden');
-  dom.over.classList.add('hidden');
-  dom.hud.classList.remove('hidden');
-  game.paused = false;
-  game.startHighlightReel(0);
-});
+if (dom.shotMapSideFilters) {
+  dom.shotMapSideFilters.querySelectorAll('[data-sm-side]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      Sound.init(); Sound.play('click');
+      shotMapSide = btn.dataset.smSide || 'opp';
+      renderHighlightsList(game);
+    });
+  });
+}
+if (dom.shotMapTypeFilters) {
+  dom.shotMapTypeFilters.querySelectorAll('[data-sm-type]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      Sound.init(); Sound.play('click');
+      shotMapType = btn.dataset.smType || 'all';
+      renderHighlightsList(game);
+    });
+  });
+}
 dom.btnSkipReplay.addEventListener('click', () => game.stopReplay());
 if (dom.btnSkipCutscene) dom.btnSkipCutscene.addEventListener('click', () => game.skipCutscene());
 dom.btnChangeShuttle.addEventListener('click', () => { Sound.init(); game.requestChangeShuttle(); });
