@@ -189,7 +189,7 @@ export function solveByAngles3D(x0, y0, z0, tx, tz, angles, vMax, minClear, wear
       }
       v = hi;
     }
-    const clear = r.netY === null ? -9 : r.netY - nh;
+    const clear = netR < 0 ? (y0 - nh) : (r.netY === null ? -9 : r.netY - nh);
     const sol = {
       vx: ux * c * v,
       vy: s * v,
@@ -234,20 +234,74 @@ export function solveSmash3D(x0, y0, z0, tx, tz, speed, minClear, wearMul = 1) {
       a = hi;
     }
   }
-  let clear = r.netY === null ? -9 : r.netY - nh;
+  let clear = netR < 0 ? (y0 - nh) : (r.netY === null ? -9 : r.netY - nh);
   let guard = 0;
-  while (clear < minClear && guard++ < 36) {
-    a += 0.7;
-    r = run(a);
-    clear = r.netY === null ? -9 : r.netY - nh;
+  if (netR >= 0) {
+    while (clear < minClear && guard++ < 36) {
+      a += 0.7;
+      r = run(a);
+      clear = r.netY === null ? -9 : r.netY - nh;
+    }
+  }
+  let usedSpeed = speed;
+  const targetIn = Math.abs(tx) <= PH.SINGLES_HALF_W && Math.abs(tz) <= PH.HALF_L;
+  const landX0 = x0 + ux * r.landR;
+  const landZ0 = z0 + uz * r.landR;
+  const overshoots = r.landR > Dt + 0.45 && (Math.abs(landX0) > PH.SINGLES_HALF_W - 0.06 || Math.abs(landZ0) > PH.HALF_L - 0.10);
+  if (targetIn && overshoots && speed > 14) {
+    let sLo = 14;
+    let sHi = speed;
+    let best = null;
+    for (let it = 0; it < 10; it++) {
+      const sMid = (sLo + sHi) * 0.5;
+      const runM = (ang) => simPlane2D(y0, Math.cos(ang * DEG) * sMid, Math.sin(ang * DEG) * sMid, netR, wearMul, 4.5);
+      let loM = -38, hiM = 18, aM = hiM, rM = runM(hiM);
+      if (rM.landR >= Dt) {
+        const rLoM = runM(loM);
+        if (rLoM.landR > Dt) { aM = loM; rM = rLoM; }
+        else {
+          for (let j = 0; j < 10; j++) {
+            const mm = (loM + hiM) * 0.5;
+            const rr = runM(mm);
+            if (rr.landR < Dt) loM = mm;
+            else { hiM = mm; rM = rr; }
+          }
+          aM = hiM;
+        }
+      }
+      let clrM = netR < 0 ? (y0 - nh) : (rM.netY === null ? -9 : rM.netY - nh);
+      let gM = 0;
+      if (netR >= 0) {
+        while (clrM < minClear && gM++ < 28) {
+          aM += 0.7;
+          rM = runM(aM);
+          clrM = rM.netY === null ? -9 : rM.netY - nh;
+        }
+      }
+      const lxM = x0 + ux * rM.landR;
+      const lzM = z0 + uz * rM.landR;
+      const inM = Math.abs(lxM) <= PH.SINGLES_HALF_W - 0.04 && Math.abs(lzM) <= PH.HALF_L - 0.08;
+      if (inM && clrM >= minClear * 0.85) {
+        best = { a: aM, r: rM, clear: clrM, speed: sMid };
+        sLo = sMid;
+      } else {
+        sHi = sMid;
+      }
+    }
+    if (best) {
+      a = best.a;
+      r = best.r;
+      clear = best.clear;
+      usedSpeed = best.speed;
+    }
   }
   const c = Math.cos(a * DEG);
   const s = Math.sin(a * DEG);
   return {
-    vx: ux * c * speed,
-    vy: s * speed,
-    vz: uz * c * speed,
-    speed,
+    vx: ux * c * usedSpeed,
+    vy: s * usedSpeed,
+    vz: uz * c * usedSpeed,
+    speed: usedSpeed,
     clear,
     landX: x0 + ux * r.landR,
     landZ: z0 + uz * r.landR,

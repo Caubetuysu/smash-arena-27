@@ -1,7 +1,7 @@
 'use strict';
 import * as THREE from '../vendor/three/three.module.js';
-import { PH, clamp, lerp } from './physics.js?v=24';
-import { getCountryCode3 } from './stats.js?v=24';
+import { PH, clamp, lerp } from './physics.js?v=25';
+import { getCountryCode3 } from './stats.js?v=25';
 
 /* ============================================================
    Bộ dựng 3D Three.js: Nhà thi đấu chuẩn BWF — PHUOC THANH OPEN / PT NEX
@@ -1241,31 +1241,71 @@ export class Renderer3D {
       this.scene.add(step);
     }
 
-    // Khán giả bằng InstancedMesh (nhanh, nhẹ)
+    // Khán giả bằng InstancedMesh + 2 cây cổ vũ hơi (thundersticks) đập "bịch bịch" theo nhịp reo hò
     const count = 240;
-    const crowdGeo = new THREE.CapsuleGeometry(0.13, 0.22, 4, 6);
-    const crowdMat = new THREE.MeshLambertMaterial({ color: 0xffffff });
+    const crowdGeo = new THREE.CapsuleGeometry(0.145, 0.25, 4, 6);
+    const crowdMat = new THREE.MeshLambertMaterial({ color: 0xffffff, emissive: 0x121218 });
     const crowd = new THREE.InstancedMesh(crowdGeo, crowdMat, count);
+    const stickGeo = new THREE.CylinderGeometry(0.032, 0.032, 0.44, 6);
+    const stickMat = new THREE.MeshLambertMaterial({ color: 0xffffff, emissive: 0x2a2a30 });
+    const stickL = new THREE.InstancedMesh(stickGeo, stickMat, count);
+    const stickR = new THREE.InstancedMesh(stickGeo, stickMat, count);
+    crowd.frustumCulled = false;
+    stickL.frustumCulled = false;
+    stickR.frustumCulled = false;
+
     const dummy = new THREE.Object3D();
-    const palette = [0x334155, 0x475569, 0x991b1b, 0x1e3a8a, 0x0f766e, 0x6b21a8, 0xca8a04, 0x64748b];
+    const palette = [0x475569, 0x64748b, 0xb91c1c, 0x2563eb, 0x0d9488, 0x7c3aed, 0xeab308, 0xe11d48];
+    const stickPalette = [0x53f2a3, 0xfacc15, 0xfb7185, 0x38bdf8, 0xfb923c, 0xf8fafc, 0xa78bfa];
     const col = new THREE.Color();
+    this.crowdData = [];
     for (let i = 0; i < count; i++) {
       const row = i % 6;
       const sideX = ((i * 73) % 100) / 100 * 32 - 16;
-      if (Math.abs(sideX) < 5.6 && row < 4) {
-        dummy.position.set(sideX < 0 ? sideX - 5.5 : sideX + 5.5, 1.65 + row * 0.62, -11.95 - row * 0.55);
-      } else {
-        dummy.position.set(sideX, 1.65 + row * 0.62, -11.95 - row * 0.55);
-      }
-      dummy.scale.setScalar(0.9 + ((i * 19) % 10) * 0.025);
+      const cx = (Math.abs(sideX) < 5.6 && row < 4) ? (sideX < 0 ? sideX - 5.5 : sideX + 5.5) : sideX;
+      const cy = 1.66 + row * 0.62;
+      const cz = -11.95 - row * 0.55;
+      const sc = 0.92 + ((i * 19) % 10) * 0.025;
+      const hasSticks = (i % 4) !== 3; // ~75% cầm 2 cây cổ vũ hơi
+      const phaseOff = ((i * 37) % 100) / 100 * Math.PI * 2;
+      const swayDir = i % 2 === 0 ? 1 : -1;
+      this.crowdData.push({ x: cx, y: cy, z: cz, scale: sc, phaseOff, hasSticks, swayDir });
+
+      dummy.position.set(cx, cy, cz);
+      dummy.rotation.set(0, 0, 0);
+      dummy.scale.setScalar(sc);
       dummy.updateMatrix();
       crowd.setMatrixAt(i, dummy.matrix);
       col.setHex(palette[(i * 13) % palette.length]);
       crowd.setColorAt(i, col);
+
+      if (hasSticks) {
+        col.setHex(stickPalette[(i * 7 + row) % stickPalette.length]);
+        stickL.setColorAt(i, col);
+        stickR.setColorAt(i, col);
+        dummy.scale.setScalar(sc);
+      } else {
+        dummy.scale.setScalar(0);
+      }
+      dummy.position.set(cx - 0.19 * sc, cy + 0.16 * sc, cz + 0.1);
+      dummy.updateMatrix();
+      stickL.setMatrixAt(i, dummy.matrix);
+      dummy.position.set(cx + 0.19 * sc, cy + 0.16 * sc, cz + 0.1);
+      dummy.updateMatrix();
+      stickR.setMatrixAt(i, dummy.matrix);
     }
     crowd.instanceMatrix.needsUpdate = true;
+    stickL.instanceMatrix.needsUpdate = true;
+    stickR.instanceMatrix.needsUpdate = true;
     if (crowd.instanceColor) crowd.instanceColor.needsUpdate = true;
-    this.scene.add(crowd);
+    if (stickL.instanceColor) stickL.instanceColor.needsUpdate = true;
+    if (stickR.instanceColor) stickR.instanceColor.needsUpdate = true;
+    this.crowdMesh = crowd;
+    this.stickLMesh = stickL;
+    this.stickRMesh = stickR;
+    this.crowdCount = count;
+    this._crowdDummy = dummy;
+    this.scene.add(crowd, stickL, stickR);
   }
 
   buildNet() {
@@ -2433,12 +2473,77 @@ export class Renderer3D {
     }
   }
 
+  updateCrowdVisuals(game, dt) {
+    if (!this.crowdMesh || !this.crowdData || !this.crowdData.length) return;
+    const fxCrowd = game.fx && game.fx.crowd;
+    const energy = fxCrowd ? clamp(fxCrowd.energy || 0.08, 0, 1) : 0.08;
+    const mode = fxCrowd ? fxCrowd.mode : 'idle';
+    const phase = fxCrowd ? (fxCrowd.phase || 0) : this.time * 4;
+    const d = this._crowdDummy;
+    const isTension = mode === 'tension';
+    const isRoar = mode === 'roar';
+    const isCheer = mode === 'cheer' || mode === 'gasp';
+    const syncW = isTension ? 0.85 : isRoar ? 0.55 : isCheer ? 0.35 : 0.08;
+    const clapAmp = energy > 0.22 ? clamp((energy - 0.12) * 1.15, 0, 1) : 0;
+
+    for (let i = 0; i < this.crowdCount; i++) {
+      const sp = this.crowdData[i];
+      const waveOff = isRoar ? sp.x * 0.24 : 0;
+      const localPhase = phase + sp.phaseOff * (1 - syncW) - waveOff;
+      const sc = sp.scale;
+
+      // Nhảy múa theo năng lượng reo hò (đập cầu hay / ghi điểm / highlight)
+      const hopRaw = Math.sin(localPhase);
+      const jumpY = energy > 0.22
+        ? Math.max(0, hopRaw) * (isTension ? 0.08 : isRoar ? 0.40 : 0.28) * energy
+        : Math.sin(this.time * 2.1 + sp.phaseOff) * 0.015;
+      const danceTilt = (Math.sin(localPhase * 0.5) * sp.swayDir) * (0.04 + energy * 0.16);
+      const bounceScY = 1 + Math.max(0, Math.sin(localPhase * 2)) * energy * 0.06;
+
+      d.position.set(sp.x, sp.y + jumpY, sp.z);
+      d.rotation.set(isTension ? Math.max(0, hopRaw) * 0.10 : 0, 0, danceTilt);
+      d.scale.set(sc, sc * bounceScY, sc);
+      d.updateMatrix();
+      this.crowdMesh.setMatrixAt(i, d.matrix);
+
+      if (!sp.hasSticks) continue;
+
+      // Hai cây cổ vũ hơi (thundersticks) vung lên cao & đập "bịch bịch" chụm vào giữa đầu mỗi nhịp!
+      const clapWave = Math.sin(localPhase);
+      const clapSnap = Math.pow(Math.max(0, clapWave), 2.4); // 1 = đập chạm nhau, 0 = mở chữ V
+      const raiseY = lerp(0.14, isTension ? 0.46 : 0.52, Math.max(clapAmp, isTension ? 0.72 : 0));
+      const spreadX = lerp(0.21, 0.042, clapSnap * Math.max(clapAmp, isTension ? 0.85 : 0));
+      const stickTilt = lerp(0.52, -0.14, clapSnap * Math.max(clapAmp, isTension ? 0.85 : 0));
+      const fwdZ = sp.z + 0.11 + (clapSnap * 0.04 * energy);
+      const sy = sp.y + jumpY + raiseY * sc;
+      const swayX = Math.sin(localPhase * 0.5) * sp.swayDir * 0.04 * energy;
+
+      // Cây trái
+      d.position.set(sp.x - spreadX * sc + swayX, sy, fwdZ);
+      d.rotation.set(0.18, 0, stickTilt + danceTilt * 0.5);
+      d.scale.setScalar(sc * (0.95 + energy * 0.2));
+      d.updateMatrix();
+      this.stickLMesh.setMatrixAt(i, d.matrix);
+
+      // Cây phải
+      d.position.set(sp.x + spreadX * sc + swayX, sy, fwdZ);
+      d.rotation.set(0.18, 0, -stickTilt + danceTilt * 0.5);
+      d.scale.setScalar(sc * (0.95 + energy * 0.2));
+      d.updateMatrix();
+      this.stickRMesh.setMatrixAt(i, d.matrix);
+    }
+    this.crowdMesh.instanceMatrix.needsUpdate = true;
+    this.stickLMesh.instanceMatrix.needsUpdate = true;
+    this.stickRMesh.instanceMatrix.needsUpdate = true;
+  }
+
   render(game, dt) {
     this.time += dt;
     this.applyKit(0, game.players[0].kit, game.players[0].country);
     this.applyKit(1, game.players[1].kit, game.players[1].country);
     this.updateScoreboard3D(game);
     this.updateShuttleTubes(game.shuttlesLeft ?? 12);
+    this.updateCrowdVisuals(game, dt);
     const rf = game.getReplayFrame();
     const lookZ = rf ? rf.sz : game.shuttle.z;
     if (this.umpireHead && Number.isFinite(lookZ)) {

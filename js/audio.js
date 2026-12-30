@@ -169,6 +169,25 @@ export const Sound = {
       }
     }
   },
+  /** Tiếng đập 2 cây cổ vũ hơi (thundersticks) "bịch bịch" rộn rã theo nhịp. */
+  thunderstickBurst(hits, intervalSec, vol, delay = 0, jitter = 0.018) {
+    if (!this.noise || !this.ctx) return;
+    for (let i = 0; i < hits; i++) {
+      const baseT = delay + i * intervalSec;
+      const microHits = i % 2 === 0 ? 3 : 2;
+      for (let k = 0; k < microHits; k++) {
+        const dt = baseT + (Math.random() * 2 - 1) * jitter + k * 0.014;
+        const tDelay = Math.max(0, dt);
+        const v = vol * (0.68 + Math.random() * 0.42) * (k === 0 ? 1.0 : 0.72);
+        // Thân ống hơi cộng hưởng "bịch"
+        this.tone(215 + Math.random() * 45, 105 + Math.random() * 20, 0.068, v * 0.48, 'triangle', tDelay);
+        // Tiếng túi khí va đập trầm ấm
+        this.nz(540 + Math.random() * 200, 2.2, 0.048, v * 0.85, 'bandpass', 0.003, tDelay);
+        // Tiếng vỏ nhựa vinyl tách sắc
+        this.nz(1850 + Math.random() * 500, 1.6, 0.022, v * 0.42, 'bandpass', 0.002, tDelay + 0.002);
+      }
+    }
+  },
   tone(f0, f1, dur, vol, type = 'sine', delay = 0) {
     const c = this.ctx, t = c.currentTime + delay;
     const o = c.createOscillator(), g = c.createGain();
@@ -216,6 +235,7 @@ export const Sound = {
         this.crowdFormant(1120, 1380, 2.0, 1.3, 0.15 * s, 0.04, 0.16, 0.5);
         this.vocalCheer(360, 440, 0.75, 0.055 * s, 0.06);
         this.clapBurst(8, 1.05, 0.10 * s, 0.08);
+        this.thunderstickBurst(4, 0.24, 0.16 * s, 0.08);
         this.tone(880, 880, 0.12, 0.05);
         this.tone(1320, 1320, 0.2, 0.045, 'sine', 0.09);
         break;
@@ -228,6 +248,7 @@ export const Sound = {
         this.crowdFormant(190, 240, 0.9, 0.88, 0.18 * s, 0.02, 0.12, 0.44);
         this.vocalCheer(260, 340, 0.65, 0.065 * s, 0.05);
         this.vocalCheer(410, 510, 0.6, 0.045 * s, 0.08);
+        this.thunderstickBurst(2, 0.20, 0.15 * s, 0.14);
         break;
       }
       case 'crowd_cheer': {
@@ -243,6 +264,7 @@ export const Sound = {
         this.vocalCheer(335, 455, 1.05, 0.07 * s, 0.28);
         this.vocalCheer(515, 620, 0.95, 0.06 * s, 0.42);
         this.clapBurst(18, 1.75, 0.14 * s, 0.08);
+        this.thunderstickBurst(7, 0.21, 0.20 * s, 0.06);
         break;
       }
       case 'crowd_roar': {
@@ -264,8 +286,9 @@ export const Sound = {
         this.vocalCheer(310, 440, 1.55, 0.095 * s, 0.55);
         this.vocalCheer(455, 610, 1.4, 0.085 * s, 0.65);
         this.vocalCheer(585, 725, 1.15, 0.065 * s, 0.88);
-        // Mưa pháo tay dày 32 phát vỗ tay 2 lớp
+        // Mưa pháo tay dày 32 phát vỗ tay 2 lớp + 2 cây cổ vũ đập "bịch bịch"
         this.clapBurst(32, dur * 0.82, 0.165 * s, 0.06);
+        this.thunderstickBurst(12, 0.175, 0.24 * s, 0.04);
         if (p >= 1.2) {
           this.tone(523.25, 523.25, 0.55, 0.06, 'sine', 0.12);
           this.tone(659.25, 659.25, 0.65, 0.06, 'sine', 0.22);
@@ -280,6 +303,7 @@ export const Sound = {
         this.clapBurst(3, 0.07, 0.10, 0.15);
         this.clapBurst(3, 0.07, 0.105, 0.55);
         this.clapBurst(4, 0.08, 0.12, 0.95);
+        this.thunderstickBurst(4, 0.48, 0.17, 0.06, 0.012);
         break;
       }
       case 'whistle':

@@ -1,6 +1,6 @@
 'use strict';
-import { PH, clamp } from './physics.js?v=24';
-import { KITS } from './player.js?v=24';
+import { PH, clamp } from './physics.js?v=25';
+import { KITS } from './player.js?v=25';
 
 /* ============================================================
    AI đối thủ 3D — 8 tay vợt đẳng cấp thế giới + 4 nhóm phong cách
@@ -18,7 +18,7 @@ export const DIFF_TIERS = {
     shortReactMul: 1.0,
     sigmaAdd: 0.50,
     sigmaScale: 1.0,
-    errChance: 0.19,
+    errChance: 0.20,
     errScale: 1.0,
     shortWhiffMul: 1.0,
     shortErrMul: 1.0,
@@ -32,7 +32,7 @@ export const DIFF_TIERS = {
     minPlanY: 0.28,
     smartLowLift: 0.0,
     leaveMul: 0.35,
-    smashMul: 0.32,
+    smashMul: 0.30,
     humanHitBonus: 0.38,
     humanSpeed: 5.8,
     botStaminaMul: 1.35,
@@ -46,7 +46,7 @@ export const DIFF_TIERS = {
     shortReactMul: 0.90,
     sigmaAdd: 0.30,
     sigmaScale: 0.95,
-    errChance: 0.12,
+    errChance: 0.11,
     errScale: 0.90,
     shortWhiffMul: 0.85,
     shortErrMul: 0.85,
@@ -60,7 +60,7 @@ export const DIFF_TIERS = {
     minPlanY: 0.25,
     smartLowLift: 0.25,
     leaveMul: 0.55,
-    smashMul: 0.58,
+    smashMul: 0.55,
     humanHitBonus: 0.24,
     humanSpeed: 5.65,
     botStaminaMul: 1.18,
@@ -75,7 +75,7 @@ export const DIFF_TIERS = {
     sigmaAdd: 0.09,
     sigmaScale: 0.76,
     errChance: 0.045,
-    errScale: 0.62,
+    errScale: 0.58,
     shortWhiffMul: 0.28,
     shortErrMul: 0.35,
     stretchedDist: 2.75,
@@ -102,8 +102,8 @@ export const DIFF_TIERS = {
     shortReactMul: 0.38,
     sigmaAdd: 0.0,
     sigmaScale: 0.52,
-    errChance: 0.015,
-    errScale: 0.28,
+    errChance: 0.014,
+    errScale: 0.26,
     shortWhiffMul: 0.06,
     shortErrMul: 0.12,
     stretchedDist: 3.20,
@@ -478,7 +478,10 @@ export class AIController3D {
     }
 
     if (c.fam === 'over') {
-      const sm = this.lv.smash * (myNet < 4.9 ? 1.25 : 0.72) * (1 - fatigue * 0.4);
+      let sm = this.lv.smash * (myNet < 4.9 ? 1.25 : 0.72) * (1 - fatigue * 0.4);
+      if ((this.level === 'hard' || this.level === 'normal') && myNet > 5.35 && (c.y ?? 2.1) < 2.18 && !c.jump) {
+        sm *= 0.45;
+      }
       if (Math.random() < sm) return 'attack';
       if (oppNet < 2.7) return 'high';
       if (oppNet > 5.0) return Math.random() < 0.7 ? 'soft' : 'high';
@@ -537,8 +540,16 @@ export class AIController3D {
         : (fatigue > 0.4 || this.stretched || this.level === 'beginner') && Math.random() < 0.45;
       tz = tzSign * (shortTired ? (3.6 + Math.random() * 1.1) : (this.level === 'hard' ? (5.55 + Math.random() * 0.7) : (5.35 + Math.random() * 0.9)));
     } else if (key === 'smash') {
-      tz = tzSign * (2.6 + Math.random() * 1.9);
-      tx = clamp(dirX * (1.2 + Math.random() * 0.95), -2.2, 2.2);
+      if (this.level === 'hard') {
+        tz = tzSign * (2.5 + Math.random() * 2.3);
+        tx = clamp(dirX * (1.1 + Math.random() * 1.05), -2.15, 2.15);
+      } else if (this.level === 'normal') {
+        tz = tzSign * (2.6 + Math.random() * 2.0);
+        tx = clamp(dirX * (1.1 + Math.random() * 1.05), -2.15, 2.15);
+      } else {
+        tz = tzSign * (2.6 + Math.random() * 1.9);
+        tx = clamp(dirX * (1.2 + Math.random() * 0.95), -2.2, 2.2);
+      }
     } else if (key === 'kill') {
       tz = tzSign * (1.9 + Math.random() * 1.35);
     } else if (key === 'drive' || key === 'push') {

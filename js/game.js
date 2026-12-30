@@ -12,11 +12,11 @@ import {
   stepShuttle3D,
   simulate3D,
   solveShot3D,
-} from './physics.js?v=24';
-import { Player3D, KITS, SW } from './player.js?v=24';
-import { AIController3D, BOT_ROSTER, DIFF_TIERS } from './ai.js?v=24';
-import { Sound } from './audio.js?v=24';
-import { computePlayerMods, normalizeStats, STAT_PRESETS } from './stats.js?v=24';
+} from './physics.js?v=25';
+import { Player3D, KITS, SW } from './player.js?v=25';
+import { AIController3D, BOT_ROSTER, DIFF_TIERS } from './ai.js?v=25';
+import { Sound } from './audio.js?v=25';
+import { computePlayerMods, normalizeStats, STAT_PRESETS } from './stats.js?v=25';
 
 export const TRAIN_DRILLS = [
   { id: 'smash', name: 'Đập cầu & Nhảy đập', icon: '⚡', desc: 'HLV nâng cầu cao để bạn căn nhảy đập & gồng % lực xuống 2 góc sân.' },
@@ -147,7 +147,10 @@ export class Game3D {
     this.serveHeight = 1.082;
     this.aimX = 0;
     this.aimZ = -4.2;
-    this.fx = { rings: [], marks: [], texts: [], shake: 0, netWobble: 0, trailReset: 0 };
+    this.fx = {
+      rings: [], marks: [], texts: [], shake: 0, netWobble: 0, trailReset: 0,
+      crowd: { energy: 0.08, timer: 0, mode: 'idle', bpm: 132, phase: 0 },
+    };
     this.input = {
       moveX: 0, moveZ: 0, jump: false, swing: null, swingAge: 0, heldSwing: null,
       chargePct: 0.65, chargeActive: false, chargeStart: 0,
@@ -232,6 +235,34 @@ export class Game3D {
   get wearMul() { return wearToDragMul(this.shuttleWear); }
   get tier() { return DIFF_TIERS[this.settings.diff] || DIFF_TIERS.easy; }
   sfx(name, v) { Sound.play(name, v); }
+
+  triggerCrowd(mode = 'cheer', intensity = 0.85, dur = 2.0) {
+    if (!this.fx.crowd) {
+      this.fx.crowd = { energy: 0.08, timer: 0, mode: 'idle', bpm: 132, phase: 0 };
+    }
+    const c = this.fx.crowd;
+    const bpmMap = { tension: 124, gasp: 150, cheer: 144, roar: 172 };
+    const rank = { idle: 0, tension: 1, gasp: 2, cheer: 3, roar: 4 };
+    if ((rank[mode] || 0) >= (rank[c.mode] || 0) || c.timer <= 0.1) {
+      c.mode = mode;
+      c.bpm = bpmMap[mode] || 140;
+    }
+    c.timer = Math.max(c.timer, dur);
+    c.energy = Math.max(c.energy, clamp(intensity, 0.15, 1.0));
+  }
+
+  updateCrowdFx(dt) {
+    if (!this.fx.crowd) return;
+    const c = this.fx.crowd;
+    c.phase += dt * ((c.bpm || 132) / 60) * Math.PI * 2;
+    if (c.timer > 0) {
+      c.timer = Math.max(0, c.timer - dt);
+      if (c.timer === 0) c.mode = 'idle';
+    } else {
+      c.energy = Math.max(0.08, c.energy - dt * 0.45);
+      if (c.energy <= 0.14) c.mode = 'idle';
+    }
+  }
 
   resetRallyStats() {
     this.rallyMaxSpeed = 0;
@@ -525,6 +556,7 @@ export class Game3D {
     this.rallyEffort = 0;
     this.lastEffortZone = { x: 0, z: 1.8 };
     this.pendingMop = false;
+    this.fx.crowd = { energy: 0.08, timer: 0, mode: 'idle', bpm: 132, phase: 0 };
     this.ui.onCutscene && this.ui.onCutscene(this, null);
     this.applyProfile();
     this.players[0].stamina = 100;
@@ -660,6 +692,7 @@ export class Game3D {
     }
     if (!this.demo && (this.isGamePoint(0) || this.isGamePoint(1) || (this.score[0] >= this.settings.points - 1 && this.score[1] >= this.settings.points - 1))) {
       this.sfx('crowd_tension');
+      this.triggerCrowd('tension', 0.58, 2.2);
     }
   }
 
@@ -858,6 +891,7 @@ export class Game3D {
 
   update(dt) {
     if (this.replaying) {
+      this.updateCrowdFx(dt);
       const frames = this.replayClip ? this.replayClip.frames : this.lastRallyFrames;
       if (!frames || !frames.length) {
         this.stopReplay();
@@ -1205,6 +1239,7 @@ export class Game3D {
     this.fx.trailReset++;
     if (clip && !this.demo) {
       this.sfx(clip.rating >= 75 ? 'crowd_roar' : 'crowd_cheer', 0.72);
+      this.triggerCrowd('roar', 0.95, 3.2);
     }
     this.ui.onReplay && this.ui.onReplay(this, true, { clip, auto, inReel, synced: this.online.syncedReplay });
   }
@@ -1478,7 +1513,8 @@ export class Game3D {
     sw.shotKey = key;
     sw.jumpKind = Math.hypot(p.vx, p.vz) > 1.3 ? 'scissor' : 'china';
     this.isServeShot = false;
-    const speed = this.launch(p, key, sh.x, sh.y, sh.z, tx, tz, q, sigma, jump, charge);
+    const launchZ = p.side === 0 ? Math.max(0.04, sh.z) : Math.min(-0.04, sh.z);
+    const speed = this.launch(p, key, sh.x, sh.y, launchZ, tx, tz, q, sigma, jump, charge);
     // Khóa điểm tiếp xúc 3D thực tế & vector hướng bay để mặt vợt trùng tuyệt đối phương tiếp tuyến cầu rời vợt
     sw.contact = { x: sh.x, y: sh.y, z: sh.z };
     const lSpd = Math.hypot(sh.vx, sh.vy, sh.vz) || 1;
@@ -1518,7 +1554,10 @@ export class Game3D {
       st.smash++;
       st.fastest = Math.max(st.fastest, kmh);
       this.sfx('smash');
-      if (!this.demo && (jump || kmh >= 245)) this.sfx('crowd_gasp', 1.1);
+      if (!this.demo && (jump || kmh >= 235)) {
+        this.sfx('crowd_gasp', 1.1);
+        this.triggerCrowd('gasp', 0.85, 1.5);
+      }
       this.fx.shake = Math.max(this.fx.shake, jump ? 0.95 : 0.65);
       this.fx.rings.push({ x: sh.x, y: sh.y, z: sh.z, r: 0.14, life: 0.45, max: 0.45, color: '#fde68a' });
       this.fx.texts.push({ x: sh.x, y: sh.y + 0.5, z: sh.z, str: `${jump ? 'NHẢY ĐẬP ' : ''}${kmh} km/h${chLabel}`, color: '#fb923c', life: 1.0, max: 1.0 });
@@ -1532,8 +1571,9 @@ export class Game3D {
       const power = key === 'clear' || key === 'lift' ? 0.65 : 0.3;
       this.sfx(power > 0.5 ? 'hit' : 'soft', power);
     }
-    if (!this.demo && (this.rally === 8 || this.rally === 14)) {
+    if (!this.demo && (this.rally === 8 || this.rally === 12 || this.rally === 16)) {
       this.sfx('crowd_gasp', 0.9);
+      this.triggerCrowd('gasp', 0.78, 1.6);
     }
 
     if (this.isLocalHuman(p) && !isSmash && key !== 'netCross' && key !== 'drive') {
@@ -1548,23 +1588,33 @@ export class Game3D {
 
   launch(p, key, x0, y0, z0, tx, tz, q, sigma, jump, charge = 0.65) {
     const spec = SHOTS[key];
-    const isAiNetPro = !this.isHuman(p) && (key === 'net' || key === 'netCross') &&
-      (this.ai[p.side].level === 'hard' || this.ai[p.side].level === 'normal');
     const aiLevel = this.ai[p.side].level;
-    const jitScale = isAiNetPro ? (aiLevel === 'hard' ? 0.35 : 0.65) : 1.0;
+    const isAiNetPro = !this.isHuman(p) && (key === 'net' || key === 'netCross') &&
+      (aiLevel === 'hard' || aiLevel === 'normal');
+    const isAiSmashIn = !this.isHuman(p) && (key === 'smash' || key === 'kill') &&
+      (aiLevel === 'hard' || aiLevel === 'normal') &&
+      Math.abs(tx) <= PH.SINGLES_HALF_W && Math.abs(tz) <= PH.HALF_L;
+    const jitScale = isAiNetPro ? (aiLevel === 'hard' ? 0.35 : 0.65)
+      : isAiSmashIn ? (aiLevel === 'hard' ? 0.42 : 0.68)
+        : 1.0;
     const jitterX = randn() * sigma * 0.42 * jitScale;
     const jitterZ = randn() * sigma * 0.58 * jitScale;
     let aimX = clamp(tx + jitterX, -3.2, 3.2);
     if (isAiNetPro && Math.abs(tx) <= PH.SINGLES_HALF_W) {
       aimX = clamp(aimX, -PH.SINGLES_HALF_W + 0.08, PH.SINGLES_HALF_W - 0.08);
+    } else if (isAiSmashIn) {
+      aimX = clamp(aimX, -PH.SINGLES_HALF_W + 0.10, PH.SINGLES_HALF_W - 0.10);
     }
     const minNetZ = isAiNetPro ? 0.68 : 0.52;
-    const aimZ = p.side === 0 ? clamp(tz + jitterZ, -7.25, -minNetZ) : clamp(tz + jitterZ, minNetZ, 7.25);
+    let aimZ = p.side === 0 ? clamp(tz + jitterZ, -7.25, -minNetZ) : clamp(tz + jitterZ, minNetZ, 7.25);
+    if (isAiSmashIn) {
+      aimZ = p.side === 0 ? clamp(aimZ, -PH.HALF_L + 0.25, -minNetZ) : clamp(aimZ, minNetZ, PH.HALF_L - 0.25);
+    }
 
     const qPower = clamp(q * (p.powerMul || 1.0), 0.25, 1.15);
     const sol = solveShot3D(x0, y0, z0, aimX, aimZ, spec, this.wearMul, qPower, jump, charge);
     const err = 1 - q;
-    let sc = 1 + randn() * err * (isAiNetPro ? (aiLevel === 'hard' ? 0.004 : 0.010) : 0.02);
+    let sc = 1 + randn() * err * (isAiNetPro ? (aiLevel === 'hard' ? 0.004 : 0.010) : isAiSmashIn ? (aiLevel === 'hard' ? 0.006 : 0.012) : 0.02);
     if (isAiNetPro && sol.clear < 0.08) sc = Math.max(0.996, sc);
     const vx = sol.vx * sc;
     const vy = sol.vy * sc;
@@ -1632,7 +1682,10 @@ export class Game3D {
           this.rallyNetCord = true;
           this.rallyPeakIdx = this.replayFrames.length;
           this.sfx('net');
-          if (!this.demo) this.sfx('crowd_gasp', 0.95);
+          if (!this.demo) {
+            this.sfx('crowd_gasp', 0.95);
+            this.triggerCrowd('gasp', 0.82, 1.5);
+          }
           this.fx.netWobble = 1.0;
           this.fx.texts.push({ x: xc, y: 2.15, z: 0, str: 'Chạm mép lưới!', color: '#e2e8f0', life: 0.9, max: 0.9 });
           this.recomputePath();
@@ -1691,6 +1744,7 @@ export class Game3D {
         tr.bestStreak = Math.max(tr.bestStreak, tr.streak);
         tr.lastMsg = tr.drillId === 'serve' ? 'Giao cầu hợp lệ chuẩn BWF!' : 'Chuẩn mục tiêu!';
         this.sfx('cheer', 0.75);
+        this.triggerCrowd('cheer', 0.68, 1.4);
         this.fx.texts.push({ x, y: 1.4, z, str: '🎯 CHUẨN MỤC TIÊU!', color: '#4ade80', life: 1.0, max: 1.0 });
       } else {
         tr.streak = 0;
@@ -1785,11 +1839,11 @@ export class Game3D {
     else if (reason === 'in') crowdTier = 'base';
 
     if (!this.demo) {
-      if (crowdTier === 'roar_match') this.sfx('crowd_roar', 1.35);
-      else if (crowdTier === 'roar_game') this.sfx('crowd_roar', 1.15);
-      else if (crowdTier === 'roar') this.sfx('crowd_roar', 1.0);
-      else if (crowdTier === 'cheer') this.sfx('crowd_cheer', 1.0);
-      else if (crowdTier === 'base') this.sfx('cheer', 0.85);
+      if (crowdTier === 'roar_match') { this.sfx('crowd_roar', 1.35); this.triggerCrowd('roar', 1.0, 3.8); }
+      else if (crowdTier === 'roar_game') { this.sfx('crowd_roar', 1.15); this.triggerCrowd('roar', 1.0, 3.5); }
+      else if (crowdTier === 'roar') { this.sfx('crowd_roar', 1.0); this.triggerCrowd('roar', 1.0, 3.5); }
+      else if (crowdTier === 'cheer') { this.sfx('crowd_cheer', 1.0); this.triggerCrowd('cheer', 0.88, 2.4); }
+      else if (crowdTier === 'base') { this.sfx('cheer', 0.85); this.triggerCrowd('cheer', 0.68, 1.7); }
       else this.sfx('point');
     } else {
       this.sfx('point');
@@ -1840,6 +1894,7 @@ export class Game3D {
       this.server = c.trueWinner;
       this.fx.marks.push({ x: c.x, z: c.z, ok: c.trueReason === 'in', life: 2.2 });
       this.sfx('crowd_roar', 1.1);
+      this.triggerCrowd('roar', 1.0, 2.8);
       this.ui.onIRS && this.ui.onIRS(this, 'overturn', c);
     } else {
       this.irs[0] = Math.max(0, this.irs[0] - 1);
@@ -2142,6 +2197,7 @@ export class Game3D {
       const isSmash = data.key === 'smash' || data.key === 'kill';
       if (isSmash) {
         this.sfx('smash');
+        if (data.jump || data.kmh >= 235) this.triggerCrowd('gasp', 0.85, 1.5);
         this.fx.shake = Math.max(this.fx.shake, data.jump ? 0.95 : 0.65);
         this.fx.rings.push({ x: data.x, y: data.y, z: data.z, r: 0.14, life: 0.45, max: 0.45, color: '#fde68a' });
         this.fx.texts.push({ x: data.x, y: data.y + 0.5, z: data.z, str: `${data.jump ? 'NHẢY ĐẬP ' : ''}${data.kmh} km/h`, color: '#fb923c', life: 1.0, max: 1.0 });
@@ -2170,11 +2226,11 @@ export class Game3D {
       const winner = this.players[data.winnerSide] || this.players[0];
       this.evaluateHighlight(winner, data.reason, data.gameWon, data.matchWon, 1);
       const tier = data.crowdTier;
-      if (tier === 'roar_match' || data.matchWon) this.sfx('crowd_roar', 1.35);
-      else if (tier === 'roar_game' || data.gameWon) this.sfx('crowd_roar', 1.15);
-      else if (tier === 'roar') this.sfx('crowd_roar', 1.0);
-      else if (tier === 'cheer') this.sfx('crowd_cheer', 1.0);
-      else if (tier === 'base' || data.reason === 'in') this.sfx('cheer', 0.85);
+      if (tier === 'roar_match' || data.matchWon) { this.sfx('crowd_roar', 1.35); this.triggerCrowd('roar', 1.0, 3.8); }
+      else if (tier === 'roar_game' || data.gameWon) { this.sfx('crowd_roar', 1.15); this.triggerCrowd('roar', 1.0, 3.5); }
+      else if (tier === 'roar') { this.sfx('crowd_roar', 1.0); this.triggerCrowd('roar', 1.0, 3.5); }
+      else if (tier === 'cheer') { this.sfx('crowd_cheer', 1.0); this.triggerCrowd('cheer', 0.88, 2.4); }
+      else if (tier === 'base' || data.reason === 'in') { this.sfx('cheer', 0.85); this.triggerCrowd('cheer', 0.68, 1.7); }
       else this.sfx('point');
       this.ui.onPoint && this.ui.onPoint(this, winner, data.reason, data.gameWon, data.matchWon);
       this.ui.onScore && this.ui.onScore(this);
@@ -2205,5 +2261,6 @@ export class Game3D {
     fx.texts = fx.texts.filter((t) => t.life > 0);
     fx.shake = Math.max(0, fx.shake - dt * 3.2);
     fx.netWobble = Math.max(0, fx.netWobble - dt * 2.5);
+    this.updateCrowdFx(dt);
   }
 }
