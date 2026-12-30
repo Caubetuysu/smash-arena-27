@@ -1107,3 +1107,156 @@ kbd {
   .vs-badge { width: 46px; height: 46px; font-size: 16px; }
   .intro-logo-img { width: min(210px, 46vh); border-radius: 20px; }
 }
+
+/* ============================================================
+   v27: 4-TAB SETTINGS (BADMINTON 27), TOURNAMENT & FPS BADGE
+   ============================================================ */
+
+.fps-badge {
+  position: fixed; top: 14px; left: 372px; z-index: 48; pointer-events: none;
+  padding: 4px 9px; border-radius: 8px; font-size: 11px; font-weight: 800;
+  font-variant-numeric: tabular-nums; letter-spacing: .04em;
+  background: rgba(5, 12, 24, 0.86); border: 1px solid rgba(83, 242, 163, 0.48); color: #86efac;
+}
+
+.quick-nav {
+  grid-template-columns: repeat(4, 1fr);
+}
+.quick-nav .qnav-btn { font-size: 11px; padding: 7px 3px; gap: 3px; }
+
+.hub-card.tourn {
+  border-color: rgba(168, 85, 247, 0.50);
+  background: linear-gradient(135deg, rgba(88, 28, 135, 0.42), rgba(15, 23, 42, 0.90));
+}
+
+/* Màn Tạo Giải Đấu (Tournament) */
+.tourn-mode-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.tourn-mode-card {
+  text-align: left; padding: 8px 9px; border-radius: 11px;
+  background: rgba(12, 20, 36, 0.72); border: 1px solid rgba(255,255,255,0.14);
+  display: flex; flex-direction: column; gap: 3px; transition: border-color .15s, background .15s;
+}
+.tourn-mode-card:hover { background: rgba(24, 38, 62, 0.84); }
+.tourn-mode-card.on {
+  border-color: #c084fc; background: rgba(88, 28, 135, 0.44);
+  box-shadow: inset 0 0 0 1px rgba(192, 132, 252, 0.42);
+}
+.tm-ico { font-size: 18px; line-height: 1.1; }
+.tm-name { font-size: 11px; font-weight: 800; color: #f8fafc; line-height: 1.15; }
+.tm-desc { font-size: 9px; color: #cbd5e1; line-height: 1.25; }
+
+.tourn-header {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  padding: 8px 11px; border-radius: 11px;
+  background: rgba(88, 28, 135, 0.28); border: 1px solid rgba(192, 132, 252, 0.45);
+}
+.tourn-header b { font-size: 13px; color: #f5d0fe; display: block; }
+.tourn-header small { font-size: 10px; color: #e2e8f0; }
+.tourn-pill {
+  padding: 3px 8px; border-radius: 99px; font-size: 10px; font-weight: 800;
+  background: rgba(83, 242, 163, 0.18); border: 1px solid rgba(83, 242, 163, 0.45); color: #86efac;
+  white-space: nowrap;
+}
+.tourn-pill.done { background: rgba(250, 204, 21, 0.2); border-color: rgba(250, 204, 21, 0.6); color: #fde047; }
+.tourn-pill.out { background: rgba(248, 113, 113, 0.2); border-color: rgba(248, 113, 113, 0.6); color: #fca5a5; }
+
+.tourn-board {
+  display: flex; flex-direction: column; gap: 7px; max-height: 256px; overflow-y: auto; padding-right: 3px;
+}
+.tr-round-lbl { font-size: 10px; font-weight: 900; color: #c084fc; letter-spacing: .06em; text-transform: uppercase; margin-top: 2px; }
+.tr-match {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  padding: 6px 9px; border-radius: 9px; font-size: 11px;
+  background: rgba(12, 20, 36, 0.78); border: 1px solid rgba(255,255,255,0.12);
+}
+.tr-match.mine { border-color: rgba(83, 242, 163, 0.55); background: rgba(6, 78, 59, 0.30); }
+.tr-match .w { color: #86efac; font-weight: 800; }
+.tr-match .sc { font-weight: 900; color: #fde047; font-variant-numeric: tabular-nums; flex: none; }
+
+.tr-table { width: 100%; border-collapse: collapse; font-size: 10.5px; }
+.tr-table th { text-align: left; padding: 4px 6px; color: #94a3b8; font-weight: 700; border-bottom: 1px solid rgba(255,255,255,0.12); }
+.tr-table td { padding: 5px 6px; border-bottom: 1px solid rgba(255,255,255,0.06); color: #e2e8f0; font-variant-numeric: tabular-nums; }
+.tr-table tr.me td { color: #86efac; font-weight: 800; background: rgba(6, 78, 59, 0.25); }
+
+.tr-ladder { display: flex; flex-direction: column; gap: 5px; }
+.tr-stage {
+  display: grid; grid-template-columns: auto 1fr auto auto; gap: 8px; align-items: center;
+  padding: 7px 10px; border-radius: 10px; font-size: 11px;
+  background: rgba(12, 20, 36, 0.74); border: 1px solid rgba(255,255,255,0.12);
+}
+.tr-stage.cur { border-color: #facc15; background: rgba(113, 63, 18, 0.35); }
+.tr-stage.ok { border-color: #4ade80; opacity: 0.85; }
+.tr-stage-num { font-size: 10px; font-weight: 900; color: #fde047; padding: 2px 6px; border-radius: 5px; background: rgba(250,204,21,0.14); }
+.tr-stage-rw { font-size: 10px; font-weight: 800; color: #fde68a; }
+.tourn-actions { display: grid; grid-template-columns: 1fr auto; gap: 7px; }
+
+/* Màn Cài đặt 4 Tab phong cách Badminton 27 (MN.mp4) */
+.menu-panel.is-settings { width: min(690px, 95vw); }
+.set-tabs {
+  display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; padding: 3px;
+  border-radius: 11px; background: rgba(2, 6, 23, 0.56); border: 1px solid rgba(255,255,255,0.14);
+}
+.set-tab {
+  padding: 7px 6px; border-radius: 8px; font-size: 11.5px; font-weight: 800; color: #94a3b8;
+  display: flex; align-items: center; justify-content: center; gap: 5px; transition: .15s;
+}
+.set-tab:hover { color: #f8fafc; background: rgba(255,255,255,0.06); }
+.set-tab.on {
+  color: #052e16;
+  background: linear-gradient(135deg, #6ef7b2, #38bdf8);
+  box-shadow: 0 3px 10px rgba(83, 242, 163, 0.25);
+}
+.set-body {
+  display: grid; grid-template-columns: 1.28fr 0.92fr; gap: 10px; align-items: stretch;
+}
+.set-left { display: flex; flex-direction: column; gap: 6px; }
+.set-pane { display: flex; flex-direction: column; gap: 6px; }
+.set-row {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  padding: 8px 10px; border-radius: 10px;
+  background: rgba(12, 20, 36, 0.72); border: 1px solid rgba(255,255,255,0.12);
+}
+.set-row-lbl { font-size: 12px; font-weight: 700; color: #e2e8f0; }
+.set-row-lbl small { display: block; font-size: 9.5px; font-weight: 500; color: #94a3b8; }
+.set-row .seg { min-width: 154px; padding: 2px; }
+.set-row .seg button { font-size: 10.5px; padding: 5px 6px; }
+.set-row .switch span { display: none; }
+.set-row .switch.show-lbl span { display: inline; font-size: 9.5px; font-weight: 800; color: #cbd5e1; }
+
+.set-preview {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px;
+  padding: 12px; border-radius: 12px; text-align: center;
+  background: radial-gradient(circle at 50% 35%, rgba(56, 189, 248, 0.14), rgba(4, 10, 22, 0.78));
+  border: 1px solid rgba(83, 242, 163, 0.30);
+}
+.set-preview svg { max-width: 100%; height: auto; }
+.set-preview b { font-size: 12.5px; color: #53f2a3; letter-spacing: .04em; text-transform: uppercase; }
+.set-preview p { font-size: 10.5px; color: #cbd5e1; line-height: 1.38; }
+
+.action-cluster.layout-wide { width: 256px; right: 26px; bottom: 58px; }
+.action-cluster.layout-wide .act-btn.mid { right: 122px; }
+.action-cluster.layout-wide .act-btn.soft { right: 154px; }
+
+/* Mobile & Landscape 844x390 */
+@media (max-width: 820px) {
+  .set-body { grid-template-columns: 1fr; }
+  .set-preview { display: none; }
+  .tourn-mode-grid { grid-template-columns: 1fr; }
+}
+@media (max-height: 520px), (max-width: 920px) and (orientation: landscape) {
+  .panel.menu-panel.is-settings { width: min(670px, 95vw); }
+  .quick-nav .qnav-btn { font-size: 10px; padding: 5px 2px; }
+  .set-tab { padding: 5px 4px; font-size: 10px; }
+  .set-body { grid-template-columns: 1.35fr 0.85fr; gap: 7px; }
+  .set-preview { display: flex; padding: 8px; gap: 4px; }
+  .set-preview svg { max-height: 92px; }
+  .set-preview p { font-size: 9px; }
+  .set-row { padding: 5px 8px; }
+  .set-row-lbl { font-size: 10.5px; }
+  .set-row-lbl small { display: none; }
+  .tourn-mode-grid { grid-template-columns: repeat(3, 1fr); gap: 5px; }
+  .tourn-mode-card { padding: 6px 7px; }
+  .tm-desc { display: none; }
+  .tourn-board { max-height: 146px; }
+  .fps-badge { top: auto; bottom: 4px; left: 8px; font-size: 9px; padding: 2px 6px; }
+}

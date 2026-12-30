@@ -1,5 +1,5 @@
 'use strict';
-import { PH, clamp, lerp, stepShuttle3D } from './physics.js?v=26';
+import { PH, clamp, lerp, stepShuttle3D } from './physics.js?v=27';
 
 /* ============================================================
    Vận động viên 3D: chuyển động sân, chiều cao, thể lực & độ mỏi
@@ -99,6 +99,10 @@ export class Player3D {
       lx = lerp(0.55, 0.3, Math.min(1, p));
       ly = p < 1 ? lerp(0.45, 0.94, p) : lerp(0.94, -0.1, (p - 1) / 0.4);
       lz = p < 1 ? lerp(-0.18, 0.42, p) : lerp(0.42, 0.65, (p - 1) / 0.4);
+    } else if (fam === 'backOver') {
+      lx = lerp(0.18, -0.68, Math.min(1, p));
+      ly = p < 1 ? lerp(0.42, 0.88, p) : lerp(0.88, -0.06, (p - 1) / 0.4);
+      lz = p < 1 ? lerp(-0.16, 0.36, p) : lerp(0.36, 0.58, (p - 1) / 0.4);
     } else if (fam === 'forehand') {
       lx = p < 1 ? lerp(0.85, 0.72, p) : lerp(0.72, 0.05, (p - 1) / 0.4);
       ly = lerp(0.05, 0.18, Math.min(1, p));
@@ -180,18 +184,23 @@ export class Player3D {
       tc = clamp(0.15 / swMul, 0.09, 0.22);
     }
 
+    const hs = this.heightScale || 1;
+    const isBackhand = !serve && lx < -0.18 * hs;
     let fam;
     if (serve) fam = 'under';
-    else if (intent === 'drive') fam = lx >= -0.1 ? 'forehand' : 'backhand';
-    else if (intent === 'netCross') fam = ly < 0.1 ? 'under' : (lx >= -0.1 ? 'forehand' : 'backhand');
-    else if (ly > 0.32) fam = 'over';
+    else if (intent === 'drive') fam = lx >= -0.14 * hs ? 'forehand' : 'backhand';
+    else if (intent === 'netCross') fam = ly < 0.1 ? 'under' : (lx >= -0.14 * hs ? 'forehand' : 'backhand');
+    else if (ly > 0.32) fam = lx < -0.22 * hs ? 'backOver' : 'over';
     else if (ly < -0.32) fam = 'under';
-    else fam = lx >= -0.14 ? 'forehand' : 'backhand';
+    else fam = lx >= -0.14 * hs ? 'forehand' : 'backhand';
 
     const distXZ = Math.hypot(lx, lz);
+    const reachRatio = clamp(distXZ / (1.58 * hs), 0, 1.25);
+    const farStretch = !serve && distXZ > 1.08 * hs;
+    const lungeMax = farStretch ? 1.18 : 1.12;
     const lungeTarget = fam === 'under'
-      ? clamp(Math.max(0.38, (distXZ - 0.55) * 0.92), 0.38, 1.12)
-      : (distXZ > 0.85 ? clamp((distXZ - 0.58) * 0.92, 0, 1.12) : 0);
+      ? clamp(Math.max(0.38, (distXZ - 0.52) * 0.96), 0.38, lungeMax)
+      : (distXZ > 0.82 ? clamp((distXZ - 0.55) * 0.96, 0, lungeMax) : 0);
     const jumpKind = Math.hypot(this.vx, this.vz) > 1.3 ? 'scissor' : 'china';
     this.swing = {
       fam,
@@ -203,7 +212,10 @@ export class Player3D {
       hit: false,
       missed: false,
       whoosh: false,
-      sideSign: lx >= -0.1 ? 1 : -1,
+      backhand: isBackhand,
+      farStretch,
+      reachRatio,
+      sideSign: lx >= -0.14 * hs ? 1 : -1,
       lungeTarget,
       aimYaw: 0,
       shotKey: '',
@@ -227,12 +239,16 @@ export class Player3D {
       return {
         active: false, fam: 'idle', phase: 'idle', u: 0, sideSign: 1,
         aimYaw: 0, shotKey: '', jumpKind: 'scissor', contact: null, launchDir: null,
+        backhand: false, farStretch: false, reachRatio: 0,
       };
     }
     const { t, tc, fam, sideSign } = sw;
     const aimYaw = Number.isFinite(sw.aimYaw) ? sw.aimYaw : 0;
     const shotKey = sw.shotKey || '';
     const jumpKind = sw.jumpKind || 'scissor';
+    const backhand = !!sw.backhand;
+    const farStretch = !!sw.farStretch;
+    const reachRatio = Number.isFinite(sw.reachRatio) ? sw.reachRatio : 0;
     const contact = sw.contact && Number.isFinite(sw.contact.x) && Number.isFinite(sw.contact.y) && Number.isFinite(sw.contact.z)
       ? { x: sw.contact.x, y: sw.contact.y, z: sw.contact.z }
       : null;
@@ -241,10 +257,10 @@ export class Player3D {
       : null;
     const strDur = Math.min(SW.STRIKE, tc * 0.6);
     const windEnd = Math.max(0.01, tc - strDur);
-    if (t < windEnd) return { active: true, fam, phase: 'wind', u: clamp(t / windEnd, 0, 1), sideSign, aimYaw, shotKey, jumpKind, contact, launchDir };
-    if (t < tc) return { active: true, fam, phase: 'strike', u: clamp((t - windEnd) / strDur, 0, 1), sideSign, aimYaw, shotKey, jumpKind, contact, launchDir };
-    if (t < tc + SW.FOLLOW) return { active: true, fam, phase: 'follow', u: clamp((t - tc) / SW.FOLLOW, 0, 1), sideSign, aimYaw, shotKey, jumpKind, contact, launchDir };
-    return { active: true, fam, phase: 'recover', u: clamp((t - tc - SW.FOLLOW) / SW.RECOVER, 0, 1), sideSign, aimYaw, shotKey, jumpKind, contact, launchDir };
+    if (t < windEnd) return { active: true, fam, phase: 'wind', u: clamp(t / windEnd, 0, 1), sideSign, aimYaw, shotKey, jumpKind, contact, launchDir, backhand, farStretch, reachRatio };
+    if (t < tc) return { active: true, fam, phase: 'strike', u: clamp((t - windEnd) / strDur, 0, 1), sideSign, aimYaw, shotKey, jumpKind, contact, launchDir, backhand, farStretch, reachRatio };
+    if (t < tc + SW.FOLLOW) return { active: true, fam, phase: 'follow', u: clamp((t - tc) / SW.FOLLOW, 0, 1), sideSign, aimYaw, shotKey, jumpKind, contact, launchDir, backhand, farStretch, reachRatio };
+    return { active: true, fam, phase: 'recover', u: clamp((t - tc - SW.FOLLOW) / SW.RECOVER, 0, 1), sideSign, aimYaw, shotKey, jumpKind, contact, launchDir, backhand, farStretch, reachRatio };
   }
 
   update(dt) {

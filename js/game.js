@@ -12,12 +12,12 @@ import {
   stepShuttle3D,
   simulate3D,
   solveShot3D,
-} from './physics.js?v=26';
-import { Player3D, KITS, SW } from './player.js?v=26';
-import { AIController3D, BOT_ROSTER, DIFF_TIERS } from './ai.js?v=26';
-import { Sound } from './audio.js?v=26';
-import { computePlayerMods, computeEffectiveStats, normalizeStats, STAT_PRESETS } from './stats.js?v=26';
-import { getRacket, getShoe, BOT_LOADOUTS, STARTER_COINS, STARTER_OWNED_RACKETS, STARTER_OWNED_SHOES } from './equipment.js?v=26';
+} from './physics.js?v=27';
+import { Player3D, KITS, SW } from './player.js?v=27';
+import { AIController3D, BOT_ROSTER, DIFF_TIERS } from './ai.js?v=27';
+import { Sound } from './audio.js?v=27';
+import { computePlayerMods, computeEffectiveStats, normalizeStats, STAT_PRESETS } from './stats.js?v=27';
+import { getRacket, getShoe, BOT_LOADOUTS, STARTER_COINS, STARTER_OWNED_RACKETS, STARTER_OWNED_SHOES } from './equipment.js?v=27';
 
 export const TRAIN_DRILLS = [
   { id: 'smash', name: 'Đập cầu & Nhảy đập', icon: '⚡', desc: 'HLV nâng cầu cao để bạn căn nhảy đập & gồng % lực xuống 2 góc sân.' },
@@ -124,6 +124,13 @@ export class Game3D {
       assist: false,
       autoHighlight: true,
       camera: 'broadcast',
+      reachZone: true,
+      showFps: false,
+      cutscenes: true,
+      crowdAudio: true,
+      vibrate: false,
+      joyMode: 'fixed',
+      btnLayout: 'default',
       playerStats: { ...STAT_PRESETS[0].stats },
       racketId: 'drivex12',
       shoeId: 'pc65z4',
@@ -133,6 +140,7 @@ export class Game3D {
     };
     this.pendingMatchOver = false;
     this.lastMatchReward = 0;
+    this.lastHitAt = 0;
     this.players = [
       new Player3D(0, { name: this.settings.playerName, country: 'VN', kit: KITS.red, maxSpeed: 5.65 }),
       new Player3D(1, { name: BOT_ROSTER.lindan.name, country: BOT_ROSTER.lindan.country, kit: BOT_ROSTER.lindan.kit }),
@@ -632,6 +640,14 @@ export class Game3D {
 
   startCutscene(type, meta = {}) {
     if (this.demo || this.online.active || this.replaying || this.irsActive) return false;
+    if (this.settings.cutscenes === false) {
+      if (type === 'postmatch' && this.pendingMatchOver) {
+        this.pendingMatchOver = false;
+        this.state = 'over';
+        this.ui.onMatchOver && this.ui.onMatchOver(this);
+      }
+      return false;
+    }
     if (type === 'shuttle') {
       this.cutscene = {
         type: 'shuttle',
@@ -1454,9 +1470,12 @@ export class Game3D {
       const dy = Math.abs(sh.y - (p.y + 1.38 * hs));
       const rp = p.getRacketWorldPos();
       const rd = Math.hypot(rp.x - sh.x, rp.y - sh.y, rp.z - sh.z);
-      const maxRd = 0.94 * hs + bonus * 0.5;
-      const maxH = 1.34 * hs + bonus * 0.55;
-      if (rd < maxRd || (horiz < maxH && dy < 1.58 * hs + bonus * 0.35 && sh.y <= p.y + 3.0 * hs)) {
+      const fatReach = clamp(0.88 + 0.12 * ((p.stamina ?? 100) / 100), 0.88, 1.0);
+      const maxRd = (0.98 * hs) * fatReach + bonus * 0.5;
+      const maxH = (1.48 * hs) * fatReach + bonus * 0.55;
+      if (rd < maxRd || (horiz < maxH && dy < 1.62 * hs + bonus * 0.35 && sh.y <= p.y + 3.04 * hs)) {
+        sw.reachRatio = clamp(horiz / (maxH || 1), 0, 1.15);
+        sw.farStretch = horiz > 1.16 * hs * fatReach;
         sw.hit = true;
         this.doHit(p, sw, Math.min(rd, horiz * 0.65));
       }
@@ -1509,12 +1528,15 @@ export class Game3D {
     const fam = sw.fam;
     const intent = sw.intent;
     const timingQ = clamp(1 - Math.abs(sw.t - sw.tc) / 0.095, 0.25, 1);
-    const q = clamp(1 - d / 1.25, 0, 1) * 0.65 + timingQ * 0.35;
+    const farStretch = !!sw.farStretch;
+    const isBackhand = !!sw.backhand || fam === 'backOver' || fam === 'backhand';
+    let q = clamp(1 - d / 1.25, 0, 1) * 0.65 + timingQ * 0.35;
+    if (farStretch) q *= 0.84;
     const human = this.isHuman(p);
     const distNet = Math.abs(sh.z);
     let sigma;
     if (human) {
-      sigma = Math.max(0.02, 0.035 + (1 - q) * 0.16 + (p.controlSigma || 0));
+      sigma = Math.max(0.02, 0.035 + (1 - q) * 0.16 + (p.controlSigma || 0) + (farStretch ? 0.04 : 0));
     } else {
       const aiCtrl = this.ai[p.side];
       const shortSigMul = distNet < 3.0
@@ -1531,7 +1553,7 @@ export class Game3D {
       if (H > PH.NET_H + 0.22 && distNet < 2.2) key = 'kill';
       else if (H < 1.05 && distNet < 2.7) key = 'push';
       else key = 'drive';
-    } else if (fam === 'over') {
+    } else if (fam === 'over' || fam === 'backOver') {
       key = intent === 'attack' && H > 1.85 ? 'smash' : intent === 'soft' ? 'drop' : 'clear';
     } else if (fam === 'forehand' || fam === 'backhand') {
       if (intent === 'attack') key = H > PH.NET_H + 0.18 && distNet < 2.2 ? 'kill' : 'drive';
@@ -1545,6 +1567,13 @@ export class Game3D {
         const pushSide = this.isLocalHuman(p) ? this.input.moveX : (this.online.active && p.side === 1 ? this.online.remoteInput.moveX : 0);
         key = distNet < 2.8 && Math.abs(pushSide) > 0.3 ? 'netCross' : (distNet < 2.6 ? 'net' : 'drop');
       } else key = 'lift';
+    }
+
+    // Logic vật lý thực tế cho pha với cầu xa: không thể tung smash tối đa khi mất trụ
+    let downgradedFar = false;
+    if (farStretch && key === 'smash' && (H < 2.02 || (sw.reachRatio || 0) > 0.88)) {
+      key = distNet < 3.6 ? 'drive' : 'clear';
+      downgradedFar = true;
     }
 
     let tx, tz;
@@ -1583,8 +1612,10 @@ export class Game3D {
       tz = tgt.tz;
     }
 
-    const jump = !p.onGround && fam === 'over';
-    const charge = clamp(Number.isFinite(sw.charge) ? sw.charge : 0.65, 0.5, 1.0);
+    const jump = !p.onGround && (fam === 'over' || fam === 'backOver');
+    let charge = clamp(Number.isFinite(sw.charge) ? sw.charge : 0.65, 0.5, 1.0);
+    if (farStretch) charge = Math.min(charge, 0.74);
+    else if (fam === 'backOver') charge = Math.min(charge, 0.84);
     const chDelta = charge - 0.65;
     if (human || (this.online.active && p.side === 1)) {
       if (key === 'clear' || key === 'lift') {
@@ -1601,12 +1632,20 @@ export class Game3D {
     sw.shotKey = key;
     sw.jumpKind = Math.hypot(p.vx, p.vz) > 1.3 ? 'scissor' : 'china';
     this.isServeShot = false;
+    this.lastHitAt = this.time;
     const launchZ = p.side === 0 ? Math.max(0.04, sh.z) : Math.min(-0.04, sh.z);
     const speed = this.launch(p, key, sh.x, sh.y, launchZ, tx, tz, q, sigma, jump, charge);
     // Khóa điểm tiếp xúc 3D thực tế & vector hướng bay để mặt vợt trùng tuyệt đối phương tiếp tuyến cầu rời vợt
     sw.contact = { x: sh.x, y: sh.y, z: sh.z };
     const lSpd = Math.hypot(sh.vx, sh.vy, sh.vz) || 1;
     sw.launchDir = { x: sh.vx / lSpd, y: sh.vy / lSpd, z: sh.vz / lSpd };
+    if (!this.demo && (downgradedFar || farStretch)) {
+      this.fx.texts.push({ x: sh.x, y: sh.y + 0.45, z: sh.z, str: 'Cứu cầu xa!', color: '#facc15', life: 0.78, max: 0.78 });
+    } else if (!this.demo && fam === 'backOver') {
+      this.fx.texts.push({ x: sh.x, y: sh.y + 0.42, z: sh.z, str: key === 'smash' ? 'Đập trái tay!' : 'Trái tay', color: '#38bdf8', life: 0.72, max: 0.72 });
+    } else if (!this.demo && isBackhand && (key === 'drive' || key === 'netCross')) {
+      this.fx.texts.push({ x: sh.x, y: sh.y + 0.36, z: sh.z, str: 'Trái tay', color: '#7dd3fc', life: 0.58, max: 0.58 });
+    }
 
     const kmh = Math.round(speed * 3.6);
     if (this.training.active && p.side === 0) {

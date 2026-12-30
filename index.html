@@ -8,11 +8,12 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/style.css?v=26">
+  <link rel="stylesheet" href="css/style.css?v=27">
 </head>
 <body>
   <canvas id="game" aria-label="Sân cầu lông 3D"></canvas>
   <canvas id="fxCanvas" aria-hidden="true"></canvas>
+  <div id="fpsBadge" class="fps-badge hidden" aria-hidden="true">60 FPS</div>
 
   <!-- ===== INTRO ĐIỆN ẢNH MỞ GAME ===== -->
   <div id="introOverlay" class="intro-overlay" role="presentation" title="Chạm hoặc bấm Space để bỏ qua">
@@ -20,7 +21,7 @@
     <div class="intro-streak" aria-hidden="true"></div>
     <div class="intro-burst" aria-hidden="true"></div>
     <div class="intro-logo-wrap" id="introLogoWrap">
-      <img src="assets/logo-smash-arena-27.jpg?v=26" alt="Smash Arena 27" class="intro-logo-img">
+      <img src="assets/logo-smash-arena-27.jpg?v=27" alt="Smash Arena 27" class="intro-logo-img">
       <div class="intro-tag">PHUOC THANH OPEN 2027 · PT NEX CHAMPIONSHIP COURT</div>
     </div>
     <div class="intro-skip">Chạm hoặc bấm <kbd>Space</kbd> để vào sảnh</div>
@@ -401,7 +402,7 @@
     <div class="panel menu-panel glass-surface" id="menuPanel">
       <div class="brand">
         <div class="logo-img-wrap">
-          <img src="assets/logo-smash-arena-27.jpg?v=26" alt="Smash Arena 27" class="logo-img">
+          <img src="assets/logo-smash-arena-27.jpg?v=27" alt="Smash Arena 27" class="logo-img">
         </div>
         <div class="brand-meta">
           <div class="brand-title-row">
@@ -415,16 +416,19 @@
         </div>
       </div>
 
-      <!-- Thanh điều hướng nhanh Liquid Glass -->
+      <!-- Thanh điều hướng nhanh Liquid Glass (4 mục) -->
       <nav class="quick-nav" aria-label="Điều hướng nhanh">
         <button type="button" class="qnav-btn on" data-qnav="hub">
           <span>🏸</span> Thi đấu
+        </button>
+        <button type="button" class="qnav-btn" data-qnav="tournament">
+          <span>🏅</span> Giải đấu
         </button>
         <button type="button" class="qnav-btn" data-qnav="shop">
           <span>🛍️</span> Cửa hàng
         </button>
         <button type="button" class="qnav-btn" data-qnav="loadout">
-          <span>🎒</span> Tủ đồ &amp; Chỉ số
+          <span>🎒</span> Tủ đồ
         </button>
       </nav>
 
@@ -465,6 +469,14 @@
             </div>
             <span class="hub-arrow">›</span>
           </button>
+          <button type="button" class="hub-card tourn shimmer" id="btnHubTournament">
+            <span class="hub-ico">🏅</span>
+            <div>
+              <b>Tạo Giải Đấu</b>
+              <small>Knockout 8 · World Tour Finals · Leo tháp 5 tầng</small>
+            </div>
+            <span class="hub-arrow">›</span>
+          </button>
           <button type="button" class="hub-card train shimmer" id="btnHubTrain">
             <span class="hub-ico">🎯</span>
             <div>
@@ -495,6 +507,54 @@
           </div>
         </div>
         <button class="btn ghost shimmer" id="btnHelp">Hướng dẫn điều khiển PC &amp; Mobile</button>
+      </div>
+
+      <!-- MÀN GIẢI ĐẤU (3 CHẾ ĐỘ: KNOCKOUT 8 / WORLD TOUR FINALS / LEO THÁP) -->
+      <div id="menuViewTournament" class="menu-view hidden">
+        <div class="subview-head">
+          <h2>🏅 Giải đấu</h2>
+          <button type="button" class="mini-btn" id="btnNewTourn">Tạo giải mới</button>
+        </div>
+        <div id="tournCreate" class="menu-view">
+          <div class="field">
+            <label for="inpTournName">Tên giải đấu</label>
+            <input id="inpTournName" class="text-input sm" type="text" maxlength="32" value="PHUOC THANH OPEN 2027" placeholder="Nhập tên giải đấu">
+          </div>
+          <div id="tournModeGrid" class="tourn-mode-grid"></div>
+          <div class="field two">
+            <div>
+              <label>Độ khó Bot</label>
+              <div class="seg" id="tournDiff">
+                <button type="button" data-tv="beginner">Tập</button>
+                <button type="button" data-tv="easy">Dễ</button>
+                <button type="button" data-tv="normal" class="on">Vừa</button>
+                <button type="button" data-tv="hard">Khó</button>
+              </div>
+            </div>
+            <div>
+              <label>Thể thức</label>
+              <div class="field two" style="gap:4px">
+                <div class="seg" id="tournPoints">
+                  <button type="button" data-tv="11" class="on">11đ</button>
+                  <button type="button" data-tv="21">21đ</button>
+                </div>
+                <div class="seg" id="tournGames">
+                  <button type="button" data-tv="1" class="on">1v</button>
+                  <button type="button" data-tv="3">3v</button>
+                </div>
+              </div>
+            </div>
+          </div>
+          <button type="button" class="btn primary shimmer" id="btnCreateTourn">Khởi tạo Giải Đấu 🏆</button>
+        </div>
+        <div id="tournActive" class="menu-view hidden">
+          <div id="tournHeader" class="tourn-header"></div>
+          <div id="tournBoard" class="tourn-board"></div>
+          <div class="tourn-actions">
+            <button type="button" class="btn primary shimmer" id="btnPlayTournMatch">Thi đấu trận tiếp theo <span>▶</span></button>
+            <button type="button" class="btn ghost" id="btnResetTourn" style="width:auto;padding:10px 12px">Đổi giải</button>
+          </div>
+        </div>
       </div>
 
       <!-- MÀN 2: CỬA HÀNG TRANG BỊ (10 VỢT + 10 GIÀY) -->
@@ -616,40 +676,118 @@
         <p class="online-tip">Xem Highlight đồng bộ cả 2 (1 người bấm bỏ qua sẽ tiếp tục). Dừng trận chỉ khi có cầu trong tay, tối đa 3 lần/người.</p>
       </div>
 
-      <!-- MÀN 7: CÀI ĐẶT -->
+      <!-- MÀN 7: CÀI ĐẶT 4 TAB (PHONG CÁCH BADMINTON 27 / MN.mp4) -->
       <div id="menuViewSettings" class="menu-view hidden">
         <div class="subview-head">
           <button type="button" class="back-btn" data-menu-back="hub">‹ Trang chủ</button>
           <h2>⚙️ Cài đặt</h2>
         </div>
-        <div class="profile-row">
-          <div class="field">
-            <label for="inpName">Tên vận động viên</label>
-            <input id="inpName" class="text-input" type="text" maxlength="22" value="Trần Minh Khoa" placeholder="Nhập tên của bạn">
-          </div>
-          <div class="field">
-            <label for="selCountry">Quốc gia / Cờ</label>
-            <div class="country-picker">
-              <span class="flag" id="myFlagPreview" aria-hidden="true"></span>
-              <select id="selCountry" class="text-input country-select" aria-label="Chọn quốc gia"></select>
+        <div class="set-tabs" role="tablist">
+          <button type="button" class="set-tab on" data-set-tab="control">🎮 Điều khiển</button>
+          <button type="button" class="set-tab" data-set-tab="display">🖥️ Hiển thị</button>
+          <button type="button" class="set-tab" data-set-tab="audio">🔊 Âm thanh</button>
+          <button type="button" class="set-tab" data-set-tab="system">⚙️ Hệ thống</button>
+        </div>
+        <div class="set-body">
+          <div class="set-left">
+            <!-- Tab 1: Điều khiển -->
+            <div id="setTabControl" class="set-pane">
+              <div class="set-row">
+                <div class="set-row-lbl">Cần di chuyển<small>Cố định hoặc theo ngón tay</small></div>
+                <div class="seg" data-key="joyMode">
+                  <button type="button" data-v="fixed" class="on">Cố định</button>
+                  <button type="button" data-v="float">Linh hoạt</button>
+                </div>
+              </div>
+              <div class="set-row">
+                <div class="set-row-lbl">Bố trí 4 nút kỹ năng<small>Khoảng cách chạm trên sân</small></div>
+                <div class="seg" data-key="btnLayout">
+                  <button type="button" data-v="default" class="on">Mặc định</button>
+                  <button type="button" data-v="wide">Rộng</button>
+                </div>
+              </div>
+              <div class="set-row">
+                <div class="set-row-lbl">Hỗ trợ di chuyển thông minh<small>Canh kéo lưới, không vội lùi giữa sân</small></div>
+                <label class="switch"><input type="checkbox" id="optAssist"><i></i><span>Hỗ trợ</span></label>
+              </div>
+              <div class="set-row">
+                <div class="set-row-lbl">Rung phản hồi (Mobile)<small>Rung nhẹ khi đập cầu</small></div>
+                <label class="switch"><input type="checkbox" id="optVibrate"><i></i><span>Rung</span></label>
+              </div>
+            </div>
+
+            <!-- Tab 2: Hiển thị -->
+            <div id="setTabDisplay" class="set-pane hidden">
+              <div class="set-row">
+                <div class="set-row-lbl">Góc máy ảnh<small>Góc quay nhà thi đấu 3D</small></div>
+                <div class="seg" data-key="camera">
+                  <button type="button" data-v="broadcast" class="on">TV</button>
+                  <button type="button" data-v="action">Gần</button>
+                  <button type="button" data-v="side">Ngang</button>
+                </div>
+              </div>
+              <div class="set-row">
+                <div class="set-row-lbl">Chất lượng đồ họa<small>Ưu tiên mượt hay sắc nét</small></div>
+                <div class="seg" data-key="quality">
+                  <button type="button" data-v="smooth" class="on">Mượt</button>
+                  <button type="button" data-v="high">Cao</button>
+                </div>
+              </div>
+              <div class="set-row">
+                <div class="set-row-lbl">Ô phạm vi tiếp xúc cầu<small>Vòng thuận tay / trái tay / với xa</small></div>
+                <label class="switch"><input type="checkbox" id="optReachZone" checked><i></i><span>Vòng</span></label>
+              </div>
+              <div class="set-row">
+                <div class="set-row-lbl">Gợi ý điểm rơi &amp; Đếm FPS<small>Hiển thị điểm rơi trên sân</small></div>
+                <div style="display:flex;gap:10px;align-items:center">
+                  <label class="switch show-lbl" title="Gợi ý điểm rơi"><input type="checkbox" id="optHint" checked><i></i><span>ĐR</span></label>
+                  <label class="switch show-lbl" title="Hiển thị FPS"><input type="checkbox" id="optShowFps"><i></i><span>FPS</span></label>
+                </div>
+              </div>
+              <div class="set-row">
+                <div class="set-row-lbl">Tự chiếu Highlight &amp; Cắt cảnh<small>Chào sân / ôm cuối trận / lau sân</small></div>
+                <div style="display:flex;gap:10px;align-items:center">
+                  <label class="switch show-lbl" title="Tự chiếu Highlight"><input type="checkbox" id="optAutoHL" checked><i></i><span>HL</span></label>
+                  <label class="switch show-lbl" title="Cảnh cắt"><input type="checkbox" id="optCutscenes" checked><i></i><span>CS</span></label>
+                </div>
+              </div>
+            </div>
+
+            <!-- Tab 3: Âm thanh -->
+            <div id="setTabAudio" class="set-pane hidden">
+              <div class="set-row">
+                <div class="set-row-lbl">Âm thanh tổng<small>Tiếng đập vợt, gió cầu, còi</small></div>
+                <label class="switch"><input type="checkbox" id="optSound" checked><i></i><span>Âm thanh</span></label>
+              </div>
+              <div class="set-row">
+                <div class="set-row-lbl">Khán giả &amp; Cổ vũ bịch bịch<small>Reo hò, vỗ tay, thundersticks</small></div>
+                <label class="switch"><input type="checkbox" id="optCrowdAudio" checked><i></i><span>Khán giả</span></label>
+              </div>
+            </div>
+
+            <!-- Tab 4: Hệ thống & Hồ sơ -->
+            <div id="setTabSystem" class="set-pane hidden">
+              <div class="profile-row">
+                <div class="field">
+                  <label for="inpName">Tên vận động viên</label>
+                  <input id="inpName" class="text-input sm" type="text" maxlength="22" value="Trần Minh Khoa" placeholder="Nhập tên của bạn">
+                </div>
+                <div class="field">
+                  <label for="selCountry">Quốc gia / Cờ</label>
+                  <div class="country-picker">
+                    <span class="flag" id="myFlagPreview" aria-hidden="true"></span>
+                    <select id="selCountry" class="text-input country-select" aria-label="Chọn quốc gia"></select>
+                  </div>
+                </div>
+              </div>
+              <div class="set-row">
+                <div class="set-row-lbl">Phiên bản Smash Arena 27<small>Lưu tự động trên trình duyệt (v27)</small></div>
+                <button type="button" class="mini-btn" id="btnResetSettings">Mặc định</button>
+              </div>
             </div>
           </div>
-        </div>
-        <div class="field two">
-          <div>
-            <label>Đồ họa</label>
-            <div class="seg" data-key="quality"><button data-v="smooth" class="on">Mượt</button><button data-v="high">Cao</button></div>
-          </div>
-          <div>
-            <label>Góc camera</label>
-            <div class="seg" data-key="camera"><button data-v="broadcast" class="on">TV</button><button data-v="action">Gần</button><button data-v="side">Ngang</button></div>
-          </div>
-        </div>
-        <div class="toggles two-col">
-          <label class="switch"><input type="checkbox" id="optAutoHL" checked><i></i><span>Tự chiếu Highlight</span></label>
-          <label class="switch"><input type="checkbox" id="optHint" checked><i></i><span>Gợi ý điểm rơi</span></label>
-          <label class="switch"><input type="checkbox" id="optAssist"><i></i><span>Tự chạy hỗ trợ</span></label>
-          <label class="switch"><input type="checkbox" id="optSound" checked><i></i><span>Âm thanh</span></label>
+
+          <div id="setPreviewBox" class="set-preview" aria-live="polite"></div>
         </div>
         <button class="btn primary shimmer" data-menu-back="hub">Lưu &amp; Quay lại</button>
       </div>
@@ -711,12 +849,13 @@
       <p class="sub" id="overScores"></p>
       <div class="over-reward" id="overReward">+0 PT Coin</div>
       <div class="stats" id="overStats"></div>
+      <button class="btn primary shimmer hidden" id="btnOverTournament">Tiếp tục Giải đấu 🏆</button>
       <button class="btn primary shimmer" id="btnAgain">Chơi lại</button>
       <button class="btn ghost" id="btnOverHighlights">⭐ Xem Highlight trận đấu</button>
       <button class="btn ghost" id="btnOverMenu">Về menu</button>
     </div>
   </section>
 
-  <script type="module" src="js/main.js?v=26"></script>
+  <script type="module" src="js/main.js?v=27"></script>
 </body>
 </html>

@@ -9,6 +9,7 @@ export const Sound = {
   noise: null,
   crowdNoise: null,
   enabled: true,
+  crowdEnabled: true,
   init() {
     if (typeof window === 'undefined') return;
     if (this.ctx) {
@@ -202,6 +203,7 @@ export const Sound = {
   },
   play(name, p = 1) {
     if (!this.enabled || !this.ctx || this.ctx.state !== 'running') return;
+    if (!this.crowdEnabled && (name === 'cheer' || name === 'crowd_gasp' || name === 'crowd_cheer' || name === 'crowd_roar' || name === 'crowd_tension')) return;
     switch (name) {
       case 'hit':
         this.nz(2400 + p * 1600, 1.3, 0.06 + 0.05 * p, 0.28 + 0.38 * p);

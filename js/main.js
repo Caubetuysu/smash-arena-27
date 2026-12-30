@@ -1,10 +1,10 @@
 'use strict';
-import { PH, clamp } from './physics.js?v=26';
-import { Game3D, SPEEDS, getContextualShots, TRAIN_DRILLS, TRAIN_DRILL_MAP } from './game.js?v=26';
-import { Renderer3D } from './render3d.js?v=26';
-import { Sound } from './audio.js?v=26';
-import { BOT_LIST, BOT_ROSTER, DIFF_TIERS } from './ai.js?v=26';
-import { OnlineClient, defaultWsUrl, isStaticHost } from './net.js?v=26';
+import { PH, clamp } from './physics.js?v=27';
+import { Game3D, SPEEDS, getContextualShots, TRAIN_DRILLS, TRAIN_DRILL_MAP } from './game.js?v=27';
+import { Renderer3D } from './render3d.js?v=27';
+import { Sound } from './audio.js?v=27';
+import { BOT_LIST, BOT_ROSTER, DIFF_TIERS } from './ai.js?v=27';
+import { OnlineClient, defaultWsUrl, isStaticHost } from './net.js?v=27';
 import {
   COUNTRIES,
   getCountryInfo,
@@ -23,7 +23,7 @@ import {
   summarizeProfile,
   computeRealisticMetrics,
   renderRadarSVG,
-} from './stats.js?v=26';
+} from './stats.js?v=27';
 import {
   RACKETS,
   SHOES,
@@ -34,7 +34,14 @@ import {
   getRacket,
   getShoe,
   hexIntToCss,
-} from './equipment.js?v=26';
+} from './equipment.js?v=27';
+import {
+  TOURNAMENT_MODES,
+  createTournament,
+  getNextPlayerMatch,
+  recordPlayerMatchResult,
+  getTournamentSummary,
+} from './tournament.js?v=27';
 
 /* ============================================================
    Smash Arena 27 — Controller tối ưu FPS (dirty-checked HUD)
@@ -260,6 +267,36 @@ const dom = {
   loadoutBars: $('loadoutBars'),
   btnLoadoutTune: $('btnLoadoutTune'),
   btnLoadoutToShop: $('btnLoadoutToShop'),
+  fpsBadge: $('fpsBadge'),
+  menuPanel: $('menuPanel'),
+  btnHubTournament: $('btnHubTournament'),
+  menuViewTournament: $('menuViewTournament'),
+  tournCreate: $('tournCreate'),
+  tournActive: $('tournActive'),
+  inpTournName: $('inpTournName'),
+  tournModeGrid: $('tournModeGrid'),
+  tournDiff: $('tournDiff'),
+  tournPoints: $('tournPoints'),
+  tournGames: $('tournGames'),
+  btnCreateTourn: $('btnCreateTourn'),
+  btnNewTourn: $('btnNewTourn'),
+  btnResetTourn: $('btnResetTourn'),
+  tournHeader: $('tournHeader'),
+  tournBoard: $('tournBoard'),
+  btnPlayTournMatch: $('btnPlayTournMatch'),
+  btnOverTournament: $('btnOverTournament'),
+  setPreviewBox: $('setPreviewBox'),
+  setTabControl: $('setTabControl'),
+  setTabDisplay: $('setTabDisplay'),
+  setTabAudio: $('setTabAudio'),
+  setTabSystem: $('setTabSystem'),
+  optReachZone: $('optReachZone'),
+  optShowFps: $('optShowFps'),
+  optCutscenes: $('optCutscenes'),
+  optCrowdAudio: $('optCrowdAudio'),
+  optVibrate: $('optVibrate'),
+  btnResetSettings: $('btnResetSettings'),
+  actionCluster: document.querySelector('.action-cluster'),
 };
 
 const fxCtx = dom.fxCanvas.getContext('2d');
@@ -287,6 +324,16 @@ let shopTab = 'racket';
 let introDone = false;
 let introTimers = [];
 let vsTimer = null;
+const TOURN_STORAGE_KEY = 'smash_arena_27_tournament_v1';
+let activeTourn = null;
+let tournDraftMode = 'knockout';
+let tournDraftDiff = 'normal';
+let tournDraftPoints = 11;
+let tournDraftGames = 1;
+let inTournamentMatch = false;
+let activeSetTab = 'control';
+let fpsFrames = 0;
+let fpsLastAt = performance.now();
 
 const ACT_ICONS = {
   smash: '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M13 2L3 14h8l-1 8 10-12h-8l1-8z"/></svg>',
@@ -638,10 +685,13 @@ const ui = {
     }
   },
 
-  onShot(g) {
+  onShot(g, hitter) {
     if (hudCache.rally !== g.rally) {
       hudCache.rally = g.rally;
       dom.rallyN.textContent = g.rally;
+    }
+    if (g.settings.vibrate && !g.demo && hitter && g.isLocalHuman(hitter)) {
+      try { navigator.vibrate?.(16); } catch (e) {}
     }
     if (g.training?.active) updateTrainHUD(g);
   },
@@ -785,9 +835,30 @@ const ui = {
     dom.overIcon.textContent = youWon ? '🏆' : '💪';
     dom.overTitle.textContent = youWon ? 'Bạn vô địch!' : `${g.matchWinner ? g.matchWinner.name : 'Đối thủ'} thắng`;
     dom.overScores.textContent = g.gameScores.map((s) => `${s[0]} – ${s[1]}`).join(' · ');
+    let tournBonus = 0;
+    let tournNote = '';
+    if (inTournamentMatch && activeTourn && !g.online.active) {
+      inTournamentMatch = false;
+      const tr = recordPlayerMatchResult(activeTourn, youWon, dom.overScores.textContent);
+      tournBonus = tr.bonusCoins || 0;
+      if (tournBonus > 0) g.settings.coins = (g.settings.coins || 0) + tournBonus;
+      if (tr.event === 'champion') {
+        dom.overIcon.textContent = '👑';
+        dom.overTitle.textContent = `Vô địch ${activeTourn.name}!`;
+        tournNote = ` · Thưởng Vô địch +${tournBonus.toLocaleString('en-US')}`;
+      } else if (tr.event === 'advance') {
+        tournNote = ` · Tiến vào ${tr.roundLabel} (+${tournBonus})`;
+      } else if (tr.event === 'eliminated') {
+        tournNote = ` · Dừng bước tại ${tr.roundLabel}`;
+      }
+      saveTournament();
+      if (dom.btnOverTournament) dom.btnOverTournament.classList.remove('hidden');
+    } else if (dom.btnOverTournament) {
+      dom.btnOverTournament.classList.add('hidden');
+    }
     if (dom.overReward) {
-      const rw = g.lastMatchReward || 0;
-      dom.overReward.textContent = `+${rw.toLocaleString('en-US')} PT Coin · Tổng: ${(g.settings.coins || 0).toLocaleString('en-US')}`;
+      const rw = (g.lastMatchReward || 0) + tournBonus;
+      dom.overReward.textContent = `+${rw.toLocaleString('en-US')} PT Coin${tournNote} · Tổng: ${(g.settings.coins || 0).toLocaleString('en-US')}`;
       dom.overReward.classList.toggle('hidden', rw <= 0);
     }
     updateCoinUI();
@@ -831,6 +902,13 @@ function loadSettings() {
     if (typeof saved.assist === 'boolean') game.settings.assist = saved.assist;
     if (typeof saved.sound === 'boolean') game.settings.sound = saved.sound;
     if (typeof saved.autoHighlight === 'boolean') game.settings.autoHighlight = saved.autoHighlight;
+    if (typeof saved.reachZone === 'boolean') game.settings.reachZone = saved.reachZone;
+    if (typeof saved.showFps === 'boolean') game.settings.showFps = saved.showFps;
+    if (typeof saved.cutscenes === 'boolean') game.settings.cutscenes = saved.cutscenes;
+    if (typeof saved.crowdAudio === 'boolean') game.settings.crowdAudio = saved.crowdAudio;
+    if (typeof saved.vibrate === 'boolean') game.settings.vibrate = saved.vibrate;
+    if (saved.joyMode === 'fixed' || saved.joyMode === 'float') game.settings.joyMode = saved.joyMode;
+    if (saved.btnLayout === 'default' || saved.btnLayout === 'wide') game.settings.btnLayout = saved.btnLayout;
     if (saved.playerStats) game.settings.playerStats = normalizeStats(saved.playerStats);
     if (typeof saved.coins === 'number' && Number.isFinite(saved.coins) && saved.coins >= 0) {
       game.settings.coins = Math.round(saved.coins);
@@ -902,12 +980,181 @@ function syncSettingsUI() {
   dom.optHint.checked = !!game.settings.hint;
   dom.optAssist.checked = !!game.settings.assist;
   dom.optSound.checked = !!game.settings.sound;
+  if (dom.optReachZone) dom.optReachZone.checked = game.settings.reachZone !== false;
+  if (dom.optShowFps) dom.optShowFps.checked = !!game.settings.showFps;
+  if (dom.optCutscenes) dom.optCutscenes.checked = game.settings.cutscenes !== false;
+  if (dom.optCrowdAudio) dom.optCrowdAudio.checked = game.settings.crowdAudio !== false;
+  if (dom.optVibrate) dom.optVibrate.checked = !!game.settings.vibrate;
   Sound.enabled = !!game.settings.sound;
+  Sound.crowdEnabled = game.settings.crowdAudio !== false;
+  if (dom.actionCluster) dom.actionCluster.classList.toggle('layout-wide', game.settings.btnLayout === 'wide');
+  if (dom.fpsBadge) dom.fpsBadge.classList.toggle('hidden', !game.settings.showFps);
   renderer.setQuality(game.settings.quality);
   updateAttrSummary();
   syncHubProfile();
   updateCoinUI();
   updateGearUI();
+  renderSetPreview(activeSetTab);
+}
+
+function renderSetPreview(tab = activeSetTab) {
+  if (!dom.setPreviewBox) return;
+  if (tab === 'control') {
+    const modeLbl = game.settings.joyMode === 'float' ? 'LINH HOẠT' : 'CỐ ĐỊNH';
+    const layLbl = game.settings.btnLayout === 'wide' ? 'BỐ TRÍ RỘNG' : 'BỐ TRÍ MẶC ĐỊNH';
+    dom.setPreviewBox.innerHTML = `
+      <svg viewBox="0 0 180 112" width="176" height="110" fill="none">
+        <rect x="6" y="8" width="168" height="96" rx="14" fill="rgba(15,23,42,.8)" stroke="rgba(83,242,163,.45)" stroke-width="1.5"/>
+        <circle cx="48" cy="66" r="24" fill="rgba(83,242,163,.1)" stroke="#53f2a3" stroke-dasharray="4 3" stroke-width="1.4"/>
+        <circle cx="48" cy="66" r="7" fill="#53f2a3"/>
+        <circle cx="${game.settings.btnLayout === 'wide' ? 124 : 132}" cy="44" r="10" fill="rgba(251,146,60,.25)" stroke="#fb923c" stroke-width="1.5"/>
+        <circle cx="${game.settings.btnLayout === 'wide' ? 104 : 114}" cy="64" r="9.5" fill="rgba(56,189,248,.25)" stroke="#38bdf8" stroke-width="1.5"/>
+        <circle cx="${game.settings.btnLayout === 'wide' ? 142 : 146}" cy="74" r="13" fill="rgba(83,242,163,.78)" stroke="#bbf7d0" stroke-width="1.5"/>
+        <text x="48" y="30" text-anchor="middle" fill="#7dd3fc" font-size="8" font-weight="800">${modeLbl}</text>
+      </svg>
+      <b>${layLbl}</b>
+      <p>Hỗ trợ di chuyển thông minh giữ vị trí trước sân khi đối thủ có thể kéo lưới / bỏ nhỏ.</p>`;
+  } else if (tab === 'display') {
+    const camName = { broadcast: 'TRUYỀN HÌNH (TV)', action: 'GẦN (ACTION)', side: 'NGANG SÂN' }[game.settings.camera] || 'TV';
+    dom.setPreviewBox.innerHTML = `
+      <svg viewBox="0 0 180 112" width="176" height="110" fill="none">
+        <polygon points="34,26 146,26 164,96 16,96" fill="#0d8f72" stroke="#f8fafc" stroke-width="1.6"/>
+        <line x1="25" y1="60" x2="155" y2="60" stroke="#ffffff" stroke-width="2" stroke-dasharray="3 2"/>
+        <line x1="90" y1="26" x2="90" y2="96" stroke="rgba(255,255,255,.55)" stroke-width="1"/>
+        ${game.settings.reachZone !== false ? '<circle cx="90" cy="79" r="13" fill="rgba(74,222,128,.28)" stroke="#4ade80" stroke-width="1.5"/><circle cx="90" cy="79" r="17" stroke="#facc15" stroke-width="1" stroke-dasharray="3 2"/>' : ''}
+        <circle cx="90" cy="100" r="5" fill="#38bdf8"/>
+      </svg>
+      <b>MÁY ẢNH: ${camName}</b>
+      <p>Đồ họa: ${game.settings.quality === 'high' ? 'Cao (bóng mềm 1536)' : 'Mượt (60 FPS ổn định)'} · Ô tiếp xúc: ${game.settings.reachZone !== false ? 'Bật' : 'Tắt'}</p>`;
+  } else if (tab === 'audio') {
+    dom.setPreviewBox.innerHTML = `
+      <svg viewBox="0 0 180 112" width="176" height="110" fill="none">
+        <rect x="6" y="14" width="168" height="84" rx="12" fill="rgba(15,23,42,.78)" stroke="rgba(56,189,248,.35)"/>
+        <path d="M18 56 Q34 ${game.settings.sound ? 24 : 54} 48 56 T78 56 T108 56 T138 56 T162 56" stroke="#53f2a3" stroke-width="2.6" stroke-linecap="round"/>
+        <path d="M18 56 Q34 ${game.settings.crowdAudio !== false && game.settings.sound ? 88 : 58} 48 56 T78 56 T108 56 T138 56 T162 56" stroke="#38bdf8" stroke-width="2" stroke-linecap="round"/>
+      </svg>
+      <b>${game.settings.sound ? (game.settings.crowdAudio !== false ? 'ÂM THANH ĐẦY ĐỦ' : 'CHỈ TIẾNG SÂN') : 'ĐANG TẮT TIẾNG'}</b>
+      <p>Tiếng đập vợt, gió cầu, trọng tài và 240 khán giả đập thundersticks đồng bộ theo pha cầu.</p>`;
+  } else {
+    dom.setPreviewBox.innerHTML = `
+      <svg viewBox="0 0 180 112" width="176" height="110" fill="none">
+        <circle cx="90" cy="48" r="28" fill="rgba(83,242,163,.12)" stroke="#53f2a3" stroke-width="2"/>
+        <path d="M78 48l8 8 18-18" stroke="#53f2a3" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>
+        <text x="90" y="96" text-anchor="middle" fill="#7dd3fc" font-size="11" font-weight="800">SMASH ARENA 27 · v27</text>
+      </svg>
+      <b>HỒ SƠ &amp; LƯU TRỮ</b>
+      <p>Cài đặt, Vợt/Giày, PT Coin và tiến độ Giải đấu được lưu tự động trên trình duyệt.</p>`;
+  }
+}
+
+function showSetTab(tab = 'control') {
+  activeSetTab = ['control', 'display', 'audio', 'system'].includes(tab) ? tab : 'control';
+  document.querySelectorAll('.set-tab').forEach((b) => b.classList.toggle('on', b.dataset.setTab === activeSetTab));
+  if (dom.setTabControl) dom.setTabControl.classList.toggle('hidden', activeSetTab !== 'control');
+  if (dom.setTabDisplay) dom.setTabDisplay.classList.toggle('hidden', activeSetTab !== 'display');
+  if (dom.setTabAudio) dom.setTabAudio.classList.toggle('hidden', activeSetTab !== 'audio');
+  if (dom.setTabSystem) dom.setTabSystem.classList.toggle('hidden', activeSetTab !== 'system');
+  renderSetPreview(activeSetTab);
+}
+
+function loadTournament() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(TOURN_STORAGE_KEY) || 'null');
+    if (raw && raw.id && raw.mode) activeTourn = raw;
+  } catch (e) {}
+}
+
+function saveTournament() {
+  try {
+    if (activeTourn) localStorage.setItem(TOURN_STORAGE_KEY, JSON.stringify(activeTourn));
+    else localStorage.removeItem(TOURN_STORAGE_KEY);
+  } catch (e) {}
+}
+
+function renderTournModeGrid() {
+  if (!dom.tournModeGrid) return;
+  dom.tournModeGrid.innerHTML = TOURNAMENT_MODES.map((m) => `
+    <button type="button" class="tourn-mode-card${tournDraftMode === m.id ? ' on' : ''}" data-tmode="${m.id}">
+      <span class="tm-ico">${m.icon}</span>
+      <span class="tm-name">${m.short}</span>
+      <span class="tm-desc">${m.desc}</span>
+    </button>`).join('');
+  dom.tournModeGrid.querySelectorAll('[data-tmode]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      Sound.init(); Sound.play('click');
+      tournDraftMode = btn.dataset.tmode;
+      renderTournModeGrid();
+    });
+  });
+}
+
+function renderTournamentView(forceCreate = false) {
+  if (!dom.tournCreate || !dom.tournActive) return;
+  const showCreate = forceCreate || !activeTourn;
+  dom.tournCreate.classList.toggle('hidden', !showCreate);
+  dom.tournActive.classList.toggle('hidden', showCreate);
+  if (showCreate) {
+    renderTournModeGrid();
+    return;
+  }
+  const t = activeTourn;
+  const sum = getTournamentSummary(t);
+  const pillCls = t.status === 'champion' ? 'done' : t.status === 'eliminated' ? 'out' : '';
+  const pillTxt = t.status === 'champion' ? 'Vô địch 👑' : t.status === 'eliminated' ? 'Kết thúc' : 'Đang diễn ra';
+  dom.tournHeader.innerHTML = `
+    <div><b>${t.name}</b><small>${sum.modeLabel} · ${sum.nextLabel}</small></div>
+    <span class="tourn-pill ${pillCls}">${pillTxt}</span>`;
+
+  if (t.mode === 'knockout') {
+    dom.tournBoard.innerHTML = t.rounds.map((rd) => {
+      if (!rd.matches.length) return `<div class="tr-round-lbl">${rd.name}</div><div class="tr-match"><span>Chờ xác định cặp đấu</span></div>`;
+      return `<div class="tr-round-lbl">${rd.name}</div>` + rd.matches.map((m) => {
+        const mine = m.a.isPlayer || m.b.isPlayer;
+        const aW = m.winnerId === m.a.id;
+        const bW = m.winnerId === m.b.id;
+        return `<div class="tr-match${mine ? ' mine' : ''}">
+          <span><span class="${aW ? 'w' : ''}">${m.a.name}</span> vs <span class="${bW ? 'w' : ''}">${m.b.name}</span></span>
+          <span class="sc">${m.scoreStr || '—'}</span>
+        </div>`;
+      }).join('');
+    }).join('');
+  } else if (t.mode === 'worldtour') {
+    const tbl = `<table class="tr-table"><thead><tr><th>Tay vợt</th><th>T</th><th>W-L</th><th>HS</th><th>Đ</th></tr></thead><tbody>` +
+      t.standings.map((s) => `<tr class="${s.isPlayer ? 'me' : ''}"><td>${s.name}</td><td>${s.played}</td><td>${s.won}-${s.lost}</td><td>${s.diff >= 0 ? `+${s.diff}` : s.diff}</td><td><b>${s.pts}</b></td></tr>`).join('') +
+      `</tbody></table>`;
+    const fin = t.finalMatch
+      ? `<div class="tr-round-lbl">Chung kết World Tour</div><div class="tr-match mine"><span>${t.finalMatch.a.name} vs ${t.finalMatch.b.name}</span><span class="sc">${t.finalMatch.scoreStr || 'Sắp đấu'}</span></div>`
+      : '';
+    const nextFix = t.fixtures.filter((f) => f.a.isPlayer || f.b.isPlayer).map((f) => {
+      const opp = f.a.isPlayer ? f.b : f.a;
+      return `<div class="tr-match mine"><span>Lượt ${f.round}: vs ${opp.name}</span><span class="sc">${f.scoreStr || 'Chưa đấu'}</span></div>`;
+    }).join('');
+    dom.tournBoard.innerHTML = tbl + fin + `<div class="tr-round-lbl">Lịch của bạn</div>` + nextFix;
+  } else {
+    dom.tournBoard.innerHTML = `<div class="tr-ladder">` + t.stages.map((st, idx) => {
+      const cls = st.cleared ? 'ok' : (t.status === 'active' && idx === t.stageIdx ? 'cur' : '');
+      return `<div class="tr-stage ${cls}">
+        <span class="tr-stage-num">${st.title}</span>
+        <span>${st.bot.name} <small style="color:#94a3b8">(${st.diff})</small></span>
+        <span class="tr-stage-rw">+${st.reward}</span>
+        <span class="sc">${st.cleared ? '✓' : (st.scoreStr || '—')}</span>
+      </div>`;
+    }).join('') + `</div>`;
+  }
+  const nxt = getNextPlayerMatch(t);
+  dom.btnPlayTournMatch.classList.toggle('hidden', !nxt);
+  if (nxt) dom.btnPlayTournMatch.innerHTML = `Đấu ${nxt.roundLabel} (vs ${nxt.oppName}) <span>▶</span>`;
+}
+
+function startTournamentMatch() {
+  const nxt = getNextPlayerMatch(activeTourn);
+  if (!nxt) return;
+  game.settings.botId = nxt.botId;
+  game.settings.diff = nxt.diff;
+  game.settings.points = nxt.points;
+  game.settings.games = nxt.games;
+  inTournamentMatch = true;
+  startMatch();
 }
 
 function racketSwatchBg(rk) {
@@ -1167,10 +1414,14 @@ try {
   }
 } catch (e) {}
 syncSettingsUI();
+loadTournament();
 renderBotGrid();
 renderDrillGrid();
+renderTournModeGrid();
+renderTournamentView();
 renderShop('racket');
 renderLoadout();
+showSetTab('control');
 game.applyProfile();
 ui.onScore(game);
 renderHighlightsList(game);
@@ -1209,24 +1460,62 @@ document.querySelectorAll('.seg[data-key] button').forEach((btn) => {
     seg.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b === btn));
     if (key === 'diff') game.applyProfile();
     if (key === 'quality') renderer.setQuality(v);
+    if (key === 'btnLayout' && dom.actionCluster) dom.actionCluster.classList.toggle('layout-wide', v === 'wide');
+    renderSetPreview(activeSetTab);
     saveSettings();
   });
 });
 
-dom.optAutoHL.addEventListener('change', () => { Sound.init(); game.settings.autoHighlight = dom.optAutoHL.checked; saveSettings(); });
-dom.optHint.addEventListener('change', () => { Sound.init(); game.settings.hint = dom.optHint.checked; saveSettings(); });
-dom.optAssist.addEventListener('change', () => { Sound.init(); game.settings.assist = dom.optAssist.checked; saveSettings(); });
+dom.optAutoHL.addEventListener('change', () => { Sound.init(); game.settings.autoHighlight = dom.optAutoHL.checked; renderSetPreview(activeSetTab); saveSettings(); });
+dom.optHint.addEventListener('change', () => { Sound.init(); game.settings.hint = dom.optHint.checked; renderSetPreview(activeSetTab); saveSettings(); });
+dom.optAssist.addEventListener('change', () => { Sound.init(); game.settings.assist = dom.optAssist.checked; renderSetPreview(activeSetTab); saveSettings(); });
 dom.optSound.addEventListener('change', () => {
   Sound.init();
   game.settings.sound = dom.optSound.checked;
   Sound.enabled = game.settings.sound;
+  renderSetPreview(activeSetTab);
   saveSettings();
   if (Sound.enabled) Sound.play('click');
+});
+if (dom.optReachZone) dom.optReachZone.addEventListener('change', () => { Sound.init(); game.settings.reachZone = dom.optReachZone.checked; renderSetPreview(activeSetTab); saveSettings(); });
+if (dom.optShowFps) dom.optShowFps.addEventListener('change', () => {
+  Sound.init();
+  game.settings.showFps = dom.optShowFps.checked;
+  if (dom.fpsBadge) dom.fpsBadge.classList.toggle('hidden', !game.settings.showFps);
+  renderSetPreview(activeSetTab);
+  saveSettings();
+});
+if (dom.optCutscenes) dom.optCutscenes.addEventListener('change', () => { Sound.init(); game.settings.cutscenes = dom.optCutscenes.checked; renderSetPreview(activeSetTab); saveSettings(); });
+if (dom.optCrowdAudio) dom.optCrowdAudio.addEventListener('change', () => {
+  Sound.init();
+  game.settings.crowdAudio = dom.optCrowdAudio.checked;
+  Sound.crowdEnabled = game.settings.crowdAudio;
+  renderSetPreview(activeSetTab);
+  saveSettings();
+});
+if (dom.optVibrate) dom.optVibrate.addEventListener('change', () => { Sound.init(); game.settings.vibrate = dom.optVibrate.checked; renderSetPreview(activeSetTab); saveSettings(); });
+if (dom.btnResetSettings) dom.btnResetSettings.addEventListener('click', () => {
+  Sound.init(); Sound.play('click');
+  Object.assign(game.settings, {
+    quality: 'smooth', camera: 'broadcast', hint: true, assist: false, autoHighlight: true,
+    sound: true, reachZone: true, showFps: false, cutscenes: true, crowdAudio: true,
+    vibrate: false, joyMode: 'fixed', btnLayout: 'default',
+  });
+  syncSettingsUI();
+  saveSettings();
+  showToast('Đã khôi phục cài đặt mặc định', '', 'good', 1200);
+});
+document.querySelectorAll('.set-tab').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    Sound.init(); Sound.play('click');
+    showSetTab(btn.dataset.setTab || 'control');
+  });
 });
 
 // ---------------- Điều hướng Menu Hub & Quick Nav Liquid Glass ----------------
 const MENU_VIEWS = {
   hub: 'menuViewHub',
+  tournament: 'menuViewTournament',
   shop: 'menuViewShop',
   loadout: 'menuViewLoadout',
   ai: 'menuViewAI',
@@ -1239,16 +1528,56 @@ function showMenuView(view = 'hub') {
   for (const [k, domKey] of Object.entries(MENU_VIEWS)) {
     if (dom[domKey]) dom[domKey].classList.toggle('hidden', k !== target);
   }
-  const activeNav = (target === 'shop' || target === 'loadout') ? target : 'hub';
+  if (dom.menuPanel) dom.menuPanel.classList.toggle('is-settings', target === 'settings');
+  const activeNav = (target === 'shop' || target === 'loadout' || target === 'tournament') ? target : 'hub';
   document.querySelectorAll('.qnav-btn').forEach((b) => b.classList.toggle('on', b.dataset.qnav === activeNav));
+  if (target === 'tournament') renderTournamentView();
   if (target === 'shop') renderShop(shopTab);
   if (target === 'loadout') renderLoadout();
+  if (target === 'settings') showSetTab(activeSetTab);
   if (target === 'online' && !online.connected && !online.connecting) {
     online.setProfile(game.settings.playerName, game.settings.playerCountry || 'VN');
     online.connect(dom.inpWsUrl.value.trim() || defaultWsUrl());
   }
 }
 showMenuView(initialMenuView);
+
+if (dom.btnHubTournament) dom.btnHubTournament.addEventListener('click', () => { Sound.init(); Sound.play('click'); showMenuView('tournament'); });
+const bindTournSeg = (el, setter) => {
+  if (!el) return;
+  el.querySelectorAll('button').forEach((b) => {
+    b.addEventListener('click', () => {
+      Sound.init(); Sound.play('click');
+      el.querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === b));
+      setter(b.dataset.tv);
+    });
+  });
+};
+bindTournSeg(dom.tournDiff, (v) => { tournDraftDiff = v; });
+bindTournSeg(dom.tournPoints, (v) => { tournDraftPoints = parseInt(v, 10) || 11; });
+bindTournSeg(dom.tournGames, (v) => { tournDraftGames = parseInt(v, 10) || 1; });
+if (dom.btnCreateTourn) dom.btnCreateTourn.addEventListener('click', () => {
+  Sound.init(); Sound.play('click');
+  activeTourn = createTournament({
+    mode: tournDraftMode,
+    name: dom.inpTournName?.value || 'PHUOC THANH OPEN 2027',
+    diff: tournDraftDiff,
+    points: tournDraftPoints,
+    games: tournDraftGames,
+    playerName: game.settings.playerName,
+    playerCountry: game.settings.playerCountry,
+  });
+  saveTournament();
+  renderTournamentView(false);
+  showToast(`Đã tạo giải: ${activeTourn.name}`, 'Sẵn sàng thi đấu vòng đầu!', 'gold', 1500);
+});
+if (dom.btnNewTourn) dom.btnNewTourn.addEventListener('click', () => { Sound.init(); Sound.play('click'); renderTournamentView(true); });
+if (dom.btnResetTourn) dom.btnResetTourn.addEventListener('click', () => { Sound.init(); Sound.play('click'); renderTournamentView(true); });
+if (dom.btnPlayTournMatch) dom.btnPlayTournMatch.addEventListener('click', startTournamentMatch);
+if (dom.btnOverTournament) dom.btnOverTournament.addEventListener('click', () => {
+  goMenu();
+  showMenuView('tournament');
+});
 
 document.querySelectorAll('.qnav-btn').forEach((btn) => {
   btn.addEventListener('click', () => {
@@ -1608,6 +1937,7 @@ function goMenu() {
   closeStatsModal();
   clearInput();
   if (game.online.active) online.leaveRoom();
+  inTournamentMatch = false;
   game.stopTraining();
   game.paused = false;
   lastScores = [0, 0];
@@ -1714,7 +2044,7 @@ function closeHelp() {
   else dom.menu.classList.remove('hidden');
 }
 
-dom.btnPlay.addEventListener('click', startMatch);
+dom.btnPlay.addEventListener('click', () => { inTournamentMatch = false; startMatch(); });
 if (dom.btnStartTrain) dom.btnStartTrain.addEventListener('click', () => startTrainingMatch(selectedDrillId));
 if (dom.selTrainDrillLive) {
   dom.selTrainDrillLive.addEventListener('change', () => {
@@ -2210,6 +2540,15 @@ function frame(now) {
   renderer.render(game, game.paused ? 0 : rawDt);
   drawFxTexts();
   if (!game.demo) updateDynamicHUD();
+  if (game.settings.showFps && dom.fpsBadge) {
+    fpsFrames++;
+    if (now - fpsLastAt >= 400) {
+      const fps = Math.round((fpsFrames * 1000) / Math.max(1, now - fpsLastAt));
+      dom.fpsBadge.textContent = `${fps} FPS`;
+      fpsFrames = 0;
+      fpsLastAt = now;
+    }
+  }
   requestAnimationFrame(frame);
 }
 

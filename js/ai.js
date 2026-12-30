@@ -1,6 +1,6 @@
 'use strict';
-import { PH, clamp } from './physics.js?v=26';
-import { KITS } from './player.js?v=26';
+import { PH, clamp } from './physics.js?v=27';
+import { KITS } from './player.js?v=27';
 
 /* ============================================================
    AI đối thủ 3D — 8 tay vợt đẳng cấp thế giới + 4 nhóm phong cách
@@ -288,6 +288,42 @@ export class AIController3D {
 
   get baseX() { return 0; }
   get baseZ() { return (this.p.side === 0 ? 1 : -1) * (this.tier.baseZ || 3.85); }
+
+  /** Tính vị trí hỗ trợ di chuyển chiến thuật (KHÔNG vội lùi giữa sân khi đối thủ có thể kéo lưới/bỏ nhỏ). */
+  getTacticalAssistTarget(game) {
+    const p = this.p;
+    const opp = game.other(p);
+    const zSign = p.side === 0 ? 1 : -1;
+    const lastT = game.lastHitAt || 0;
+    // Vừa đánh xong 0.18s: giữ thăng bằng ngắn trước khi bước hồi vị
+    if (game.lastHitter === p && game.time - lastT < 0.18) {
+      return { x: p.x, z: p.z, hold: true };
+    }
+    const oppNet = Math.abs(opp.z);
+    const hasPath = !!(game.path && Number.isFinite(game.path.landZ));
+    const oppLandZ = hasPath ? Math.abs(game.path.landZ) : oppNet;
+    const oppLandX = hasPath ? game.path.landX : opp.x;
+    const isNetShot = ['drop', 'net', 'netCross', 'serveShort'].includes(game.lastShot);
+    const isAttackShot = ['smash', 'kill', 'drive', 'push'].includes(game.lastShot);
+    const isNetThreat = isNetShot || oppLandZ < 2.45 || oppNet < 2.35;
+
+    let absZ = 3.25;
+    let x = clamp(oppLandX * 0.30, -0.82, 0.82);
+    if (isNetThreat) {
+      // Đối thủ có thể bỏ nhỏ hoặc kéo lưới -> giữ vị trí trước-giữa sân, KHÔNG lùi sâu!
+      absZ = clamp(1.92 + Math.max(0, oppLandZ - 1.2) * 0.25, 1.90, 2.38);
+      x = clamp(oppLandX * 0.42, -1.05, 1.05);
+    } else if (isAttackShot) {
+      // Theo đà tấn công: đứng rình cầu trả ngang/bổng quanh 2.65m
+      absZ = 2.65;
+      x = clamp(oppLandX * 0.34, -0.85, 0.85);
+    } else if (oppLandZ >= 4.4) {
+      // Đối thủ bị ép về cuối sân -> hạ thế thủ phòng ngự sâu hơn
+      absZ = 3.55;
+      x = clamp(oppLandX * 0.28, -0.78, 0.78);
+    }
+    return { x, z: zSign * absZ, hold: false };
+  }
 
   getBasePos(game) {
     if (!this.tier.dynamicBase) return { x: this.baseX, z: this.baseZ };
@@ -583,7 +619,8 @@ export class AIController3D {
       return;
     }
 
-    const base = this.getBasePos(game);
+    const useAssist = moveOnly && game.lastHitter === p;
+    const base = useAssist ? this.getTacticalAssistTarget(game) : this.getBasePos(game);
     let tx = base.x;
     let tz = base.z;
     if (this.react > 0) {
@@ -622,11 +659,12 @@ export class AIController3D {
     const dx = tx - p.x;
     const dz = tz - p.z;
     const d = Math.hypot(dx, dz);
-    if (d < 0.08) {
+    const deadzone = useAssist ? 0.22 : 0.08;
+    if (d < deadzone || (useAssist && base.hold)) {
       p.moveX = 0;
       p.moveZ = 0;
     } else {
-      const m = clamp(d * 3.0, 0, 1);
+      const m = clamp(d * (useAssist ? 2.4 : 3.0), 0, 1);
       p.moveX = (dx / d) * m;
       p.moveZ = (dz / d) * m;
     }
