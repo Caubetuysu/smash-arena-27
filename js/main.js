@@ -1,10 +1,10 @@
 'use strict';
-import { PH, clamp } from './physics.js?v=28';
-import { Game3D, SPEEDS, getContextualShots, TRAIN_DRILLS, TRAIN_DRILL_MAP } from './game.js?v=28';
-import { Renderer3D } from './render3d.js?v=28';
-import { Sound } from './audio.js?v=28';
-import { BOT_LIST, BOT_ROSTER, DIFF_TIERS } from './ai.js?v=28';
-import { OnlineClient, defaultWsUrl, isStaticHost } from './net.js?v=28';
+import { PH, clamp } from './physics.js?v=29';
+import { Game3D, SPEEDS, getContextualShots, TRAIN_DRILLS, TRAIN_DRILL_MAP } from './game.js?v=29';
+import { Renderer3D } from './render3d.js?v=29';
+import { Sound } from './audio.js?v=29';
+import { BOT_LIST, BOT_ROSTER, DIFF_TIERS } from './ai.js?v=29';
+import { OnlineClient, defaultWsUrl, isStaticHost } from './net.js?v=29';
 import {
   COUNTRIES,
   getCountryInfo,
@@ -23,7 +23,7 @@ import {
   summarizeProfile,
   computeRealisticMetrics,
   renderRadarSVG,
-} from './stats.js?v=28';
+} from './stats.js?v=29';
 import {
   RACKETS,
   SHOES,
@@ -34,14 +34,14 @@ import {
   getRacket,
   getShoe,
   hexIntToCss,
-} from './equipment.js?v=28';
+} from './equipment.js?v=29';
 import {
   TOURNAMENT_MODES,
   createTournament,
   getNextPlayerMatch,
   recordPlayerMatchResult,
   getTournamentSummary,
-} from './tournament.js?v=28';
+} from './tournament.js?v=29';
 
 /* ============================================================
    Smash Arena 27 — Controller tối ưu FPS (dirty-checked HUD)
@@ -262,7 +262,12 @@ const dom = {
   menuViewShop: $('menuViewShop'),
   menuViewLoadout: $('menuViewLoadout'),
   shopGrid: $('shopGrid'),
+  shopFilters: $('shopFilters'),
+  shopInspector: $('shopInspector'),
+  aiPreviewCard: $('aiPreviewCard'),
   loadoutEquip: $('loadoutEquip'),
+  loadoutOwnedRackets: $('loadoutOwnedRackets'),
+  loadoutOwnedShoes: $('loadoutOwnedShoes'),
   loadoutRadar: $('loadoutRadar'),
   loadoutBars: $('loadoutBars'),
   btnLoadoutTune: $('btnLoadoutTune'),
@@ -321,6 +326,8 @@ let lastSentMoveZ = 0;
 let lastInputPushAt = 0;
 let selectedDrillId = 'smash';
 let shopTab = 'racket';
+let shopFilter = 'all';
+let selectedShopId = null;
 let introDone = false;
 let introTimers = [];
 let vsTimer = null;
@@ -429,6 +436,54 @@ function updateWearUI(g) {
   }
 }
 
+function renderAIPreview(botId) {
+  if (!dom.aiPreviewCard || !game) return;
+  const b = BOT_ROSTER[botId] || BOT_LIST[0];
+  if (!b) return;
+  const c = getCountryInfo(b.country);
+  const lo = BOT_LOADOUTS[b.id] || { racketId: 'drivex12', shoeId: 'pc65z4' };
+  const brk = getRacket(lo.racketId);
+  const bsh = getShoe(lo.shoeId);
+  const yrk = getRacket(game.settings.racketId);
+  const ysh = getShoe(game.settings.shoeId);
+  const yEff = computeEffectiveStats(normalizeStats(game.settings.playerStats || STAT_PRESETS[0].stats), yrk, ysh);
+  const bEff = computeEffectiveStats(normalizeStats(b.stats || STAT_PRESETS[0].stats), brk, bsh);
+  const radar = renderRadarSVG(yEff.total, bEff.total, {
+    size: 188,
+    colorA: '#53f2a3',
+    fillA: 'rgba(83,242,163,0.28)',
+    colorB: '#fb923c',
+    fillB: 'rgba(251,146,60,0.24)',
+  });
+  dom.aiPreviewCard.innerHTML = `
+    <div class="aip-head">
+      <span class="flag">${c.flag}</span>
+      <div>
+        <div class="aip-name">${b.name}</div>
+        <div class="aip-meta">${c.name} (${c.code3}) · ${b.group}</div>
+      </div>
+    </div>
+    <div class="aip-radar-row">
+      <div>
+        ${radar}
+        <div class="aip-legend">
+          <span style="color:#53f2a3">● Bạn</span>
+          <span style="color:#fb923c">● ${b.name}</span>
+        </div>
+      </div>
+      <div class="aip-gear-list">
+        <div class="aip-gear-item">
+          <img class="aip-gear-img" src="${brk.img}" alt="${shortGearName(brk.name)}" loading="lazy">
+          <div><small>Vợt đối thủ</small><b>${shortGearName(brk.name)}</b></div>
+        </div>
+        <div class="aip-gear-item">
+          <img class="aip-gear-img" src="${bsh.img}" alt="${shortGearName(bsh.name)}" loading="lazy">
+          <div><small>Giày đối thủ</small><b>${shortGearName(bsh.name)}</b></div>
+        </div>
+      </div>
+    </div>`;
+}
+
 function renderBotGrid() {
   const curId = game ? game.settings.botId : 'lindan';
   dom.botGrid.innerHTML = BOT_LIST.map((b) => {
@@ -452,10 +507,12 @@ function renderBotGrid() {
       const id = card.dataset.bot;
       game.settings.botId = id;
       dom.botGrid.querySelectorAll('.bot-card').forEach((c) => c.classList.toggle('on', c === card));
+      renderAIPreview(id);
       game.applyProfile();
       saveSettings();
     });
   });
+  renderAIPreview(curId);
 }
 
 function renderDrillGrid() {
@@ -1040,7 +1097,7 @@ function renderSetPreview(tab = activeSetTab) {
       <svg viewBox="0 0 180 112" width="176" height="110" fill="none">
         <circle cx="90" cy="48" r="28" fill="rgba(83,242,163,.12)" stroke="#53f2a3" stroke-width="2"/>
         <path d="M78 48l8 8 18-18" stroke="#53f2a3" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>
-        <text x="90" y="96" text-anchor="middle" fill="#7dd3fc" font-size="11" font-weight="800">SMASH ARENA 27 · v27</text>
+        <text x="90" y="96" text-anchor="middle" fill="#7dd3fc" font-size="11" font-weight="800">SMASH ARENA 27 · v29</text>
       </svg>
       <b>HỒ SƠ &amp; LƯU TRỮ</b>
       <p>Cài đặt, Vợt/Giày, PT Coin và tiến độ Giải đấu được lưu tự động trên trình duyệt.</p>`;
@@ -1208,73 +1265,193 @@ const STAT_SHORT_LABEL = {
   stability: 'Stab',
 };
 
-function renderShop(tab = shopTab) {
+const SHOP_FILTERS = {
+  racket: [
+    { id: 'all', lbl: 'Tất cả' },
+    { id: 'power', lbl: 'Tấn công' },
+    { id: 'speed', lbl: 'Tốc độ' },
+    { id: 'control', lbl: 'Kiểm soát' },
+  ],
+  shoe: [
+    { id: 'all', lbl: 'Tất cả' },
+    { id: 'balanced', lbl: 'Toàn diện' },
+    { id: 'speed', lbl: 'Tốc độ' },
+    { id: 'stability', lbl: 'Ổn định' },
+  ],
+};
+
+function performShopAction(act, type, id) {
+  if (act === 'buy') {
+    const res = game.buyEquipment(type, id);
+    if (!res.ok) {
+      Sound.play('click');
+      showToast(res.reason === 'coins' ? 'Chưa đủ PT Coin!' : 'Không thể mua', 'Thi đấu thêm để nhận thưởng PT Coin', 'bad', 1600);
+      return;
+    }
+    const eq = type === 'shoe' ? getShoe(id) : getRacket(id);
+    showToast('Mua & Trang bị thành công!', `${eq.name} đã cập nhật lên 3D`, 'gold', 1700);
+  } else if (act === 'equip') {
+    const res = game.equipEquipment(type, id);
+    if (!res) return;
+    Sound.play('click');
+    const eq = type === 'shoe' ? getShoe(id) : getRacket(id);
+    showToast('Đã thay trang bị!', `${eq.name} hiển thị ngay trên sân`, 'good', 1400);
+  }
+  updateCoinUI();
+  updateGearUI();
+  renderShop(shopTab, shopFilter);
+  renderLoadout();
+  renderAIPreview(game.settings.botId);
+  saveSettings();
+}
+
+function renderShopInspector(item, type) {
+  if (!dom.shopInspector || !item || !game) return;
+  const ownedList = type === 'shoe' ? (game.settings.ownedShoes || STARTER_OWNED_SHOES) : (game.settings.ownedRackets || STARTER_OWNED_RACKETS);
+  const equippedId = type === 'shoe' ? game.settings.shoeId : game.settings.racketId;
+  const owned = ownedList.includes(item.id);
+  const equipped = equippedId === item.id;
+  const base = normalizeStats(game.settings.playerStats || STAT_PRESETS[0].stats);
+  const otherRk = type === 'racket' ? item : getRacket(game.settings.racketId);
+  const otherSh = type === 'shoe' ? item : getShoe(game.settings.shoeId);
+  const previewEff = computeEffectiveStats(base, otherRk, otherSh);
+  const btnCls = equipped ? 'on' : owned ? 'eq' : 'buy';
+  const btnTxt = equipped ? 'Đang trang bị ✓' : owned ? 'Trang bị ngay' : `Mua ngay · ${item.price.toLocaleString('en-US')} PT Coin`;
+  const act = equipped ? 'none' : owned ? 'equip' : 'buy';
+
+  const barsHtml = STAT_KEYS.map((k) => {
+    const d = (item.stats && item.stats[k]) || 0;
+    const t = previewEff.total[k];
+    const b = clamp(base[k], 0, 100);
+    const dw = clamp(Math.abs(d), 0, 100);
+    const dLeft = d >= 0 ? Math.min(100, b) : Math.max(0, b - dw);
+    const baseDraw = d >= 0 ? b : Math.max(0, b - dw);
+    const dBadge = d > 0 ? `<span class="lb-delta-pos">+${d}</span>` : d < 0 ? `<span class="lb-delta-neg">${d}</span>` : '';
+    return `
+      <div class="lb-row">
+        <div class="lb-top"><span class="lb-name">${STAT_META[k].icon} ${STAT_META[k].label}</span><span class="lb-nums">${dBadge}<b>${t}</b></span></div>
+        <div class="lb-track">
+          <div class="lb-seg base" style="left:0;width:${baseDraw}%"></div>
+          ${d !== 0 ? `<div class="lb-seg ${d > 0 ? 'pos' : 'neg'}" style="left:${dLeft}%;width:${Math.min(dw, 100 - dLeft)}%"></div>` : ''}
+        </div>
+      </div>`;
+  }).join('');
+
+  dom.shopInspector.innerHTML = `
+    <div class="insp-stage vfx-${item.vfx || 'control'}">
+      <img src="${item.img}" alt="${item.name}">
+    </div>
+    <div>
+      <div class="insp-brand">${item.brand} · ${type === 'shoe' ? 'GIÀY CẦU LÔNG' : 'VỢT CẦU LÔNG'}</div>
+      <div class="insp-name">${item.name}</div>
+    </div>
+    <div class="insp-desc">${item.desc || item.style}</div>
+    <div class="insp-meta-row">
+      <span class="insp-tag">${item.style}</span>
+      <span class="insp-tag">${item.colorLabel}</span>
+      <span class="insp-tag vfx">✨ ${item.vfxLabel}</span>
+    </div>
+    <div class="insp-bars">${barsHtml}</div>
+    <button type="button" class="btn cta-lg shop-btn ${btnCls}" data-insp-action="${act}" ${equipped ? 'disabled' : ''}>${btnTxt}</button>`;
+
+  const cta = dom.shopInspector.querySelector('[data-insp-action]');
+  if (cta) {
+    cta.addEventListener('click', () => {
+      Sound.init();
+      performShopAction(act, type, item.id);
+    });
+  }
+}
+
+function renderShop(tab = shopTab, filter = shopFilter) {
+  if (tab !== shopTab) {
+    shopFilter = 'all';
+    selectedShopId = null;
+  } else {
+    shopFilter = filter || 'all';
+  }
   shopTab = tab === 'shoe' ? 'shoe' : 'racket';
   document.querySelectorAll('.shop-tab').forEach((b) => b.classList.toggle('on', b.dataset.shopTab === shopTab));
   if (!dom.shopGrid) return;
-  const list = shopTab === 'shoe' ? SHOES : RACKETS;
+
+  if (dom.shopFilters) {
+    const fList = SHOP_FILTERS[shopTab] || SHOP_FILTERS.racket;
+    dom.shopFilters.innerHTML = fList.map((f) => `<button type="button" class="shop-filter${shopFilter === f.id ? ' on' : ''}" data-sfilter="${f.id}">${f.lbl}</button>`).join('');
+    dom.shopFilters.querySelectorAll('[data-sfilter]').forEach((b) => {
+      b.addEventListener('click', () => {
+        Sound.init(); Sound.play('click');
+        renderShop(shopTab, b.dataset.sfilter || 'all');
+      });
+    });
+  }
+
+  const fullList = shopTab === 'shoe' ? SHOES : RACKETS;
+  const list = shopFilter === 'all' ? fullList : fullList.filter((it) => it.vfx === shopFilter);
   const ownedList = shopTab === 'shoe' ? (game.settings.ownedShoes || STARTER_OWNED_SHOES) : (game.settings.ownedRackets || STARTER_OWNED_RACKETS);
   const equippedId = shopTab === 'shoe' ? game.settings.shoeId : game.settings.racketId;
+  if (!selectedShopId || !list.some((it) => it.id === selectedShopId)) {
+    selectedShopId = list.some((it) => it.id === equippedId) ? equippedId : (list[0]?.id || fullList[0]?.id);
+  }
+  const activeItem = fullList.find((it) => it.id === selectedShopId) || fullList[0];
 
   dom.shopGrid.innerHTML = list.map((item) => {
     const owned = ownedList.includes(item.id);
     const equipped = equippedId === item.id;
+    const selected = item.id === selectedShopId;
     const swBg = shopTab === 'shoe' ? shoeSwatchBg(item) : racketSwatchBg(item);
     const deltas = Object.entries(item.stats || {}).map(([k, v]) => {
       const cls = v >= 0 ? 'pos' : 'neg';
       const sign = v >= 0 ? '+' : '';
       return `<span class="delta-chip ${cls}">${sign}${v} ${STAT_SHORT_LABEL[k] || k}</span>`;
     }).join('');
+    const badgeHtml = equipped
+      ? '<span class="shop-badge-pill eq">ĐANG DÙNG</span>'
+      : owned
+        ? '<span class="shop-badge-pill own">SỞ HỮU</span>'
+        : '';
     const btnCls = equipped ? 'on' : owned ? 'eq' : 'buy';
-    const btnTxt = equipped ? 'Đang dùng ✓' : owned ? 'Trang bị' : `Mua ${item.price.toLocaleString('en-US')}`;
+    const btnTxt = equipped ? 'Đang dùng ✓' : owned ? 'Trang bị' : `${item.price.toLocaleString('en-US')}`;
     return `
-      <div class="shop-card${equipped ? ' equipped' : ''}">
-        <div class="shop-head">
-          <span class="shop-swatch${shopTab === 'racket' ? ' split' : ''}" style="background:${swBg}"></span>
-          <div class="shop-title-wrap">
-            <div class="shop-brand">${item.brand}</div>
-            <div class="shop-name">${item.name}</div>
-            <div class="shop-style">${item.style} · ${item.colorLabel}</div>
-          </div>
+      <div class="shop-card${equipped ? ' equipped' : ''}${selected ? ' selected' : ''}" data-shop-select="${item.id}">
+        <div class="shop-photo-stage vfx-${item.vfx || 'control'}">
+          <img class="shop-photo-img" src="${item.img}" alt="${item.name}" loading="lazy">
+          ${badgeHtml}
+          <span class="shop-swatch-dot" style="background:${swBg}"></span>
+        </div>
+        <div class="shop-title-wrap">
+          <div class="shop-brand">${item.brand}</div>
+          <div class="shop-name">${shortGearName(item.name)}</div>
+          <div class="shop-style">${item.style}</div>
         </div>
         <div class="shop-deltas">${deltas}</div>
-        <div class="shop-vfx-tag">✨ ${item.vfxLabel}</div>
         <div class="shop-foot">
-          <span class="shop-price${owned ? ' owned' : ''}">${owned ? 'Đã sở hữu' : `${item.price.toLocaleString('en-US')} PT Coin`}</span>
+          <span class="shop-price${owned ? ' owned' : ''}">${owned ? 'Đã có' : `${item.price.toLocaleString('en-US')} PT`}</span>
           <button type="button" class="shop-btn ${btnCls}" data-shop-action="${equipped ? 'none' : owned ? 'equip' : 'buy'}" data-shop-type="${shopTab}" data-shop-id="${item.id}" ${equipped ? 'disabled' : ''}>${btnTxt}</button>
         </div>
       </div>`;
   }).join('');
 
-  dom.shopGrid.querySelectorAll('[data-shop-action]').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      Sound.init();
-      const act = btn.dataset.shopAction;
-      const type = btn.dataset.shopType;
-      const id = btn.dataset.shopId;
-      if (act === 'buy') {
-        const res = game.buyEquipment(type, id);
-        if (!res.ok) {
-          Sound.play('click');
-          showToast(res.reason === 'coins' ? 'Chưa đủ PT Coin!' : 'Không thể mua', 'Thi đấu thêm để nhận thưởng PT Coin', 'bad', 1600);
-          return;
-        }
-        const eq = type === 'shoe' ? getShoe(id) : getRacket(id);
-        showToast('Mua & Trang bị thành công!', `${eq.name} đã cập nhật lên 3D`, 'gold', 1700);
-      } else if (act === 'equip') {
-        const res = game.equipEquipment(type, id);
-        if (!res) return;
-        Sound.play('click');
-        const eq = type === 'shoe' ? getShoe(id) : getRacket(id);
-        showToast('Đã thay trang bị!', `${eq.name} hiển thị ngay trên sân`, 'good', 1400);
-      }
-      updateCoinUI();
-      updateGearUI();
-      renderShop(shopTab);
-      renderLoadout();
-      saveSettings();
+  dom.shopGrid.querySelectorAll('[data-shop-select]').forEach((card) => {
+    card.addEventListener('click', (e) => {
+      if (e.target.closest('[data-shop-action]')) return;
+      Sound.init(); Sound.play('click');
+      selectedShopId = card.dataset.shopSelect;
+      dom.shopGrid.querySelectorAll('.shop-card').forEach((c) => c.classList.toggle('selected', c === card));
+      const it = fullList.find((x) => x.id === selectedShopId);
+      if (it) renderShopInspector(it, shopTab);
     });
   });
+
+  dom.shopGrid.querySelectorAll('[data-shop-action]').forEach((btn) => {
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      Sound.init();
+      selectedShopId = btn.dataset.shopId;
+      performShopAction(btn.dataset.shopAction, btn.dataset.shopType, btn.dataset.shopId);
+    });
+  });
+
+  renderShopInspector(activeItem, shopTab);
 }
 
 function renderLoadout() {
@@ -1286,18 +1463,39 @@ function renderLoadout() {
 
   if (dom.loadoutEquip) {
     dom.loadoutEquip.innerHTML = `
-      <div class="le-card">
-        <span class="shop-swatch split" style="background:${racketSwatchBg(rk)}"></span>
-        <div><small>Vợt 3D</small><b>${shortGearName(rk.name)}</b><span>${rk.vfxLabel}</span></div>
+      <div class="le-card-lg">
+        <img class="le-photo" src="${rk.img}" alt="${rk.name}">
+        <div><small style="color:#53f2a3;font-weight:900;font-size:11px;letter-spacing:.08em">VỢT 3D ĐANG DÙNG</small><b style="display:block;font-size:18px;color:#f8fafc;margin:2px 0">${rk.name}</b><span style="font-size:12.5px;color:#cbd5e1">${rk.style} · ${rk.vfxLabel}</span></div>
       </div>
-      <div class="le-card">
-        <span class="shop-swatch" style="background:${shoeSwatchBg(sh)}"></span>
-        <div><small>Giày 3D</small><b>${shortGearName(sh.name)}</b><span>${sh.vfxLabel}</span></div>
+      <div class="le-card-lg">
+        <img class="le-photo" src="${sh.img}" alt="${sh.name}">
+        <div><small style="color:#38bdf8;font-weight:900;font-size:11px;letter-spacing:.08em">GIÀY 3D ĐANG DÙNG</small><b style="display:block;font-size:18px;color:#f8fafc;margin:2px 0">${sh.name}</b><span style="font-size:12.5px;color:#cbd5e1">${sh.style} · ${sh.vfxLabel}</span></div>
       </div>`;
   }
+  const ownRk = game.settings.ownedRackets || STARTER_OWNED_RACKETS;
+  const ownSh = game.settings.ownedShoes || STARTER_OWNED_SHOES;
+  if (dom.loadoutOwnedRackets) {
+    dom.loadoutOwnedRackets.innerHTML = RACKETS.filter((r) => ownRk.includes(r.id)).map((r) => `
+      <button type="button" class="owned-chip${r.id === rk.id ? ' on' : ''}" data-quick-eq="racket" data-eq-id="${r.id}">
+        <img src="${r.img}" alt="${shortGearName(r.name)}">${shortGearName(r.name)}
+      </button>`).join('');
+  }
+  if (dom.loadoutOwnedShoes) {
+    dom.loadoutOwnedShoes.innerHTML = SHOES.filter((s) => ownSh.includes(s.id)).map((s) => `
+      <button type="button" class="owned-chip${s.id === sh.id ? ' on' : ''}" data-quick-eq="shoe" data-eq-id="${s.id}">
+        <img src="${s.img}" alt="${shortGearName(s.name)}">${shortGearName(s.name)}
+      </button>`).join('');
+  }
+  document.querySelectorAll('[data-quick-eq]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      Sound.init(); Sound.play('click');
+      performShopAction('equip', btn.dataset.quickEq, btn.dataset.eqId);
+    });
+  });
+
   if (dom.loadoutRadar) {
     dom.loadoutRadar.innerHTML = renderRadarSVG(eff.total, base, {
-      size: 178,
+      size: 224,
       colorA: '#53f2a3',
       fillA: 'rgba(83,242,163,0.30)',
       colorB: '#38bdf8',
@@ -1534,10 +1732,10 @@ function showMenuView(view = 'hub') {
     dom.menu.classList.toggle('is-subview', !isHome);
   }
   if (dom.menuPanel) dom.menuPanel.classList.toggle('is-settings', target === 'settings');
-  const activeNav = (target === 'shop' || target === 'loadout' || target === 'tournament') ? target : 'hub';
-  document.querySelectorAll('.qnav-btn').forEach((b) => b.classList.toggle('on', b.dataset.qnav === activeNav));
+  document.querySelectorAll('.qnav-btn').forEach((b) => b.classList.toggle('on', b.dataset.qnav === target));
+  if (target === 'ai') renderAIPreview(game.settings.botId);
   if (target === 'tournament') renderTournamentView();
-  if (target === 'shop') renderShop(shopTab);
+  if (target === 'shop') renderShop(shopTab, shopFilter);
   if (target === 'loadout') renderLoadout();
   if (target === 'settings') showSetTab(activeSetTab);
   if (target === 'online' && !online.connected && !online.connecting) {
