@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/style.css?v=27">
+  <link rel="stylesheet" href="css/style.css?v=28">
 </head>
 <body>
   <canvas id="game" aria-label="Sân cầu lông 3D"></canvas>
@@ -21,7 +21,7 @@
     <div class="intro-streak" aria-hidden="true"></div>
     <div class="intro-burst" aria-hidden="true"></div>
     <div class="intro-logo-wrap" id="introLogoWrap">
-      <img src="assets/logo-smash-arena-27.jpg?v=27" alt="Smash Arena 27" class="intro-logo-img">
+      <img src="assets/logo-smash-arena-27.jpg?v=28" alt="Smash Arena 27" class="intro-logo-img">
       <div class="intro-tag">PHUOC THANH OPEN 2027 · PT NEX CHAMPIONSHIP COURT</div>
     </div>
     <div class="intro-skip">Chạm hoặc bấm <kbd>Space</kbd> để vào sảnh</div>
@@ -397,29 +397,42 @@
     </div>
   </section>
 
-  <!-- ===== MENU CHÍNH LIQUID GLASS ===== -->
-  <section id="menu" class="overlay menu menu-waiting">
+  <!-- ===== MENU CHÍNH FULL-SCREEN FRAMELESS (BADMINTON 27) & LIQUID GLASS SUB-VIEWS ===== -->
+  <section id="menu" class="overlay menu menu-waiting is-home">
     <div class="panel menu-panel glass-surface" id="menuPanel">
-      <div class="brand">
-        <div class="logo-img-wrap">
-          <img src="assets/logo-smash-arena-27.jpg?v=27" alt="Smash Arena 27" class="logo-img">
-        </div>
-        <div class="brand-meta">
-          <div class="brand-title-row">
-            <h1>Smash Arena 27</h1>
-            <span class="coin-pill" title="Tiền thưởng PT Coin mua Vợt & Giày">
-              <i class="coin-dot"></i>
-              <b id="coinBalance">3,500</b>
-            </span>
+      <header class="menu-topbar">
+        <div class="brand">
+          <div class="logo-img-wrap">
+            <img src="assets/logo-smash-arena-27.jpg?v=28" alt="Smash Arena 27" class="logo-img">
           </div>
-          <p>PHUOC THANH OPEN 2027 · PT NEX Championship</p>
+          <div class="brand-meta">
+            <div class="brand-title-row">
+              <h1>SMASH ARENA <span>27</span></h1>
+            </div>
+            <p>PHUOC THANH OPEN 2027 · PT NEX Championship</p>
+          </div>
         </div>
-      </div>
 
-      <!-- Thanh điều hướng nhanh Liquid Glass (4 mục) -->
+        <div class="topbar-right">
+          <div class="hub-profile">
+            <span class="flag" id="hubFlag"></span>
+            <div class="hub-prof-meta">
+              <b id="hubName">Trần Minh Khoa</b>
+              <small id="hubSub">Việt Nam (VIE) · Cân bằng toàn diện</small>
+            </div>
+            <button type="button" class="mini-btn" id="btnHubProfileEdit">Sửa</button>
+          </div>
+          <span class="coin-pill" title="Tiền thưởng PT Coin mua Vợt & Giày">
+            <i class="coin-dot"></i>
+            <b id="coinBalance">3,500</b>
+          </span>
+        </div>
+      </header>
+
+      <!-- Thanh điều hướng nhanh Liquid Glass (hiển thị trong các màn con .is-subview) -->
       <nav class="quick-nav" aria-label="Điều hướng nhanh">
         <button type="button" class="qnav-btn on" data-qnav="hub">
-          <span>🏸</span> Thi đấu
+          <span>‹</span> Trang chủ
         </button>
         <button type="button" class="qnav-btn" data-qnav="tournament">
           <span>🏅</span> Giải đấu
@@ -432,81 +445,68 @@
         </button>
       </nav>
 
-      <!-- MÀN 1: TRANG CHỦ HUB -->
-      <div id="menuViewHub" class="menu-view">
-        <div class="hub-profile">
-          <span class="flag" id="hubFlag"></span>
-          <div class="hub-prof-meta">
-            <b id="hubName">Trần Minh Khoa</b>
-            <small id="hubSub">Việt Nam (VIE) · Cân bằng toàn diện</small>
-          </div>
-          <button type="button" class="mini-btn" id="btnHubProfileEdit">Sửa</button>
-        </div>
+      <!-- MÀN 1: TRANG CHỦ FULL-SCREEN FRAMELESS TRỰC TIẾP TRÊN NỀN 3D -->
+      <div id="menuViewHub" class="menu-view b27-home">
+        <nav class="b27-nav" aria-label="Menu chính">
+          <button type="button" class="b27-item active" id="btnHubAI">
+            <span class="b27-lbl">Thi đấu</span>
+            <small class="b27-sub">Đấu với Máy · 8 huyền thoại</small>
+          </button>
+          <button type="button" class="b27-item" id="btnHubOnline">
+            <span class="b27-lbl">Nhiều người chơi</span>
+            <small class="b27-sub">Đấu Online 1v1 · Singapore</small>
+          </button>
+          <button type="button" class="b27-item" id="btnHubTournament">
+            <span class="b27-lbl">Giải đấu</span>
+            <small class="b27-sub">Knockout 8 · Finals · Leo tháp</small>
+          </button>
+          <button type="button" class="b27-item" id="btnHubTrain">
+            <span class="b27-lbl">Luyện tập</span>
+            <small class="b27-sub">HLV Bot · 6 bài tập chuyên sâu</small>
+          </button>
+          <button type="button" class="b27-item" data-qnav="shop">
+            <span class="b27-lbl">Cửa hàng</span>
+            <small class="b27-sub">10 vợt &amp; 10 giày thật (+/-)</small>
+          </button>
+          <button type="button" class="b27-item" data-qnav="loadout">
+            <span class="b27-lbl">Tủ đồ &amp; Chỉ số</span>
+            <small class="b27-sub">Xem trang bị &amp; mạng nhện</small>
+          </button>
+        </nav>
 
-        <div class="hub-gear-preview" id="hubGearPreview">
-          <div class="hgp-card" id="hubRacketChip">
-            <span class="hgp-swatch split" id="hubRacketSw"></span>
-            <div>
-              <small>Vợt trang bị</small>
-              <b id="hubRacketName">Victor DriveX 12</b>
-            </div>
-          </div>
-          <div class="hgp-card" id="hubShoeChip">
-            <span class="hgp-swatch" id="hubShoeSw"></span>
-            <div>
-              <small>Giày trang bị</small>
-              <b id="hubShoeName">Yonex 65Z4</b>
-            </div>
-          </div>
-        </div>
-
-        <div class="hub-grid">
-          <button type="button" class="hub-card primary shimmer" id="btnHubAI">
-            <span class="hub-ico">🏆</span>
-            <div>
-              <b>Đấu với Máy</b>
-              <small>8 tay vợt huyền thoại &amp; 4 mức độ khó</small>
-            </div>
-            <span class="hub-arrow">›</span>
-          </button>
-          <button type="button" class="hub-card tourn shimmer" id="btnHubTournament">
-            <span class="hub-ico">🏅</span>
-            <div>
-              <b>Tạo Giải Đấu</b>
-              <small>Knockout 8 · World Tour Finals · Leo tháp 5 tầng</small>
-            </div>
-            <span class="hub-arrow">›</span>
-          </button>
-          <button type="button" class="hub-card train shimmer" id="btnHubTrain">
-            <span class="hub-ico">🎯</span>
-            <div>
-              <b>Luyện tập kỹ năng</b>
-              <small>Bot Huấn luyện viên · 6 bài tập chuyên sâu</small>
-            </div>
-            <span class="hub-arrow">›</span>
-          </button>
-          <button type="button" class="hub-card online shimmer" id="btnHubOnline">
-            <span class="hub-ico">🌐</span>
-            <div>
-              <b>Đấu Online 1v1</b>
-              <small>Đồng bộ Highlight &amp; tạm dừng (Singapore)</small>
-            </div>
-            <span class="hub-arrow">›</span>
-          </button>
-          <div class="hub-row-2">
-            <button type="button" class="hub-mini shimmer" id="btnOpenStats">
-              <span class="hub-ico-sm">⚡</span>
-              <b>Thuộc tính gốc</b>
-              <small id="attrSummaryLine">81/81/81/81/81/81</small>
+        <div class="b27-footer">
+          <div class="b27-utils">
+            <button type="button" class="b27-util" id="btnHelp">
+              <span class="b27-uico">?</span> Cách chơi
             </button>
-            <button type="button" class="hub-mini shimmer" id="btnHubSettings">
-              <span class="hub-ico-sm">⚙️</span>
-              <b>Cài đặt</b>
-              <small>Hồ sơ, cờ, camera</small>
+            <i class="b27-sep" aria-hidden="true">|</i>
+            <button type="button" class="b27-util" id="btnHubSettings">
+              <span class="b27-uico">⚙</span> Cài đặt
+            </button>
+            <i class="b27-sep" aria-hidden="true">|</i>
+            <button type="button" class="b27-util accent" id="btnOpenStats">
+              <span class="b27-uico">⚡</span> Thuộc tính gốc
+              <small id="attrSummaryLine" class="b27-attr-mini">81/81/81/81/81/81</small>
             </button>
           </div>
+
+          <div class="hub-gear-preview" id="hubGearPreview">
+            <div class="hgp-card" id="hubRacketChip">
+              <span class="hgp-swatch split" id="hubRacketSw"></span>
+              <div>
+                <small>Vợt trang bị</small>
+                <b id="hubRacketName">Victor DriveX 12</b>
+              </div>
+            </div>
+            <div class="hgp-card" id="hubShoeChip">
+              <span class="hgp-swatch" id="hubShoeSw"></span>
+              <div>
+                <small>Giày trang bị</small>
+                <b id="hubShoeName">Yonex 65Z4</b>
+              </div>
+            </div>
+          </div>
         </div>
-        <button class="btn ghost shimmer" id="btnHelp">Hướng dẫn điều khiển PC &amp; Mobile</button>
       </div>
 
       <!-- MÀN GIẢI ĐẤU (3 CHẾ ĐỘ: KNOCKOUT 8 / WORLD TOUR FINALS / LEO THÁP) -->
@@ -781,7 +781,7 @@
                 </div>
               </div>
               <div class="set-row">
-                <div class="set-row-lbl">Phiên bản Smash Arena 27<small>Lưu tự động trên trình duyệt (v27)</small></div>
+                <div class="set-row-lbl">Phiên bản Smash Arena 27<small>Lưu tự động trên trình duyệt (v28)</small></div>
                 <button type="button" class="mini-btn" id="btnResetSettings">Mặc định</button>
               </div>
             </div>
@@ -856,6 +856,6 @@
     </div>
   </section>
 
-  <script type="module" src="js/main.js?v=27"></script>
+  <script type="module" src="js/main.js?v=28"></script>
 </body>
 </html>

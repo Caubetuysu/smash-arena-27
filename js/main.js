@@ -1,10 +1,10 @@
 'use strict';
-import { PH, clamp } from './physics.js?v=27';
-import { Game3D, SPEEDS, getContextualShots, TRAIN_DRILLS, TRAIN_DRILL_MAP } from './game.js?v=27';
-import { Renderer3D } from './render3d.js?v=27';
-import { Sound } from './audio.js?v=27';
-import { BOT_LIST, BOT_ROSTER, DIFF_TIERS } from './ai.js?v=27';
-import { OnlineClient, defaultWsUrl, isStaticHost } from './net.js?v=27';
+import { PH, clamp } from './physics.js?v=28';
+import { Game3D, SPEEDS, getContextualShots, TRAIN_DRILLS, TRAIN_DRILL_MAP } from './game.js?v=28';
+import { Renderer3D } from './render3d.js?v=28';
+import { Sound } from './audio.js?v=28';
+import { BOT_LIST, BOT_ROSTER, DIFF_TIERS } from './ai.js?v=28';
+import { OnlineClient, defaultWsUrl, isStaticHost } from './net.js?v=28';
 import {
   COUNTRIES,
   getCountryInfo,
@@ -23,7 +23,7 @@ import {
   summarizeProfile,
   computeRealisticMetrics,
   renderRadarSVG,
-} from './stats.js?v=27';
+} from './stats.js?v=28';
 import {
   RACKETS,
   SHOES,
@@ -34,14 +34,14 @@ import {
   getRacket,
   getShoe,
   hexIntToCss,
-} from './equipment.js?v=27';
+} from './equipment.js?v=28';
 import {
   TOURNAMENT_MODES,
   createTournament,
   getNextPlayerMatch,
   recordPlayerMatchResult,
   getTournamentSummary,
-} from './tournament.js?v=27';
+} from './tournament.js?v=28';
 
 /* ============================================================
    Smash Arena 27 — Controller tối ưu FPS (dirty-checked HUD)
@@ -1528,6 +1528,11 @@ function showMenuView(view = 'hub') {
   for (const [k, domKey] of Object.entries(MENU_VIEWS)) {
     if (dom[domKey]) dom[domKey].classList.toggle('hidden', k !== target);
   }
+  const isHome = target === 'hub';
+  if (dom.menu) {
+    dom.menu.classList.toggle('is-home', isHome);
+    dom.menu.classList.toggle('is-subview', !isHome);
+  }
   if (dom.menuPanel) dom.menuPanel.classList.toggle('is-settings', target === 'settings');
   const activeNav = (target === 'shop' || target === 'loadout' || target === 'tournament') ? target : 'hub';
   document.querySelectorAll('.qnav-btn').forEach((b) => b.classList.toggle('on', b.dataset.qnav === activeNav));
@@ -1541,6 +1546,13 @@ function showMenuView(view = 'hub') {
   }
 }
 showMenuView(initialMenuView);
+
+const b27Items = document.querySelectorAll('.b27-item');
+b27Items.forEach((item) => {
+  const setActive = () => b27Items.forEach((x) => x.classList.toggle('active', x === item));
+  item.addEventListener('pointerenter', setActive);
+  item.addEventListener('focus', setActive);
+});
 
 if (dom.btnHubTournament) dom.btnHubTournament.addEventListener('click', () => { Sound.init(); Sound.play('click'); showMenuView('tournament'); });
 const bindTournSeg = (el, setter) => {
@@ -1579,7 +1591,7 @@ if (dom.btnOverTournament) dom.btnOverTournament.addEventListener('click', () =>
   showMenuView('tournament');
 });
 
-document.querySelectorAll('.qnav-btn').forEach((btn) => {
+document.querySelectorAll('[data-qnav]').forEach((btn) => {
   btn.addEventListener('click', () => {
     Sound.init(); Sound.play('click');
     showMenuView(btn.dataset.qnav || 'hub');
@@ -2352,20 +2364,57 @@ function drawFxTexts() {
     return;
   }
   hudCache.fxEmpty = false;
-  fxCtx.clearRect(0, 0, window.innerWidth, window.innerHeight);
+  const vw = window.innerWidth;
+  const vh = window.innerHeight;
+  fxCtx.clearRect(0, 0, vw, vh);
   fxCtx.textAlign = 'center';
   fxCtx.textBaseline = 'middle';
-  fxCtx.font = '800 18px "Be Vietnam Pro", system-ui, sans-serif';
-  fxCtx.lineWidth = 4;
-  fxCtx.strokeStyle = 'rgba(2, 6, 23, 0.78)';
+  fxCtx.font = '800 15px "Be Vietnam Pro", system-ui, sans-serif';
+
+  // Khử chồng chéo nhãn theo màn hình (cả khi có sự kiện đồng thời như Chạm mép lưới + Kéo lưới)
+  const placed = [];
   for (let i = 0; i < list.length; i++) {
     const t = list[i];
-    fxCtx.globalAlpha = t.alpha;
-    fxCtx.strokeText(t.str, t.x, t.y);
-    fxCtx.fillStyle = t.color;
-    fxCtx.fillText(t.str, t.x, t.y);
+    const tw = Math.ceil(fxCtx.measureText(t.str).width);
+    const boxW = tw + 20;
+    const boxH = 26;
+    let sx = Math.max(boxW * 0.5 + 8, Math.min(vw - boxW * 0.5 - 8, t.x));
+    let sy = Math.max(boxH * 0.5 + 8, Math.min(vh - boxH * 0.5 - 8, t.y));
+    let guard = 0;
+    while (guard < 8) {
+      let collided = false;
+      for (let j = 0; j < placed.length; j++) {
+        const p = placed[j];
+        if (Math.abs(sx - p.sx) < (boxW + p.boxW) * 0.5 + 6 && Math.abs(sy - p.sy) < 30) {
+          collided = true;
+          sy -= 32;
+          break;
+        }
+      }
+      if (!collided || sy < boxH + 8) break;
+      guard++;
+    }
+    placed.push({ sx, sy, boxW, boxH, t });
   }
-  fxCtx.globalAlpha = 1;
+
+  for (let i = 0; i < placed.length; i++) {
+    const { sx, sy, boxW, boxH, t } = placed[i];
+    const x0 = sx - boxW / 2;
+    const y0 = sy - boxH / 2;
+    const r = boxH / 2;
+    fxCtx.save();
+    fxCtx.globalAlpha = t.alpha;
+    fxCtx.beginPath();
+    fxCtx.roundRect(x0, y0, boxW, boxH, r);
+    fxCtx.fillStyle = 'rgba(5, 13, 24, 0.78)';
+    fxCtx.fill();
+    fxCtx.lineWidth = 1.5;
+    fxCtx.strokeStyle = t.color || 'rgba(255,255,255,0.45)';
+    fxCtx.stroke();
+    fxCtx.fillStyle = t.color || '#f8fafc';
+    fxCtx.fillText(t.str, sx, sy + 0.5);
+    fxCtx.restore();
+  }
 }
 
 function updateDynamicHUD() {

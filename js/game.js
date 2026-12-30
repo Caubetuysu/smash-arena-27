@@ -12,12 +12,12 @@ import {
   stepShuttle3D,
   simulate3D,
   solveShot3D,
-} from './physics.js?v=27';
-import { Player3D, KITS, SW } from './player.js?v=27';
-import { AIController3D, BOT_ROSTER, DIFF_TIERS } from './ai.js?v=27';
-import { Sound } from './audio.js?v=27';
-import { computePlayerMods, computeEffectiveStats, normalizeStats, STAT_PRESETS } from './stats.js?v=27';
-import { getRacket, getShoe, BOT_LOADOUTS, STARTER_COINS, STARTER_OWNED_RACKETS, STARTER_OWNED_SHOES } from './equipment.js?v=27';
+} from './physics.js?v=28';
+import { Player3D, KITS, SW } from './player.js?v=28';
+import { AIController3D, BOT_ROSTER, DIFF_TIERS } from './ai.js?v=28';
+import { Sound } from './audio.js?v=28';
+import { computePlayerMods, computeEffectiveStats, normalizeStats, STAT_PRESETS } from './stats.js?v=28';
+import { getRacket, getShoe, BOT_LOADOUTS, STARTER_COINS, STARTER_OWNED_RACKETS, STARTER_OWNED_SHOES } from './equipment.js?v=28';
 
 export const TRAIN_DRILLS = [
   { id: 'smash', name: 'Đập cầu & Nhảy đập', icon: '⚡', desc: 'HLV nâng cầu cao để bạn căn nhảy đập & gồng % lực xuống 2 góc sân.' },
@@ -1639,12 +1639,17 @@ export class Game3D {
     sw.contact = { x: sh.x, y: sh.y, z: sh.z };
     const lSpd = Math.hypot(sh.vx, sh.vy, sh.vz) || 1;
     sw.launchDir = { x: sh.vx / lSpd, y: sh.vy / lSpd, z: sh.vz / lSpd };
+    let modTag = '';
+    let modColor = '#facc15';
     if (!this.demo && (downgradedFar || farStretch)) {
-      this.fx.texts.push({ x: sh.x, y: sh.y + 0.45, z: sh.z, str: 'Cứu cầu xa!', color: '#facc15', life: 0.78, max: 0.78 });
+      modTag = 'Cứu cầu xa';
+      modColor = '#facc15';
     } else if (!this.demo && fam === 'backOver') {
-      this.fx.texts.push({ x: sh.x, y: sh.y + 0.42, z: sh.z, str: key === 'smash' ? 'Đập trái tay!' : 'Trái tay', color: '#38bdf8', life: 0.72, max: 0.72 });
+      modTag = key === 'smash' ? 'Đập trái tay' : 'Trái tay';
+      modColor = '#38bdf8';
     } else if (!this.demo && isBackhand && (key === 'drive' || key === 'netCross')) {
-      this.fx.texts.push({ x: sh.x, y: sh.y + 0.36, z: sh.z, str: 'Trái tay', color: '#7dd3fc', life: 0.58, max: 0.58 });
+      modTag = 'Trái tay';
+      modColor = '#7dd3fc';
     }
 
     const kmh = Math.round(speed * 3.6);
@@ -1687,25 +1692,32 @@ export class Game3D {
       }
       this.fx.shake = Math.max(this.fx.shake, jump ? 0.95 : 0.65);
       this.fx.rings.push({ x: sh.x, y: sh.y, z: sh.z, r: 0.14, life: 0.45, max: 0.45, color: '#fde68a' });
-      this.fx.texts.push({ x: sh.x, y: sh.y + 0.5, z: sh.z, str: `${jump ? 'NHẢY ĐẬP ' : ''}${kmh} km/h${chLabel}`, color: '#fb923c', life: 1.0, max: 1.0 });
+      const smashTxt = modTag === 'Đập trái tay'
+        ? `Đập trái tay ${kmh} km/h${chLabel}`
+        : `${modTag ? `${modTag} · ` : ''}${jump ? 'NHẢY ĐẬP ' : ''}${kmh} km/h${chLabel}`;
+      this.fx.texts.push({ x: sh.x, y: sh.y + 0.5, z: sh.z, str: smashTxt, color: modTag === 'Đập trái tay' ? '#38bdf8' : '#fb923c', life: 1.0, max: 1.0 });
     } else if (key === 'netCross') {
       this.sfx('soft', 0.45);
-      this.fx.texts.push({ x: sh.x, y: sh.y + 0.42, z: sh.z, str: `Kéo lưới!${chLabel}`, color: '#5eead4', life: 0.85, max: 0.85 });
+      const netTxt = `${modTag ? `${modTag} · ` : ''}Kéo lưới!${chLabel}`;
+      this.fx.texts.push({ x: sh.x, y: sh.y + 0.46, z: sh.z, str: netTxt, color: modTag === 'Cứu cầu xa' ? '#facc15' : '#5eead4', life: 0.88, max: 0.88 });
     } else if (key === 'drive') {
       this.sfx('hit', 0.85);
-      this.fx.texts.push({ x: sh.x, y: sh.y + 0.42, z: sh.z, str: `Tạt cầu ${kmh} km/h${chLabel}`, color: '#38bdf8', life: 0.85, max: 0.85 });
+      const drvTxt = `${modTag ? `${modTag} · ` : ''}Tạt cầu ${kmh} km/h${chLabel}`;
+      this.fx.texts.push({ x: sh.x, y: sh.y + 0.46, z: sh.z, str: drvTxt, color: modTag === 'Cứu cầu xa' ? '#facc15' : '#38bdf8', life: 0.88, max: 0.88 });
     } else {
       const power = key === 'clear' || key === 'lift' ? 0.65 : 0.3;
       this.sfx(power > 0.5 ? 'hit' : 'soft', power);
+      if (this.isLocalHuman(p)) {
+        const lbl = q > 0.74 ? ['Hoàn hảo!', '#4ade80'] : q > 0.46 ? ['Tốt', '#fde68a'] : ['Vội', '#cbd5e1'];
+        const txt = modTag ? `${modTag} · ${lbl[0]}${chLabel}` : `${lbl[0]}${chLabel}`;
+        this.fx.texts.push({ x: p.x, y: p.y + 2.35, z: p.z, str: txt, color: modTag ? modColor : lbl[1], life: 0.78, max: 0.78 });
+      } else if (modTag) {
+        this.fx.texts.push({ x: sh.x, y: sh.y + 0.44, z: sh.z, str: `${modTag}!`, color: modColor, life: 0.72, max: 0.72 });
+      }
     }
     if (!this.demo && (this.rally === 8 || this.rally === 12 || this.rally === 16)) {
       this.sfx('crowd_gasp', 0.9);
       this.triggerCrowd('gasp', 0.78, 1.6);
-    }
-
-    if (this.isLocalHuman(p) && !isSmash && key !== 'netCross' && key !== 'drive') {
-      const lbl = q > 0.74 ? ['Hoàn hảo!', '#4ade80'] : q > 0.46 ? ['Tốt', '#fde68a'] : ['Vội', '#cbd5e1'];
-      this.fx.texts.push({ x: p.x, y: p.y + 2.35, z: p.z, str: `${lbl[0]}${chLabel}`, color: lbl[1], life: 0.7, max: 0.7 });
     }
     this.ui.onShot && this.ui.onShot(this, p, key, speed);
     if (this.online.active && this.online.isHost) {

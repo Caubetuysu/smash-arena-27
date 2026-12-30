@@ -1,8 +1,8 @@
 'use strict';
 import * as THREE from '../vendor/three/three.module.js';
-import { PH, clamp, lerp } from './physics.js?v=27';
-import { getCountryCode3 } from './stats.js?v=27';
-import { getRacket, getShoe } from './equipment.js?v=27';
+import { PH, clamp, lerp } from './physics.js?v=28';
+import { getCountryCode3 } from './stats.js?v=28';
+import { getRacket, getShoe } from './equipment.js?v=28';
 
 /* ============================================================
    Bộ dựng 3D Three.js: Nhà thi đấu chuẩn BWF — PHUOC THANH OPEN / PT NEX
@@ -46,37 +46,85 @@ function drawCourtTexture(ctx, W, H, isMain = true) {
   ctx.fillStyle = isMain ? '#08634f' : '#075240';
   ctx.fillRect(0, 0, W, H);
 
-  // Mặt thảm thi đấu chuẩn giải đấu quốc tế (xanh ngọc đậm + ánh đèn rọi trần)
+  // Mặt thảm thi đấu chuẩn giải đấu quốc tế (Taraflex xanh ngọc đậm + ánh đèn rọi trần)
   const cx0 = sx(-PH.HALF_W), cz0 = sz(-PH.HALF_L);
   const cw = sx(PH.HALF_W) - cx0, ch = sz(PH.HALF_L) - cz0;
   const grad = ctx.createLinearGradient(0, cz0, 0, cz0 + ch);
-  grad.addColorStop(0, isMain ? '#0a7a61' : '#09644f');
-  grad.addColorStop(0.5, isMain ? '#0e9676' : '#0c785f');
-  grad.addColorStop(1, isMain ? '#0a785f' : '#09644f');
+  grad.addColorStop(0, isMain ? '#09785f' : '#08604c');
+  grad.addColorStop(0.5, isMain ? '#0f9a79' : '#0c785f');
+  grad.addColorStop(1, isMain ? '#09765d' : '#08604c');
   ctx.fillStyle = grad;
   ctx.fillRect(cx0, cz0, cw, ch);
 
-  if (isMain) {
-    const spot = ctx.createRadialGradient(W * 0.5, H * 0.5, W * 0.04, W * 0.5, H * 0.5, H * 0.42);
-    spot.addColorStop(0, 'rgba(167, 243, 208, 0.14)');
-    spot.addColorStop(0.55, 'rgba(56, 189, 248, 0.04)');
-    spot.addColorStop(1, 'rgba(2, 24, 18, 0.16)');
-    ctx.fillStyle = spot;
-    ctx.fillRect(cx0, cz0, cw, ch);
+  // Đường ghép cuộn thảm Taraflex dọc thực tế (4 tấm cuộn nối khít)
+  const rolls = 4;
+  for (let r = 0; r < rolls; r++) {
+    const rx0 = (W / rolls) * r;
+    const rw = W / rolls;
+    ctx.fillStyle = r % 2 === 0 ? 'rgba(255,255,255,0.018)' : 'rgba(0,0,0,0.016)';
+    ctx.fillRect(rx0, 0, rw, H);
+    if (r > 0) {
+      ctx.fillStyle = 'rgba(2, 24, 18, 0.14)';
+      ctx.fillRect(rx0 - 1, 0, 2, H);
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.04)';
+      ctx.fillRect(rx0 + 1, 0, 1, H);
+    }
   }
 
-  // Hạt vinyl sần mịn + vân chống trượt thực tế
-  ctx.fillStyle = 'rgba(255,255,255,0.028)';
-  for (let i = 0; i < 640; i++) {
+  if (isMain) {
+    // Vệt đèn rọi LED trên cao & đổ bóng AO nhẹ quanh chân lưới + mép thảm
+    const spot = ctx.createRadialGradient(W * 0.5, H * 0.5, W * 0.04, W * 0.5, H * 0.5, H * 0.44);
+    spot.addColorStop(0, 'rgba(167, 243, 208, 0.16)');
+    spot.addColorStop(0.52, 'rgba(56, 189, 248, 0.05)');
+    spot.addColorStop(1, 'rgba(2, 20, 16, 0.24)');
+    ctx.fillStyle = spot;
+    ctx.fillRect(0, 0, W, H);
+
+    // AO dưới hai chân trụ lưới và dải bóng mảnh ngay dưới đường lưới
+    const netAO = ctx.createLinearGradient(0, sz(-0.45), 0, sz(0.45));
+    netAO.addColorStop(0, 'rgba(2, 18, 14, 0)');
+    netAO.addColorStop(0.5, 'rgba(2, 18, 14, 0.20)');
+    netAO.addColorStop(1, 'rgba(2, 18, 14, 0)');
+    ctx.fillStyle = netAO;
+    ctx.fillRect(cx0 - 20, sz(-0.45), cw + 40, sz(0.45) - sz(-0.45));
+    for (const psx of [-PH.HALF_W - 0.28, PH.HALF_W + 0.28]) {
+      const pao = ctx.createRadialGradient(sx(psx), sz(0), 6, sx(psx), sz(0), 48);
+      pao.addColorStop(0, 'rgba(2, 16, 12, 0.42)');
+      pao.addColorStop(1, 'rgba(2, 16, 12, 0)');
+      ctx.fillStyle = pao;
+      ctx.fillRect(sx(psx) - 52, sz(0) - 52, 104, 104);
+    }
+
+    // Viền tối cực mảnh ngoài cùng mô phỏng độ dày cạnh thảm cao su
+    ctx.strokeStyle = 'rgba(2, 18, 14, 0.45)';
+    ctx.lineWidth = 10;
+    ctx.strokeRect(5, 5, W - 10, H - 10);
+  }
+
+  // Hạt vinyl sần mịn + vân chống trượt thực tế & vệt giày mờ nhẹ giữa khu cứu cầu
+  ctx.fillStyle = 'rgba(255,255,255,0.032)';
+  for (let i = 0; i < 960; i++) {
     const rx = (Math.sin(i * 12.9898) * 43758.5453) % 1;
     const ry = (Math.sin(i * 78.233) * 19341.123) % 1;
-    ctx.fillRect(cx0 + Math.abs(rx) * cw, cz0 + Math.abs(ry) * ch, 10, 2);
+    ctx.fillRect(cx0 + Math.abs(rx) * cw, cz0 + Math.abs(ry) * ch, 7, 2);
   }
-  ctx.fillStyle = 'rgba(0,0,0,0.026)';
-  for (let i = 0; i < 420; i++) {
+  ctx.fillStyle = 'rgba(0,0,0,0.03)';
+  for (let i = 0; i < 620; i++) {
     const rx = (Math.sin(i * 39.3468) * 24634.6345) % 1;
     const ry = (Math.sin(i * 91.1731) * 51823.7291) % 1;
-    ctx.fillRect(cx0 + Math.abs(rx) * cw, cz0 + Math.abs(ry) * ch, 8, 2);
+    ctx.fillRect(cx0 + Math.abs(rx) * cw, cz0 + Math.abs(ry) * ch, 6, 2);
+  }
+  if (isMain) {
+    ctx.strokeStyle = 'rgba(226, 248, 240, 0.04)';
+    ctx.lineWidth = 2;
+    for (let i = 0; i < 24; i++) {
+      const rx = (Math.abs((Math.sin(i * 93.7) * 4312.5) % 1) - 0.5) * 4.2;
+      const rz = (Math.abs((Math.sin(i * 41.3) * 9182.1) % 1) - 0.5) * 9.8;
+      ctx.beginPath();
+      ctx.moveTo(sx(rx), sz(rz));
+      ctx.quadraticCurveTo(sx(rx + 0.14), sz(rz + 0.08), sx(rx + 0.28), sz(rz - 0.06));
+      ctx.stroke();
+    }
   }
 
   // Vạch kẻ chuẩn BWF (0.04m)
@@ -324,35 +372,62 @@ function makeJerseyTexture(shirtHex, accentHex, code3 = 'VIE') {
   const { tex } = makeCanvasTex(256, 256, (ctx, W, H) => {
     ctx.fillStyle = base;
     ctx.fillRect(0, 0, W, H);
-    // Sợi vải thể thao mảnh
-    ctx.fillStyle = 'rgba(255,255,255,0.035)';
+    // Đổ bóng cơ ngực / vai / lưng giúp áo có khối vải thật dưới đèn nhà thi đấu
+    const drape = ctx.createLinearGradient(0, 0, 0, H);
+    drape.addColorStop(0, 'rgba(255,255,255,0.12)');
+    drape.addColorStop(0.28, 'rgba(255,255,255,0.03)');
+    drape.addColorStop(0.75, 'rgba(2,6,23,0.10)');
+    drape.addColorStop(1, 'rgba(2,6,23,0.22)');
+    ctx.fillStyle = drape;
+    ctx.fillRect(0, 0, W, H);
+
+    // Sợi vải thể thao mảnh + nếp gấp tự nhiên ở eo
+    ctx.fillStyle = 'rgba(255,255,255,0.032)';
     for (let y = 0; y < H; y += 6) ctx.fillRect(0, y, W, 2);
+    ctx.strokeStyle = 'rgba(2, 6, 23, 0.14)';
+    ctx.lineWidth = 2;
+    for (const fy of [0.58, 0.68, 0.78]) {
+      ctx.beginPath();
+      ctx.moveTo(W * 0.12, H * fy);
+      ctx.quadraticCurveTo(W * 0.5, H * (fy + 0.03), W * 0.88, H * fy);
+      ctx.stroke();
+    }
 
     // Dải họa tiết chéo hiện đại (sublimation)
     ctx.fillStyle = acc;
-    ctx.globalAlpha = 0.85;
+    ctx.globalAlpha = 0.86;
     ctx.beginPath();
     ctx.moveTo(0, H * 0.42); ctx.lineTo(W * 0.35, H * 0.25); ctx.lineTo(W * 0.35, H * 0.35); ctx.lineTo(0, H * 0.54);
     ctx.closePath(); ctx.fill();
     ctx.beginPath();
     ctx.moveTo(W, H * 0.42); ctx.lineTo(W * 0.65, H * 0.25); ctx.lineTo(W * 0.65, H * 0.35); ctx.lineTo(W, H * 0.54);
     ctx.closePath(); ctx.fill();
-    ctx.globalAlpha = 0.42;
-    ctx.fillRect(0, H * 0.72, W, H * 0.08);
+    ctx.globalAlpha = 0.44;
+    ctx.fillRect(0, H * 0.72, W, H * 0.075);
     ctx.globalAlpha = 1;
 
-    // Đường phối hông tối nhẹ tạo dáng V-taper
-    ctx.fillStyle = 'rgba(2, 6, 23, 0.24)';
+    // Đường phối lưới thoáng khí ở hai bên hông tạo dáng V-taper
+    ctx.fillStyle = 'rgba(2, 6, 23, 0.26)';
     ctx.fillRect(W * 0.21, 0, W * 0.08, H);
     ctx.fillRect(W * 0.71, 0, W * 0.08, H);
+    ctx.fillStyle = 'rgba(255,255,255,0.06)';
+    for (let y = 10; y < H; y += 7) {
+      for (const sx of [W * 0.22, W * 0.25, W * 0.72, W * 0.75]) ctx.fillRect(sx, y, 2, 2);
+    }
 
-    // Cổ áo V sắc nét & lưới dệt thể thao siêu mịn
+    // Đổ bóng rãnh sống lưng & cơ xô sau (u = 0.5)
+    const spine = ctx.createLinearGradient(W * 0.38, 0, W * 0.62, 0);
+    spine.addColorStop(0, 'rgba(2,6,23,0)');
+    spine.addColorStop(0.5, 'rgba(2,6,23,0.16)');
+    spine.addColorStop(1, 'rgba(2,6,23,0)');
+    ctx.fillStyle = spine;
+    ctx.fillRect(W * 0.38, H * 0.08, W * 0.24, H * 0.8);
+
+    // Điểm nhấn sáng bả vai & viền cổ sắc nét
     ctx.fillStyle = 'rgba(255,255,255,0.03)';
     for (let y = 12; y < H; y += 8) {
       for (let x = (y % 16 === 0 ? 4 : 8); x < W; x += 8) ctx.fillRect(x, y, 2, 2);
     }
-    ctx.fillStyle = 'rgba(2, 6, 23, 0.14)';
-    ctx.fillRect(W * 0.48, H * 0.08, W * 0.04, H * 0.72);
     ctx.fillStyle = acc;
     ctx.fillRect(0, 0, W, H * 0.06);
 
@@ -378,6 +453,218 @@ function makeJerseyTexture(shirtHex, accentHex, code3 = 'VIE') {
     ctx.font = '900 16px "Be Vietnam Pro", system-ui, sans-serif';
     ctx.textAlign = 'center';
     ctx.fillText('PT', W * 0.92, H * 0.26);
+  });
+  return tex;
+}
+
+function makeSkinTexture(skinHex) {
+  const base = hexToCss(skinHex);
+  const { tex } = makeCanvasTex(256, 256, (ctx, W, H) => {
+    ctx.fillStyle = base;
+    ctx.fillRect(0, 0, W, H);
+    // Tạo chiều sâu cơ bắp tự nhiên (đùi trước, bắp tay, bóng gân & sắc ấm ở đầu gối/khuỷu)
+    const g = ctx.createLinearGradient(0, 0, 0, H);
+    g.addColorStop(0, 'rgba(90, 42, 22, 0.12)');
+    g.addColorStop(0.24, 'rgba(255, 240, 225, 0.10)');
+    g.addColorStop(0.55, 'rgba(210, 128, 92, 0.08)');
+    g.addColorStop(0.84, 'rgba(110, 56, 30, 0.10)');
+    g.addColorStop(1, 'rgba(85, 42, 22, 0.16)');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, W, H);
+    // Dải highlight mặt trước cơ đùi/bắp chân & bóng hai bên giúp tay chân có khối thật
+    const cyl = ctx.createLinearGradient(0, 0, W, 0);
+    cyl.addColorStop(0, 'rgba(75, 36, 18, 0.11)');
+    cyl.addColorStop(0.28, 'rgba(255, 245, 232, 0.09)');
+    cyl.addColorStop(0.5, 'rgba(95, 48, 26, 0.06)');
+    cyl.addColorStop(0.75, 'rgba(255, 242, 226, 0.08)');
+    cyl.addColorStop(1, 'rgba(75, 36, 18, 0.11)');
+    ctx.fillStyle = cyl;
+    ctx.fillRect(0, 0, W, H);
+    // Sắc ấm nhẹ tại vùng khớp tránh cảm giác nhựa
+    const warm = ctx.createRadialGradient(W * 0.5, H * 0.92, 6, W * 0.5, H * 0.92, W * 0.42);
+    warm.addColorStop(0, 'rgba(190, 92, 68, 0.12)');
+    warm.addColorStop(1, 'rgba(190, 92, 68, 0)');
+    ctx.fillStyle = warm;
+    ctx.fillRect(0, 0, W, H);
+  });
+  return tex;
+}
+
+function makeShortsTexture(shortsHex, accentHex) {
+  const base = hexToCss(shortsHex);
+  const acc = hexToCss(accentHex);
+  const { tex } = makeCanvasTex(256, 256, (ctx, W, H) => {
+    ctx.fillStyle = base;
+    ctx.fillRect(0, 0, W, H);
+    // Sợi vải dệt & bóng nếp gấp quần thi đấu
+    const g = ctx.createLinearGradient(0, 0, 0, H);
+    g.addColorStop(0, 'rgba(255,255,255,0.08)');
+    g.addColorStop(0.5, 'rgba(0,0,0,0.04)');
+    g.addColorStop(1, 'rgba(0,0,0,0.22)');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = 'rgba(255,255,255,0.025)';
+    for (let y = 0; y < H; y += 5) ctx.fillRect(0, y, W, 1);
+    // Sọc thể thao hai bên hông
+    ctx.fillStyle = acc;
+    ctx.globalAlpha = 0.72;
+    ctx.fillRect(W * 0.22, 0, W * 0.032, H);
+    ctx.fillRect(W * 0.75, 0, W * 0.032, H);
+    ctx.globalAlpha = 1;
+    // Đường chỉ gấu quần dưới
+    ctx.fillStyle = 'rgba(255,255,255,0.12)';
+    ctx.fillRect(0, H * 0.91, W, 3);
+  });
+  return tex;
+}
+
+function makeCourtMicroMaps() {
+  const { tex: bumpTex } = makeCanvasTex(512, 1024, (ctx, W, H) => {
+    ctx.fillStyle = '#808080';
+    ctx.fillRect(0, 0, W, H);
+    // Hạt nổi cao su Taraflex chống trượt
+    for (let i = 0; i < 14000; i++) {
+      const rx = Math.abs((Math.sin(i * 12.9898) * 43758.5453) % 1) * W;
+      const ry = Math.abs((Math.sin(i * 78.233) * 19341.123) % 1) * H;
+      const shade = i % 2 === 0 ? 156 : 104;
+      ctx.fillStyle = `rgb(${shade},${shade},${shade})`;
+      ctx.fillRect(rx, ry, 2, 2);
+    }
+    // Đường nối cuộn thảm lõm rất nhẹ
+    ctx.fillStyle = '#5c5c5c';
+    for (let r = 1; r < 4; r++) {
+      ctx.fillRect(Math.round((W / 4) * r) - 1, 0, 2, H);
+    }
+  }, { linear: true });
+
+  const { tex: roughTex } = makeCanvasTex(512, 1024, (ctx, W, H) => {
+    ctx.fillStyle = '#8a8a8a'; // satin ~0.54
+    ctx.fillRect(0, 0, W, H);
+    // Vùng bóng đèn trần hơi mịn hơn, vùng vệt giày sần nhám nhẹ
+    const g = ctx.createRadialGradient(W * 0.5, H * 0.5, 24, W * 0.5, H * 0.5, H * 0.44);
+    g.addColorStop(0, '#626262'); // ~0.38 phản xạ mềm ánh đèn trần
+    g.addColorStop(0.55, '#808080');
+    g.addColorStop(1, '#a6a6a6');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, W, H);
+    // Sọc nhám vi mô theo cuộn PVC
+    for (let i = 0; i < 3200; i++) {
+      const rx = Math.abs((Math.sin(i * 39.3468) * 24634.6345) % 1) * W;
+      const ry = Math.abs((Math.sin(i * 91.1731) * 51823.7291) % 1) * H;
+      ctx.fillStyle = i % 3 === 0 ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.06)';
+      ctx.fillRect(rx, ry, 4, 2);
+    }
+    // Đường nối cuộn thảm hơi mờ
+    ctx.fillStyle = '#b4b4b4';
+    for (let r = 1; r < 4; r++) ctx.fillRect(Math.round((W / 4) * r) - 1, 0, 2, H);
+  }, { linear: true });
+  return { bumpTex, roughTex };
+}
+
+function makeArenaFloorRoughMap() {
+  const { tex } = makeCanvasTex(512, 512, (ctx, W, H) => {
+    ctx.fillStyle = '#7f7f7f';
+    ctx.fillRect(0, 0, W, H);
+    const rg = ctx.createRadialGradient(W * 0.5, H * 0.5, 18, W * 0.5, H * 0.5, W * 0.48);
+    rg.addColorStop(0, '#4f4f4f'); // phản xạ ánh đèn nhẹ quanh thảm chính
+    rg.addColorStop(0.65, '#787878');
+    rg.addColorStop(1, '#9c9c9c');
+    ctx.fillStyle = rg;
+    ctx.fillRect(0, 0, W, H);
+  }, { linear: true });
+  return tex;
+}
+
+function makeSoftShadowTexture() {
+  const { tex } = makeCanvasTex(128, 128, (ctx, W, H) => {
+    ctx.clearRect(0, 0, W, H);
+    const rg = ctx.createRadialGradient(W * 0.5, H * 0.5, W * 0.04, W * 0.5, H * 0.5, W * 0.48);
+    rg.addColorStop(0, 'rgba(2, 16, 12, 0.58)');
+    rg.addColorStop(0.45, 'rgba(2, 16, 12, 0.32)');
+    rg.addColorStop(0.78, 'rgba(2, 16, 12, 0.08)');
+    rg.addColorStop(1, 'rgba(2, 16, 12, 0)');
+    ctx.fillStyle = rg;
+    ctx.fillRect(0, 0, W, H);
+  });
+  return tex;
+}
+
+function makeReachZoneTexture() {
+  const { tex } = makeCanvasTex(512, 512, (ctx, W, H) => {
+    const cx = W * 0.5;
+    const cy = H * 0.5;
+    // Scale 1.62m outer radius mapped to 244px
+    const px = (m) => (m / 1.64) * 244;
+    ctx.clearRect(0, 0, W, H);
+
+    // Nền phát sáng mềm vùng tiếp xúc chuẩn
+    const core = ctx.createRadialGradient(cx, cy, px(0.28), cx, cy, px(1.24));
+    core.addColorStop(0, 'rgba(52, 211, 153, 0.04)');
+    core.addColorStop(0.72, 'rgba(52, 211, 153, 0.14)');
+    core.addColorStop(1, 'rgba(52, 211, 153, 0.28)');
+    ctx.fillStyle = core;
+    ctx.beginPath(); ctx.arc(cx, cy, px(1.24), 0, Math.PI * 2); ctx.fill();
+
+    // Cung Thuận tay (phải +X) xanh ngọc lục bảo rực rỡ
+    ctx.save();
+    ctx.strokeStyle = '#34d399';
+    ctx.lineWidth = 10;
+    ctx.shadowColor = '#34d399';
+    ctx.shadowBlur = 14;
+    ctx.beginPath(); ctx.arc(cx, cy, px(1.22), -Math.PI * 0.44, Math.PI * 0.44); ctx.stroke();
+    ctx.restore();
+
+    // Cung Trái tay (trái -X) xanh cyan điện sắc nét
+    ctx.save();
+    ctx.fillStyle = 'rgba(56, 189, 248, 0.14)';
+    ctx.beginPath();
+    ctx.arc(cx, cy, px(1.48), Math.PI * 0.56, Math.PI * 1.44);
+    ctx.arc(cx, cy, px(1.24), Math.PI * 1.44, Math.PI * 0.56, true);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = '#38bdf8';
+    ctx.lineWidth = 10;
+    ctx.shadowColor = '#38bdf8';
+    ctx.shadowBlur = 14;
+    ctx.beginPath(); ctx.arc(cx, cy, px(1.22), Math.PI * 0.56, Math.PI * 1.44); ctx.stroke();
+    ctx.restore();
+
+    // Vạch chia độ radar thể thao quanh vòng chính
+    for (let i = 0; i < 36; i++) {
+      const a = (i / 36) * Math.PI * 2;
+      const major = i % 9 === 0;
+      const r0 = px(major ? 1.07 : 1.14);
+      const r1 = px(1.20);
+      ctx.strokeStyle = major ? 'rgba(255,255,255,0.88)' : 'rgba(255,255,255,0.42)';
+      ctx.lineWidth = major ? 4 : 2;
+      ctx.beginPath();
+      ctx.moveTo(cx + Math.cos(a) * r0, cy + Math.sin(a) * r0);
+      ctx.lineTo(cx + Math.cos(a) * r1, cy + Math.sin(a) * r1);
+      ctx.stroke();
+    }
+
+    // Vòng nét đứt hổ phách vùng cứu cầu xa (1.56m)
+    ctx.save();
+    ctx.strokeStyle = 'rgba(251, 191, 36, 0.88)';
+    ctx.lineWidth = 6;
+    ctx.setLineDash([20, 14]);
+    ctx.beginPath(); ctx.arc(cx, cy, px(1.54), 0, Math.PI * 2); ctx.stroke();
+    ctx.restore();
+
+    // 2 dấu hướng mũi trước/sau cực gọn
+    ctx.fillStyle = 'rgba(255,255,255,0.82)';
+    ctx.beginPath();
+    ctx.moveTo(cx, cy - px(1.36)); ctx.lineTo(cx - 10, cy - px(1.24)); ctx.lineTo(cx + 10, cy - px(1.24));
+    ctx.closePath(); ctx.fill();
+
+    // Chữ ký hiệu mảnh BH / FH giúp đọc nhanh phạm vi trái tay / thuận tay
+    ctx.font = '800 22px "Be Vietnam Pro", system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = 'rgba(125, 211, 252, 0.92)';
+    ctx.fillText('BH', cx - px(1.36), cy);
+    ctx.fillStyle = 'rgba(110, 231, 183, 0.92)';
+    ctx.fillText('FH', cx + px(1.36), cy);
   });
   return tex;
 }
@@ -546,20 +833,22 @@ function createPlayerRig(kit, countryCode = 'VN') {
   body.position.y = 0.895;
   root.add(body);
 
-  const skinMat = new THREE.MeshStandardMaterial({ color: kit.skin, roughness: 0.58 });
+  const skinTex = makeSkinTexture(kit.skin);
+  const skinMat = new THREE.MeshPhysicalMaterial({ map: skinTex, roughness: 0.48, metalness: 0.0, clearcoat: 0.08, clearcoatRoughness: 0.65 });
   const faceTex = makeFaceTexture(kit.skin);
-  const faceMat = new THREE.MeshStandardMaterial({ map: faceTex, roughness: 0.56 });
+  const faceMat = new THREE.MeshPhysicalMaterial({ map: faceTex, roughness: 0.50, metalness: 0.0, clearcoat: 0.06, clearcoatRoughness: 0.68 });
   const jerseyTex = makeJerseyTexture(kit.shirt, kit.accent, getCountryCode3(countryCode));
-  const shirtMat = new THREE.MeshStandardMaterial({ color: kit.shirt, roughness: 0.55 });
-  const jerseyMat = new THREE.MeshStandardMaterial({ map: jerseyTex, roughness: 0.54 });
-  const accentMat = new THREE.MeshStandardMaterial({ color: kit.accent, roughness: 0.45 });
-  const shortMat = new THREE.MeshStandardMaterial({ color: kit.shorts, roughness: 0.62 });
-  const sockMat = new THREE.MeshStandardMaterial({ color: kit.shoe, roughness: 0.55 });
+  const shirtMat = new THREE.MeshStandardMaterial({ color: kit.shirt, roughness: 0.52 });
+  const jerseyMat = new THREE.MeshStandardMaterial({ map: jerseyTex, roughness: 0.50 });
+  const accentMat = new THREE.MeshStandardMaterial({ color: kit.accent, roughness: 0.44 });
+  const shortsTex = makeShortsTexture(kit.shorts, kit.accent);
+  const shortMat = new THREE.MeshStandardMaterial({ map: shortsTex, roughness: 0.58 });
+  const sockMat = new THREE.MeshStandardMaterial({ color: kit.shoe, roughness: 0.54 });
   const shoeUpperMat = new THREE.MeshStandardMaterial({ color: kit.shoe, roughness: 0.34, metalness: 0.14 });
   const shoeAccentMat = new THREE.MeshStandardMaterial({ color: kit.accent, roughness: 0.30, metalness: 0.35, emissive: kit.accent, emissiveIntensity: 0.10 });
   const shoeSoleMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.72 });
-  const hairMat = new THREE.MeshStandardMaterial({ color: kit.hair, roughness: 0.75 });
-  const bandMat = new THREE.MeshStandardMaterial({ color: kit.band, roughness: 0.5 });
+  const hairMat = new THREE.MeshStandardMaterial({ color: kit.hair, roughness: 0.72 });
+  const bandMat = new THREE.MeshStandardMaterial({ color: kit.band, roughness: 0.48 });
 
   // Khớp hông/chậu bo tròn liền khối (tách khỏi ngực để xoay hông dẫn trước vai)
   const pelvis = new THREE.Group();
@@ -581,31 +870,42 @@ function createPlayerRig(kit, countryCode = 'VN') {
   torsoMesh.castShadow = true;
   torso.add(torsoMesh);
 
+  // Cơ cầu vai (trapezius collar) nối cổ xuống vai mượt mà tự nhiên
+  const trapGeo = new THREE.CylinderGeometry(0.056, 0.148, 0.085, 16);
+  trapGeo.scale(1.18, 1.0, 0.74);
+  const trapMesh = new THREE.Mesh(trapGeo, shirtMat);
+  trapMesh.position.y = 0.468;
+  torso.add(trapMesh);
+
   // Cổ, đầu, khuôn mặt, tai & tóc tạo hình người thật
   const headGrp = makeSculptedHeadGroup(skinMat, faceMat, hairMat, bandMat, { headband: true });
   headGrp.position.y = 0.52;
   torso.add(headGrp);
 
-  const upperArmGeo = makeSculptedLimbGeo(0.049, 0.046, 0.036, 0.28, 12);
-  const forearmGeo = makeSculptedLimbGeo(0.036, 0.034, 0.025, 0.26, 10);
-  const lForearmGeo = makeSculptedLimbGeo(0.036, 0.033, 0.024, 0.25, 10);
-  const sleeveGeo = makeOpenCuffGeo(0.060, 0.052, 0.13, 12);
+  const upperArmGeo = makeSculptedLimbGeo(0.052, 0.047, 0.036, 0.295, 14);
+  const forearmGeo = makeSculptedLimbGeo(0.036, 0.034, 0.024, 0.268, 12);
+  const lForearmGeo = makeSculptedLimbGeo(0.036, 0.033, 0.023, 0.258, 12);
+  const sleeveGeo = makeOpenCuffGeo(0.062, 0.053, 0.135, 14);
 
   // Tay cầm vợt (giữ nguyên độ dài & pivot: rSh (-0.22,0.41,0), rElb (0,-0.28,0), racket (0,-0.26,0))
   const rSh = new THREE.Group();
   rSh.position.set(-0.22, 0.41, 0);
   torso.add(rSh);
-  const rCap = new THREE.Mesh(new THREE.SphereGeometry(0.064, 12, 10), shirtMat);
-  rCap.scale.set(1.04, 0.94, 0.95);
+  const rCap = new THREE.Mesh(new THREE.SphereGeometry(0.058, 14, 10), shirtMat);
+  rCap.scale.set(1.06, 0.88, 0.90);
+  rCap.position.set(0.012, -0.008, 0);
   rCap.castShadow = true;
   const rSleeve = new THREE.Mesh(sleeveGeo, shirtMat);
-  rSleeve.position.y = -0.005;
+  rSleeve.position.y = -0.006;
   const rUp = new THREE.Mesh(upperArmGeo, skinMat);
+  rUp.position.y = 0.012;
   rUp.castShadow = true;
   const rElb = new THREE.Group();
   rElb.position.y = -0.28;
-  const rElbJoint = new THREE.Mesh(new THREE.SphereGeometry(0.036, 10, 8), skinMat);
+  const rElbJoint = new THREE.Mesh(new THREE.SphereGeometry(0.031, 12, 8), skinMat);
+  rElbJoint.scale.set(0.95, 1.08, 0.92);
   const rFore = new THREE.Mesh(forearmGeo, skinMat);
+  rFore.position.y = 0.008;
   rFore.castShadow = true;
   const rWristBand = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.027, 0.032, 10), bandMat);
   rWristBand.position.y = -0.22;
@@ -628,42 +928,50 @@ function createPlayerRig(kit, countryCode = 'VN') {
   const lSh = new THREE.Group();
   lSh.position.set(0.22, 0.41, 0);
   torso.add(lSh);
-  const lCap = new THREE.Mesh(new THREE.SphereGeometry(0.064, 12, 10), shirtMat);
-  lCap.scale.set(1.04, 0.94, 0.95);
+  const lCap = new THREE.Mesh(new THREE.SphereGeometry(0.058, 14, 10), shirtMat);
+  lCap.scale.set(1.06, 0.88, 0.90);
+  lCap.position.set(-0.012, -0.008, 0);
   lCap.castShadow = true;
   const lSleeve = new THREE.Mesh(sleeveGeo, shirtMat);
-  lSleeve.position.y = -0.005;
+  lSleeve.position.y = -0.006;
   const lUp = new THREE.Mesh(upperArmGeo, skinMat);
+  lUp.position.y = 0.012;
   const lElb = new THREE.Group();
   lElb.position.y = -0.28;
-  const lElbJoint = new THREE.Mesh(new THREE.SphereGeometry(0.036, 10, 8), skinMat);
+  const lElbJoint = new THREE.Mesh(new THREE.SphereGeometry(0.031, 12, 8), skinMat);
+  lElbJoint.scale.set(0.95, 1.08, 0.92);
   const lFore = new THREE.Mesh(lForearmGeo, skinMat);
+  lFore.position.y = 0.008;
   const lHand = new THREE.Mesh(new THREE.CapsuleGeometry(0.022, 0.036, 5, 8), skinMat);
   lHand.position.set(0, -0.265, 0.008);
   lElb.add(lElbJoint, lFore, lHand);
   lSh.add(lCap, lSleeve, lUp, lElb);
 
   // Chân cơ bắp liền khối (giữ nguyên độ dài & pivot: hip y=-0.06, knee y=-0.42, ankle y=-0.34)
-  const shortLegGeo = makeOpenCuffGeo(0.080, 0.072, 0.19, 12);
-  const thighGeo = makeSculptedLimbGeo(0.069, 0.064, 0.049, 0.42, 12);
-  const calfGeo = makeSculptedLimbGeo(0.048, 0.052, 0.033, 0.34, 12);
+  const shortLegGeo = makeOpenCuffGeo(0.082, 0.072, 0.20, 14);
+  const thighGeo = makeSculptedLimbGeo(0.073, 0.066, 0.048, 0.436, 14);
+  const calfGeo = makeSculptedLimbGeo(0.047, 0.054, 0.033, 0.354, 14);
   const makeLeg = (sx) => {
     const hip = new THREE.Group();
     hip.position.set(sx * 0.1, -0.06, 0);
-    const hipJoint = new THREE.Mesh(new THREE.SphereGeometry(0.072, 10, 8), shortMat);
+    const hipJoint = new THREE.Mesh(new THREE.SphereGeometry(0.064, 12, 8), shortMat);
+    hipJoint.position.y = 0.01;
     const sLeg = new THREE.Mesh(shortLegGeo, shortMat);
     sLeg.position.y = -0.005;
     const thigh = new THREE.Mesh(thighGeo, skinMat);
+    thigh.position.y = 0.014;
     thigh.castShadow = true;
     const knee = new THREE.Group();
     knee.position.y = -0.42;
-    const kneeJoint = new THREE.Mesh(new THREE.SphereGeometry(0.048, 10, 8), skinMat);
+    const kneeJoint = new THREE.Mesh(new THREE.SphereGeometry(0.042, 12, 8), skinMat);
+    kneeJoint.scale.set(0.92, 1.12, 0.94);
     const shin = new THREE.Mesh(calfGeo, skinMat);
+    shin.position.y = 0.012;
     shin.castShadow = true;
     const ankle = new THREE.Group();
     ankle.position.y = -0.34;
-    const ankleJoint = new THREE.Mesh(new THREE.SphereGeometry(0.034, 8, 8), sockMat);
-    const sock = new THREE.Mesh(new THREE.CylinderGeometry(0.038, 0.035, 0.085, 10), sockMat);
+    const ankleJoint = new THREE.Mesh(new THREE.SphereGeometry(0.032, 10, 8), sockMat);
+    const sock = new THREE.Mesh(new THREE.CylinderGeometry(0.038, 0.035, 0.088, 12), sockMat);
     sock.position.y = 0.018;
     const sockTrim = new THREE.Mesh(new THREE.TorusGeometry(0.038, 0.006, 5, 12), shoeAccentMat);
     sockTrim.rotation.x = Math.PI / 2;
@@ -678,10 +986,11 @@ function createPlayerRig(kit, countryCode = 'VN') {
   const legR = makeLeg(-1); // Chân phải giải phẫu cùng bên tay cầm vợt (-X local)
   const legL = makeLeg(1);  // Chân trái không cầm vợt (+X local)
 
-  // Bóng tròn sạch dưới chân
+  // Bóng tiếp xúc mềm (radial gradient AO) dưới chân
+  const blobTex = makeSoftShadowTexture();
   const blob = new THREE.Mesh(
-    new THREE.CircleGeometry(0.42, 22),
-    new THREE.MeshBasicMaterial({ color: 0x021b14, transparent: true, opacity: 0.34, depthWrite: false })
+    new THREE.PlaneGeometry(1.12, 1.12),
+    new THREE.MeshBasicMaterial({ map: blobTex, transparent: true, opacity: 0.78, depthWrite: false })
   );
   blob.rotation.x = -Math.PI / 2;
   blob.position.y = 0.008;
@@ -1095,6 +1404,8 @@ export class Renderer3D {
     this._lastEquip = [null, null];
     this._jerseyCache = new Map();
     this._faceCache = new Map();
+    this._skinCache = new Map();
+    this._shortsCache = new Map();
     this.umpireHead = null;
     this.sjHead = null;
     this.volumetricCones = [];
@@ -1184,31 +1495,56 @@ export class Renderer3D {
   }
 
   buildArena() {
-    // Sàn đỏ crimson sâu chuẩn giải đấu (kèm vệt ánh đèn sân khấu giữa sân)
+    // Sàn đỏ crimson sâu chuẩn giải đấu (kèm vệt ánh đèn sân khấu & độ bóng satin nhẹ)
     const floorTex = makeCanvasTex(512, 512, (ctx, W, H) => {
-      ctx.fillStyle = '#720d20';
+      ctx.fillStyle = '#6d0c1e';
       ctx.fillRect(0, 0, W, H);
       const rg = ctx.createRadialGradient(W * 0.5, H * 0.5, W * 0.08, W * 0.5, H * 0.5, W * 0.58);
-      rg.addColorStop(0, 'rgba(190, 24, 54, 0.48)');
-      rg.addColorStop(0.55, 'rgba(128, 16, 36, 0.16)');
-      rg.addColorStop(1, 'rgba(26, 4, 12, 0.55)');
+      rg.addColorStop(0, 'rgba(196, 28, 58, 0.52)');
+      rg.addColorStop(0.55, 'rgba(128, 16, 36, 0.18)');
+      rg.addColorStop(1, 'rgba(22, 3, 10, 0.62)');
       ctx.fillStyle = rg;
       ctx.fillRect(0, 0, W, H);
+      // Hạt sàn cao su mờ nhẹ chống cảm giác phẳng nhựa
+      ctx.fillStyle = 'rgba(255,255,255,0.018)';
+      for (let i = 0; i < 1600; i++) {
+        const rx = Math.abs((Math.sin(i * 19.31) * 43758.54) % 1) * W;
+        const ry = Math.abs((Math.sin(i * 67.19) * 19341.12) % 1) * H;
+        ctx.fillRect(rx, ry, 2, 2);
+      }
     }).tex;
-    const floorMat = new THREE.MeshStandardMaterial({ map: floorTex, roughness: 0.48, metalness: 0.12 });
+    const floorRough = makeArenaFloorRoughMap();
+    const floorMat = new THREE.MeshPhysicalMaterial({
+      map: floorTex,
+      roughnessMap: floorRough,
+      roughness: 0.44,
+      metalness: 0.10,
+      clearcoat: 0.14,
+      clearcoatRoughness: 0.48,
+    });
     const floor = new THREE.Mesh(new THREE.PlaneGeometry(46, 36), floorMat);
     floor.rotation.x = -Math.PI / 2;
     floor.receiveShadow = true;
     this.scene.add(floor);
 
-    // Thảm sân chính
+    // Thảm sân chính PBR Taraflex PVC (bumpMap + roughnessMap + clearcoat satin)
     const padX = 0.75, padZ = 1.05;
     const courtW = PH.COURT_W + padX * 2;
     const courtL = PH.COURT_L + padZ * 2;
     const mainTex = makeCanvasTex(1024, 2048, (ctx, w, h) => drawCourtTexture(ctx, w, h, true)).tex;
+    const { bumpTex, roughTex } = makeCourtMicroMaps();
     const mainCourt = new THREE.Mesh(
       new THREE.PlaneGeometry(courtW, courtL),
-      new THREE.MeshStandardMaterial({ map: mainTex, roughness: 0.54, metalness: 0.04 })
+      new THREE.MeshPhysicalMaterial({
+        map: mainTex,
+        bumpMap: bumpTex,
+        bumpScale: 0.009,
+        roughnessMap: roughTex,
+        roughness: 0.46,
+        metalness: 0.04,
+        clearcoat: 0.22,
+        clearcoatRoughness: 0.40,
+      })
     );
     mainCourt.rotation.x = -Math.PI / 2;
     mainCourt.position.y = 0.004;
@@ -1888,48 +2224,95 @@ export class Renderer3D {
       this.shoeLandRings.push(lr);
     }
 
-    // Ô/vòng phạm vi tiếp xúc cầu dưới chân VĐV (tâm chuẩn r=1.24m, vòng với xa r=1.56m, cung trái tay cyan)
+    // Ô/vòng phạm vi tiếp xúc cầu sắc nét kiểu radar thi đấu (BH xanh cyan, FH xanh ngọc, vòng với xa nét đứt hổ phách)
     this.reachZoneGrp = new THREE.Group();
-    const rzInnerFill = new THREE.Mesh(
-      new THREE.CircleGeometry(1.22, 36),
-      new THREE.MeshBasicMaterial({ color: 0x34d399, transparent: true, opacity: 0.06, side: THREE.DoubleSide, depthWrite: false })
+    const rzTex = makeReachZoneTexture();
+    const rzBaseMat = new THREE.MeshBasicMaterial({
+      map: rzTex,
+      transparent: true,
+      opacity: 0.72,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    });
+    const rzDisc = new THREE.Mesh(new THREE.PlaneGeometry(3.32, 3.32), rzBaseMat);
+    rzDisc.rotation.x = -Math.PI / 2;
+    const rzPulse = new THREE.Mesh(
+      new THREE.RingGeometry(1.16, 1.25, 48),
+      new THREE.MeshBasicMaterial({
+        color: 0x34d399,
+        transparent: true,
+        opacity: 0.35,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+      })
     );
-    rzInnerFill.rotation.x = -Math.PI / 2;
-    const rzInnerRing = new THREE.Mesh(
-      new THREE.RingGeometry(1.19, 1.25, 40),
-      new THREE.MeshBasicMaterial({ color: 0x4ade80, transparent: true, opacity: 0.40, side: THREE.DoubleSide, depthWrite: false })
-    );
-    rzInnerRing.rotation.x = -Math.PI / 2;
-    const rzOuterRing = new THREE.Mesh(
-      new THREE.RingGeometry(1.52, 1.57, 44),
-      new THREE.MeshBasicMaterial({ color: 0xfacc15, transparent: true, opacity: 0.22, side: THREE.DoubleSide, depthWrite: false })
-    );
-    rzOuterRing.rotation.x = -Math.PI / 2;
-    // Cung trái tay bên trái thân người (player 0 rightX = +1 nên trái tay là -X tức góc PI/2..3*PI/2 trong mặt phẳng XY sau khi xoay X=-PI/2)
+    rzPulse.rotation.x = -Math.PI / 2;
+    rzPulse.position.y = 0.002;
     const rzBackArc = new THREE.Mesh(
-      new THREE.RingGeometry(1.26, 1.50, 24, 1, Math.PI * 0.56, Math.PI * 0.88),
-      new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.14, side: THREE.DoubleSide, depthWrite: false })
+      new THREE.RingGeometry(1.22, 1.50, 28, 1, Math.PI * 0.56, Math.PI * 0.88),
+      new THREE.MeshBasicMaterial({
+        color: 0x38bdf8,
+        transparent: true,
+        opacity: 0.0,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+      })
     );
     rzBackArc.rotation.x = -Math.PI / 2;
-    this.reachZoneGrp.add(rzInnerFill, rzInnerRing, rzOuterRing, rzBackArc);
-    this.reachZoneGrp.position.y = 0.014;
+    rzBackArc.position.y = 0.003;
+    const rzStretchRing = new THREE.Mesh(
+      new THREE.RingGeometry(1.48, 1.59, 48),
+      new THREE.MeshBasicMaterial({
+        color: 0xfbbf24,
+        transparent: true,
+        opacity: 0.0,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+      })
+    );
+    rzStretchRing.rotation.x = -Math.PI / 2;
+    rzStretchRing.position.y = 0.003;
+    this.reachZoneGrp.add(rzDisc, rzPulse, rzBackArc, rzStretchRing);
+    this.reachZoneGrp.position.y = 0.015;
     this.reachZoneGrp.visible = false;
-    this.reachZoneGrp.userData = { rzInnerFill, rzInnerRing, rzOuterRing, rzBackArc };
+    this.reachZoneGrp.userData = { rzDisc, rzPulse, rzBackArc, rzStretchRing };
     this.scene.add(this.reachZoneGrp);
   }
 
   applyKit(idx, kit, countryCode = 'VN') {
     const code3 = getCountryCode3(countryCode);
-    const cacheKey = `${kit.shirt}-${kit.accent}-${kit.skin}-${code3}`;
+    const cacheKey = `${kit.shirt}-${kit.accent}-${kit.shorts}-${kit.skin}-${code3}`;
     if (this._lastKits[idx] === cacheKey) return;
     this._lastKits[idx] = cacheKey;
     const m = this.playerRigs[idx].userData.mats;
     m.shirtMat.color.setHex(kit.shirt);
     m.accentMat.color.setHex(kit.accent);
-    m.shortMat.color.setHex(kit.shorts);
-    if (m.skinMat) m.skinMat.color.setHex(kit.skin);
+    m.shortMat.color.setHex(0xffffff);
     m.hairMat.color.setHex(kit.hair);
     m.bandMat.color.setHex(kit.band);
+    if (m.shortMat) {
+      const sk = `${kit.shorts}-${kit.accent}`;
+      let st = this._shortsCache.get(sk);
+      if (!st) {
+        st = makeShortsTexture(kit.shorts, kit.accent);
+        this._shortsCache.set(sk, st);
+      }
+      m.shortMat.map = st;
+      m.shortMat.needsUpdate = true;
+    }
+    if (m.skinMat) {
+      let skt = this._skinCache.get(kit.skin);
+      if (!skt) {
+        skt = makeSkinTexture(kit.skin);
+        this._skinCache.set(kit.skin, skt);
+      }
+      m.skinMat.color.setHex(0xffffff);
+      m.skinMat.map = skt;
+      m.skinMat.needsUpdate = true;
+    }
     if (m.jerseyMat) {
       const jk = `${kit.shirt}-${kit.accent}-${code3}`;
       let jt = this._jerseyCache.get(jk);
@@ -3246,15 +3629,15 @@ export class Renderer3D {
       }
     }
 
-    // Cập nhật ô phạm vi tiếp xúc cầu dưới chân người chơi (tự đổi màu thuận tay / trái tay / với xa)
+    // Cập nhật ô phạm vi tiếp xúc cầu dưới chân người chơi (radar BH cyan / FH xanh ngọc / với xa vàng hổ phách)
     if (this.reachZoneGrp) {
       const showRZ = !game.demo && game.settings.reachZone !== false && !game.cutscene && !game.replaying;
       this.reachZoneGrp.visible = showRZ;
       if (showRZ) {
         const lp = game.players[localSide];
         const hs = lp.heightScale || 1;
-        const { rzInnerFill, rzInnerRing, rzOuterRing, rzBackArc } = this.reachZoneGrp.userData;
-        this.reachZoneGrp.position.set(lp.x, 0.014, lp.z);
+        const { rzDisc, rzPulse, rzBackArc, rzStretchRing } = this.reachZoneGrp.userData;
+        this.reachZoneGrp.position.set(lp.x, 0.015, lp.z);
         this.reachZoneGrp.scale.setScalar(hs);
         this.reachZoneGrp.rotation.y = localSide === 0 ? 0 : Math.PI;
         const s = game.shuttle;
@@ -3263,31 +3646,29 @@ export class Renderer3D {
         const dz = s.z - lp.z;
         const dist = Math.hypot(dx, dz) / hs;
         const lx = dx * lp.rightX;
-        const pulse = Math.sin(this.time * 9) * 0.08;
+        const wave = 0.5 + 0.5 * Math.sin(this.time * 8.5);
         if (coming && dist <= 1.25) {
           const isBH = lx < -0.18;
-          rzInnerFill.material.color.setHex(isBH ? 0x38bdf8 : 0x4ade80);
-          rzInnerFill.material.opacity = 0.22 + pulse;
-          rzInnerRing.material.color.setHex(isBH ? 0x7dd3fc : 0x86efac);
-          rzInnerRing.material.opacity = 0.85;
-          rzOuterRing.material.opacity = 0.28;
-          rzBackArc.material.opacity = isBH ? 0.65 : 0.14;
+          rzDisc.material.opacity = 0.90 + wave * 0.10;
+          rzPulse.material.color.setHex(isBH ? 0x38bdf8 : 0x34d399);
+          rzPulse.material.opacity = 0.55 + wave * 0.35;
+          rzPulse.scale.setScalar(0.96 + wave * 0.06);
+          rzBackArc.material.opacity = isBH ? 0.55 + wave * 0.28 : 0.0;
+          rzStretchRing.material.opacity = 0.0;
         } else if (coming && dist <= 1.62) {
-          rzInnerFill.material.color.setHex(0xfacc15);
-          rzInnerFill.material.opacity = 0.14;
-          rzInnerRing.material.color.setHex(0xfde047);
-          rzInnerRing.material.opacity = 0.65;
-          rzOuterRing.material.color.setHex(0xfbbf24);
-          rzOuterRing.material.opacity = 0.80 + pulse;
-          rzBackArc.material.opacity = lx < -0.18 ? 0.55 : 0.18;
+          rzDisc.material.opacity = 0.86;
+          rzPulse.material.color.setHex(0xfbbf24);
+          rzPulse.material.opacity = 0.45 + wave * 0.25;
+          rzPulse.scale.setScalar(1.0);
+          rzBackArc.material.opacity = lx < -0.18 ? 0.45 : 0.0;
+          rzStretchRing.material.opacity = 0.55 + wave * 0.35;
         } else {
-          rzInnerFill.material.color.setHex(0x34d399);
-          rzInnerFill.material.opacity = 0.06;
-          rzInnerRing.material.color.setHex(0x4ade80);
-          rzInnerRing.material.opacity = 0.36;
-          rzOuterRing.material.color.setHex(0xfacc15);
-          rzOuterRing.material.opacity = 0.18;
-          rzBackArc.material.opacity = 0.12;
+          rzDisc.material.opacity = 0.72;
+          rzPulse.material.color.setHex(0x34d399);
+          rzPulse.material.opacity = 0.20 + wave * 0.12;
+          rzPulse.scale.setScalar(0.98 + wave * 0.02);
+          rzBackArc.material.opacity = 0.0;
+          rzStretchRing.material.opacity = 0.08;
         }
       }
     }

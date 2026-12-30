@@ -1260,3 +1260,495 @@ kbd {
   .tourn-board { max-height: 146px; }
   .fps-badge { top: auto; bottom: 4px; left: 8px; font-size: 9px; padding: 2px 6px; }
 }
+
+/* ============================================================
+   v28: FULL-SCREEN FRAMELESS MENU (BADMINTON 27) & LARGE TYPOGRAPHY
+   ============================================================ */
+
+/* --- 1. HOME MENU (.is-home): FULL-SCREEN FRAMELESS OVER LIVE 3D RALLY --- */
+.overlay.menu.is-home {
+  align-items: stretch;
+  justify-content: stretch;
+  padding: 0;
+  background:
+    linear-gradient(90deg, rgba(4, 10, 20, 0.88) 0%, rgba(4, 10, 20, 0.62) 30%, rgba(4, 10, 20, 0.16) 56%, rgba(4, 10, 20, 0.0) 80%),
+    linear-gradient(180deg, rgba(4, 10, 20, 0.56) 0%, rgba(4, 10, 20, 0.0) 22%, rgba(4, 10, 20, 0.0) 76%, rgba(4, 10, 20, 0.64) 100%);
+}
+.overlay.menu.is-home .panel.menu-panel {
+  width: 100vw;
+  max-width: none;
+  height: 100dvh;
+  max-height: none;
+  padding: clamp(20px, 4vh, 40px) clamp(24px, 4.6vw, 60px);
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  justify-content: space-between;
+  gap: 16px;
+  overflow: hidden;
+}
+.overlay.menu.is-home .panel.menu-panel::before,
+.overlay.menu.is-home .panel.menu-panel::after { display: none; }
+.overlay.menu.is-home .quick-nav { display: none; }
+
+.menu-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  width: 100%;
+  flex: none;
+}
+.overlay.menu.is-home .brand .logo-img-wrap {
+  width: 58px; height: 58px; border-radius: 15px;
+  border: 1.5px solid rgba(83, 242, 163, 0.55);
+  box-shadow: 0 0 28px rgba(56, 189, 248, 0.35), 0 8px 24px rgba(0, 0, 0, 0.55);
+}
+.overlay.menu.is-home .brand h1 {
+  font-size: clamp(26px, 3vw, 38px);
+  font-style: italic;
+  font-weight: 900;
+  letter-spacing: 0.02em;
+  background: none;
+  -webkit-background-clip: unset;
+  background-clip: unset;
+  color: #f8fafc;
+  text-shadow: 0 4px 18px rgba(0, 0, 0, 0.72);
+  line-height: 1.05;
+}
+.overlay.menu.is-home .brand h1 span {
+  color: #53f2a3;
+  text-shadow: 0 0 18px rgba(83, 242, 163, 0.55);
+}
+.overlay.menu.is-home .brand p {
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: #cbd5e1;
+  text-shadow: 0 2px 8px rgba(0, 0, 0, 0.8);
+}
+
+.topbar-right {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: none;
+}
+.overlay.menu.is-home .hub-profile {
+  padding: 6px 12px;
+  border-radius: 99px;
+  background: rgba(6, 14, 28, 0.62);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  backdrop-filter: blur(14px) saturate(160%);
+  -webkit-backdrop-filter: blur(14px) saturate(160%);
+  gap: 9px;
+}
+.overlay.menu.is-home .hub-prof-meta b { font-size: 13.5px; }
+.overlay.menu.is-home .hub-prof-meta small { font-size: 11px; color: #cbd5e1; }
+.overlay.menu.is-home .coin-pill {
+  padding: 7px 14px;
+  font-size: 14px;
+  background: rgba(6, 14, 28, 0.72);
+  border: 1px solid rgba(250, 204, 21, 0.58);
+  backdrop-filter: blur(14px);
+  box-shadow: 0 0 18px rgba(250, 204, 21, 0.18);
+}
+
+.b27-home {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  min-height: 0;
+  gap: 12px;
+}
+.b27-nav {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: clamp(4px, 1.3vh, 14px);
+  margin: auto 0;
+  max-width: min(520px, 60vw);
+}
+.b27-item {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 5px 14px 5px 0;
+  background: transparent;
+  border: none;
+  box-shadow: none;
+  text-align: left;
+  cursor: pointer;
+  color: rgba(248, 250, 252, 0.88);
+  transition: transform .18s cubic-bezier(.2, .85, .3, 1), color .16s ease, opacity .16s ease;
+}
+.b27-item .b27-lbl {
+  font-size: clamp(24px, 3.2vw, 38px);
+  font-weight: 900;
+  line-height: 1.12;
+  letter-spacing: -0.015em;
+  text-shadow: 0 4px 20px rgba(0, 0, 0, 0.78);
+}
+.b27-item .b27-sub {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: rgba(203, 213, 225, 0.76);
+  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.85);
+  transition: color .16s ease, opacity .16s ease;
+}
+.b27-item::before {
+  content: '';
+  position: absolute;
+  left: -18px;
+  top: 50%;
+  width: 5px;
+  height: 0;
+  border-radius: 99px;
+  background: linear-gradient(180deg, #6ef7b2, #38bdf8);
+  transform: translateY(-50%);
+  transition: height .18s ease, opacity .18s ease;
+  opacity: 0;
+}
+.b27-item:hover,
+.b27-item:focus-visible,
+.b27-item.active {
+  transform: translateX(14px);
+  color: #53f2a3;
+  outline: none;
+}
+.b27-item:hover .b27-lbl,
+.b27-item:focus-visible .b27-lbl,
+.b27-item.active .b27-lbl {
+  text-shadow: 0 0 24px rgba(83, 242, 163, 0.52), 0 4px 18px rgba(0, 0, 0, 0.85);
+}
+.b27-item:hover .b27-sub,
+.b27-item:focus-visible .b27-sub,
+.b27-item.active .b27-sub {
+  color: #d1fae5;
+}
+.b27-item:hover::before,
+.b27-item:focus-visible::before,
+.b27-item.active::before {
+  height: 70%;
+  opacity: 1;
+}
+
+.b27-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex: none;
+}
+.b27-utils {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+.b27-util {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 4px;
+  background: transparent;
+  border: none;
+  color: #e2e8f0;
+  font-size: 16px;
+  font-weight: 800;
+  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.85);
+  transition: color .15s, transform .15s;
+}
+.b27-util:hover { color: #53f2a3; transform: translateY(-1px); }
+.b27-util.accent { color: #bae6fd; }
+.b27-uico {
+  width: 24px; height: 24px; border-radius: 50%;
+  display: inline-grid; place-items: center;
+  border: 1.8px solid currentColor;
+  font-size: 13px; line-height: 1;
+}
+.b27-sep { font-style: normal; color: rgba(255, 255, 255, 0.35); font-size: 16px; }
+.b27-attr-mini {
+  font-size: 12px; font-weight: 700; color: #86efac;
+  font-variant-numeric: tabular-nums;
+  padding: 2px 8px; border-radius: 99px;
+  background: rgba(6, 78, 59, 0.55); border: 1px solid rgba(83, 242, 163, 0.38);
+}
+
+.overlay.menu.is-home .hub-gear-preview {
+  display: flex;
+  gap: 10px;
+  flex: none;
+}
+.overlay.menu.is-home .hgp-card {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 7px 12px;
+  border-radius: 12px;
+  background: rgba(6, 14, 28, 0.64);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+}
+.overlay.menu.is-home .hgp-card small { font-size: 11px; color: #94a3b8; }
+.overlay.menu.is-home .hgp-card b { font-size: 13px; color: #f8fafc; white-space: nowrap; }
+
+/* --- 2. SUB-VIEWS (.is-subview): SPACIOUS FULL-SCREEN WORKSPACE + LARGE READABLE FONTS --- */
+.overlay.menu.is-subview {
+  align-items: center;
+  justify-content: center;
+  padding: 18px;
+  background: radial-gradient(circle at 50% 45%, rgba(4, 12, 24, 0.38), rgba(2, 6, 14, 0.72));
+}
+.overlay.menu.is-subview .panel.menu-panel,
+.overlay.menu.is-subview .panel.menu-panel.is-settings {
+  width: min(1060px, 94vw);
+  max-height: 88dvh;
+  padding: 22px 26px;
+  gap: 14px;
+  border-radius: 22px;
+  background: linear-gradient(155deg, rgba(11, 20, 36, 0.88), rgba(6, 12, 24, 0.90));
+  backdrop-filter: blur(22px) saturate(175%);
+  -webkit-backdrop-filter: blur(22px) saturate(175%);
+  border: 1px solid rgba(255, 255, 255, 0.20);
+  box-shadow: 0 28px 80px rgba(0, 0, 0, 0.62), inset 0 1px 0 rgba(255, 255, 255, 0.16);
+}
+.overlay.menu.is-subview .brand .logo-img-wrap { width: 46px; height: 46px; border-radius: 12px; }
+.overlay.menu.is-subview .brand h1 { font-size: 23px; font-style: italic; }
+.overlay.menu.is-subview .brand h1 span { color: #53f2a3; }
+.overlay.menu.is-subview .brand p { font-size: 12.5px; }
+.overlay.menu.is-subview .hub-profile { display: none; }
+.overlay.menu.is-subview .coin-pill { padding: 6px 14px; font-size: 14px; }
+
+.overlay.menu.is-subview .quick-nav {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+  padding: 5px;
+  border-radius: 14px;
+}
+.overlay.menu.is-subview .quick-nav .qnav-btn {
+  font-size: 14.5px;
+  font-weight: 800;
+  padding: 9px 10px;
+  gap: 6px;
+}
+.overlay.menu.is-subview .subview-head h2 { font-size: 24px; font-weight: 900; margin-left: 0; }
+.overlay.menu.is-subview .panel.menu-panel,
+.overlay.menu.is-subview .tourn-board,
+.overlay.menu.is-subview .shop-grid,
+.overlay.menu.is-subview .bot-grid,
+.overlay.menu.is-subview .drill-grid {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(83, 242, 163, 0.42) rgba(255, 255, 255, 0.04);
+}
+.overlay.menu.is-subview .panel.menu-panel::-webkit-scrollbar,
+.overlay.menu.is-subview .tourn-board::-webkit-scrollbar,
+.overlay.menu.is-subview .shop-grid::-webkit-scrollbar,
+.overlay.menu.is-subview .bot-grid::-webkit-scrollbar,
+.overlay.menu.is-subview .drill-grid::-webkit-scrollbar { width: 7px; height: 7px; }
+.overlay.menu.is-subview .panel.menu-panel::-webkit-scrollbar-track,
+.overlay.menu.is-subview .tourn-board::-webkit-scrollbar-track,
+.overlay.menu.is-subview .shop-grid::-webkit-scrollbar-track,
+.overlay.menu.is-subview .bot-grid::-webkit-scrollbar-track,
+.overlay.menu.is-subview .drill-grid::-webkit-scrollbar-track { background: transparent; }
+.overlay.menu.is-subview .panel.menu-panel::-webkit-scrollbar-thumb,
+.overlay.menu.is-subview .tourn-board::-webkit-scrollbar-thumb,
+.overlay.menu.is-subview .shop-grid::-webkit-scrollbar-thumb,
+.overlay.menu.is-subview .bot-grid::-webkit-scrollbar-thumb,
+.overlay.menu.is-subview .drill-grid::-webkit-scrollbar-thumb {
+  background: rgba(83, 242, 163, 0.36); border-radius: 99px;
+}
+body:has(#menu:not(.hidden)) .fps-badge {
+  left: 50%; transform: translateX(-50%); top: 14px;
+}
+@media (max-height: 520px), (max-width: 920px) and (orientation: landscape) {
+  body:has(#menu:not(.hidden)) .fps-badge {
+    left: 8px; transform: none; top: auto; bottom: 4px;
+  }
+}
+.overlay.menu.is-subview .back-btn { font-size: 14px; padding: 7px 14px; border-radius: 10px; }
+.overlay.menu.is-subview .mini-btn { font-size: 13px; padding: 6px 12px; }
+.overlay.menu.is-subview .field label { font-size: 12.5px; }
+.overlay.menu.is-subview .text-input,
+.overlay.menu.is-subview .text-input.sm { font-size: 14.5px; padding: 10px 14px; }
+.overlay.menu.is-subview .seg button { font-size: 13.5px; padding: 8px 10px; }
+.overlay.menu.is-subview .btn { font-size: 16px; padding: 13px 20px; border-radius: 14px; }
+
+/* Tournament large typography (fixes Ảnh 3) */
+.overlay.menu.is-subview .tourn-mode-grid { gap: 12px; }
+.overlay.menu.is-subview .tourn-mode-card { padding: 14px 16px; gap: 6px; border-radius: 14px; }
+.overlay.menu.is-subview .tm-ico { font-size: 24px; }
+.overlay.menu.is-subview .tm-name { font-size: 15.5px; }
+.overlay.menu.is-subview .tm-desc { font-size: 12.5px; line-height: 1.4; }
+.overlay.menu.is-subview .tourn-header { padding: 13px 16px; border-radius: 14px; }
+.overlay.menu.is-subview .tourn-header b { font-size: 18px; }
+.overlay.menu.is-subview .tourn-header small { font-size: 13.5px; }
+.overlay.menu.is-subview .tourn-pill { font-size: 13px; padding: 5px 12px; }
+.overlay.menu.is-subview .tourn-board { max-height: 52dvh; gap: 10px; }
+.overlay.menu.is-subview .tr-round-lbl { font-size: 13px; margin-top: 4px; }
+.overlay.menu.is-subview .tr-match { padding: 10px 14px; font-size: 14.5px; border-radius: 11px; }
+.overlay.menu.is-subview .tr-table { font-size: 14.5px; }
+.overlay.menu.is-subview .tr-table th { padding: 9px 12px; font-size: 13px; }
+.overlay.menu.is-subview .tr-table td { padding: 10px 12px; }
+.overlay.menu.is-subview .tr-stage { padding: 11px 14px; font-size: 14.5px; }
+.overlay.menu.is-subview .tr-stage-num,
+.overlay.menu.is-subview .tr-stage-rw { font-size: 13px; }
+
+/* Shop large typography */
+.overlay.menu.is-subview .shop-tab { font-size: 14px; padding: 7px 16px; }
+.overlay.menu.is-subview .shop-note { font-size: 13.5px; }
+.overlay.menu.is-subview .shop-grid {
+  grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
+  gap: 12px;
+  max-height: 52dvh;
+}
+.overlay.menu.is-subview .shop-card { padding: 13px 14px; gap: 8px; border-radius: 15px; }
+.overlay.menu.is-subview .shop-swatch { width: 34px; height: 34px; }
+.overlay.menu.is-subview .shop-brand { font-size: 11.5px; }
+.overlay.menu.is-subview .shop-name { font-size: 15.5px; }
+.overlay.menu.is-subview .shop-style { font-size: 12.5px; line-height: 1.35; }
+.overlay.menu.is-subview .delta-chip { font-size: 12px; padding: 3px 7px; }
+.overlay.menu.is-subview .shop-vfx-tag { font-size: 11.5px; }
+.overlay.menu.is-subview .shop-price { font-size: 14.5px; }
+.overlay.menu.is-subview .shop-btn { font-size: 13.5px; padding: 7px 14px; }
+
+/* Loadout large typography */
+.overlay.menu.is-subview .le-card { padding: 12px 15px; gap: 12px; }
+.overlay.menu.is-subview .le-card small { font-size: 11.5px; }
+.overlay.menu.is-subview .le-card b { font-size: 16px; }
+.overlay.menu.is-subview .le-card span { font-size: 12.5px; }
+.overlay.menu.is-subview .loadout-stats-wrap {
+  grid-template-columns: 235px 1fr;
+  gap: 20px;
+  padding: 16px 20px;
+}
+.overlay.menu.is-subview .loadout-radar svg { width: 224px; }
+.overlay.menu.is-subview .loadout-bars { gap: 10px; }
+.overlay.menu.is-subview .lb-top { font-size: 14px; }
+.overlay.menu.is-subview .lb-track { height: 10px; }
+.overlay.menu.is-subview .loadout-legend { font-size: 13px; gap: 20px; }
+
+/* AI / Train / Online / Settings large typography */
+.overlay.menu.is-subview .bot-grid {
+  grid-template-columns: repeat(auto-fill, minmax(235px, 1fr));
+  gap: 10px;
+  max-height: 44dvh;
+}
+.overlay.menu.is-subview .bot-card { padding: 11px 13px; gap: 5px; }
+.overlay.menu.is-subview .bot-name { font-size: 15.5px; }
+.overlay.menu.is-subview .bot-country { font-size: 11.5px; }
+.overlay.menu.is-subview .bot-group { font-size: 12px; }
+.overlay.menu.is-subview .bot-desc { font-size: 12.5px; line-height: 1.38; }
+
+.overlay.menu.is-subview .coach-banner { padding: 12px 16px; }
+.overlay.menu.is-subview .coach-banner b { font-size: 15.5px; }
+.overlay.menu.is-subview .coach-banner small { font-size: 13px; }
+.overlay.menu.is-subview .drill-grid {
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 10px;
+  max-height: 44dvh;
+}
+.overlay.menu.is-subview .drill-card { padding: 12px 14px; gap: 5px; }
+.overlay.menu.is-subview .drill-name { font-size: 15px; }
+.overlay.menu.is-subview .drill-desc { font-size: 12.5px; line-height: 1.38; }
+
+.overlay.menu.is-subview .net-status-row { font-size: 14.5px; padding: 11px 14px; }
+.overlay.menu.is-subview .net-ping { font-size: 13px; }
+.overlay.menu.is-subview .ws-config { font-size: 13px; }
+.overlay.menu.is-subview .online-tip { font-size: 13px; }
+
+.overlay.menu.is-subview .set-tab { font-size: 14.5px; padding: 10px 10px; }
+.overlay.menu.is-subview .set-body { gap: 16px; }
+.overlay.menu.is-subview .set-row { padding: 12px 15px; }
+.overlay.menu.is-subview .set-row-lbl { font-size: 14.5px; }
+.overlay.menu.is-subview .set-row-lbl small { font-size: 12px; }
+.overlay.menu.is-subview .set-row .seg { min-width: 196px; }
+.overlay.menu.is-subview .set-row .seg button { font-size: 13px; padding: 7px 10px; }
+.overlay.menu.is-subview .set-preview { padding: 18px; gap: 12px; }
+.overlay.menu.is-subview .set-preview b { font-size: 15.5px; }
+.overlay.menu.is-subview .set-preview p { font-size: 13px; line-height: 1.48; }
+
+/* --- 3. RESPONSIVE MOBILE LANDSCAPE 844×390 --- */
+@media (max-width: 720px) {
+  .overlay.menu.is-home .hub-gear-preview { display: none; }
+  .overlay.menu.is-home .hub-prof-meta small { display: none; }
+  .overlay.menu.is-subview .loadout-stats-wrap { grid-template-columns: 1fr; }
+}
+@media (max-height: 520px), (max-width: 920px) and (orientation: landscape) {
+  .overlay.menu.is-home .panel.menu-panel {
+    padding: 12px 24px;
+    gap: 6px;
+  }
+  .overlay.menu.is-home .brand .logo-img-wrap { width: 40px; height: 40px; border-radius: 10px; }
+  .overlay.menu.is-home .brand h1 { font-size: 21px; }
+  .overlay.menu.is-home .brand p { font-size: 10.5px; }
+  .overlay.menu.is-home .hub-profile { padding: 4px 10px; }
+  .overlay.menu.is-home .hub-prof-meta b { font-size: 12px; }
+  .overlay.menu.is-home .hub-prof-meta small { display: none; }
+  .overlay.menu.is-home .coin-pill { padding: 4px 10px; font-size: 12px; }
+  .b27-nav { gap: 2px; }
+  .b27-item { padding: 2px 10px 2px 0; }
+  .b27-item .b27-lbl { font-size: 20px; line-height: 1.1; }
+  .b27-item .b27-sub { display: none; }
+  .b27-utils { gap: 10px; }
+  .b27-util { font-size: 13px; gap: 5px; }
+  .b27-uico { width: 20px; height: 20px; font-size: 11px; }
+  .b27-attr-mini { display: none; }
+  .overlay.menu.is-home .hgp-card { padding: 4px 8px; gap: 6px; }
+  .overlay.menu.is-home .hgp-card small { font-size: 9.5px; }
+  .overlay.menu.is-home .hgp-card b { font-size: 11px; }
+
+  .overlay.menu.is-subview { padding: 8px 12px; }
+  .overlay.menu.is-subview .panel.menu-panel,
+  .overlay.menu.is-subview .panel.menu-panel.is-settings {
+    width: min(820px, 97vw);
+    max-height: 94dvh;
+    padding: 10px 14px;
+    gap: 7px;
+    border-radius: 16px;
+  }
+  .overlay.menu.is-subview .brand .logo-img-wrap { width: 34px; height: 34px; }
+  .overlay.menu.is-subview .brand h1 { font-size: 17px; }
+  .overlay.menu.is-subview .brand p { font-size: 10px; }
+  .overlay.menu.is-subview .quick-nav { padding: 3px; gap: 5px; }
+  .overlay.menu.is-subview .quick-nav .qnav-btn { font-size: 12px; padding: 5px 6px; }
+  .overlay.menu.is-subview .subview-head h2 { font-size: 17px; }
+  .overlay.menu.is-subview .btn { font-size: 13.5px; padding: 8px 14px; }
+  .overlay.menu.is-subview .tourn-mode-grid { grid-template-columns: repeat(3, 1fr); gap: 6px; }
+  .overlay.menu.is-subview .tourn-mode-card { padding: 7px 9px; }
+  .overlay.menu.is-subview .tm-name { font-size: 12px; }
+  .overlay.menu.is-subview .tm-desc { display: none; }
+  .overlay.menu.is-subview .tourn-header { padding: 7px 11px; }
+  .overlay.menu.is-subview .tourn-header b { font-size: 14px; }
+  .overlay.menu.is-subview .tourn-header small { font-size: 11px; }
+  .overlay.menu.is-subview .tourn-board { max-height: 46dvh; }
+  .overlay.menu.is-subview .tr-table { font-size: 12px; }
+  .overlay.menu.is-subview .tr-table th,
+  .overlay.menu.is-subview .tr-table td { padding: 5px 7px; }
+  .overlay.menu.is-subview .tr-match { padding: 6px 9px; font-size: 12px; }
+  .overlay.menu.is-subview .shop-grid { grid-template-columns: 1fr 1fr; max-height: 50dvh; gap: 6px; }
+  .overlay.menu.is-subview .shop-card { padding: 7px 9px; gap: 4px; }
+  .overlay.menu.is-subview .shop-name { font-size: 12.5px; }
+  .overlay.menu.is-subview .shop-style { font-size: 10.5px; }
+  .overlay.menu.is-subview .loadout-stats-wrap { grid-template-columns: 145px 1fr; padding: 7px 10px; gap: 10px; }
+  .overlay.menu.is-subview .loadout-radar svg { width: 136px; }
+  .overlay.menu.is-subview .lb-top { font-size: 11.5px; }
+  .overlay.menu.is-subview .lb-track { height: 7px; }
+  .overlay.menu.is-subview .bot-grid { grid-template-columns: 1fr 1fr; max-height: 46dvh; gap: 6px; }
+  .overlay.menu.is-subview .drill-grid { grid-template-columns: 1fr 1fr; max-height: 46dvh; gap: 6px; }
+  .overlay.menu.is-subview .set-tab { font-size: 11.5px; padding: 6px 5px; }
+  .overlay.menu.is-subview .set-row { padding: 6px 10px; }
+  .overlay.menu.is-subview .set-row-lbl { font-size: 12px; }
+  .overlay.menu.is-subview .set-row-lbl small { display: none; }
+  .overlay.menu.is-subview .set-row .seg { min-width: 148px; }
+  .overlay.menu.is-subview .set-row .seg button { font-size: 11px; padding: 4px 6px; }
+}
