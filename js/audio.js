@@ -317,6 +317,32 @@ export const Sound = {
       case 'click':
         this.tone(700, 500, 0.04, 0.05, 'triangle');
         break;
+      case 'racket_tap':
+        // Tiếng 2 khung vợt carbon chạm nhẹ chào đối thủ đầu trận
+        this.tone(2150, 1280, 0.055, 0.16, 'triangle');
+        this.nz(3600, 2.8, 0.032, 0.24, 'bandpass', 0.001);
+        this.tone(1750, 980, 0.048, 0.10, 'sine', 0.06);
+        break;
+      case 'hug_pat':
+        // Tiếng vỗ vai ấm áp trong nghi thức ôm nhau cuối trận
+        this.nz(420, 1.4, 0.055, 0.20, 'bandpass', 0.004);
+        this.tone(185, 95, 0.06, 0.10, 'sine');
+        this.nz(440, 1.4, 0.055, 0.18, 'bandpass', 0.004, 0.24);
+        this.tone(190, 98, 0.06, 0.09, 'sine', 0.24);
+        break;
+      case 'intro_whoosh':
+        // Hiệu ứng mở màn Intro + vệt cầu lao tới đập nổ ánh sáng
+        this.nz(550, 0.7, 0.75, 0.16, 'bandpass', 0.28);
+        this.nz(2900, 0.9, 0.18, 0.45, 'bandpass', 0.004, 1.05);
+        this.tone(261.63, 523.25, 0.55, 0.08, 'sine', 1.05);
+        this.tone(659.25, 659.25, 0.65, 0.07, 'sine', 1.15);
+        this.tone(783.99, 783.99, 0.85, 0.07, 'sine', 1.25);
+        break;
+      case 'buy':
+        this.tone(660, 660, 0.08, 0.11, 'sine');
+        this.tone(880, 880, 0.10, 0.11, 'sine', 0.07);
+        this.tone(1320, 1320, 0.18, 0.12, 'sine', 0.14);
+        break;
     }
   },
 };

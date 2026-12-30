@@ -1,6 +1,6 @@
 'use strict';
-import { PH, clamp } from './physics.js?v=25';
-import { KITS } from './player.js?v=25';
+import { PH, clamp } from './physics.js?v=26';
+import { KITS } from './player.js?v=26';
 
 /* ============================================================
    AI đối thủ 3D — 8 tay vợt đẳng cấp thế giới + 4 nhóm phong cách
@@ -135,7 +135,7 @@ export const BOT_ROSTER = {
     smash: 0.54, drive: 0.36, netCross: 0.28, drop: 0.38,
     jump: true, leave: 0.88, err: 0.045, staminaDrain: 1.0, height: 1.0,
     feint: 0.38, counter: 0.22, crossBias: 0.55, kit: KITS.dark,
-    stats: { speed: 81, agility: 76, power: 92, control: 76, stamina: 75 },
+    stats: { power: 92, swingSpeed: 79, control: 76, speed: 81, stamina: 75, stability: 76 },
   },
   lcw: {
     id: 'lcw',
@@ -148,7 +148,7 @@ export const BOT_ROSTER = {
     smash: 0.44, drive: 0.42, netCross: 0.26, drop: 0.34,
     jump: true, leave: 0.90, err: 0.045, staminaDrain: 0.92, height: 0.98,
     feint: 0.18, counter: 0.55, crossBias: 0.58, kit: KITS.blue,
-    stats: { speed: 94, agility: 83, power: 73, control: 72, stamina: 73 },
+    stats: { power: 72, swingSpeed: 82, control: 73, speed: 94, stamina: 73, stability: 81 },
   },
   axelsen: {
     id: 'axelsen',
@@ -161,7 +161,7 @@ export const BOT_ROSTER = {
     smash: 0.62, drive: 0.28, netCross: 0.22, drop: 0.30,
     jump: true, leave: 0.90, err: 0.04, staminaDrain: 1.08, height: 1.12,
     feint: 0.12, counter: 0.3, crossBias: 0.6, kit: KITS.navy,
-    stats: { speed: 75, agility: 72, power: 96, control: 76, stamina: 77 },
+    stats: { power: 96, swingSpeed: 74, control: 76, speed: 75, stamina: 77, stability: 79 },
   },
   momota: {
     id: 'momota',
@@ -174,7 +174,7 @@ export const BOT_ROSTER = {
     smash: 0.28, drive: 0.30, netCross: 0.34, drop: 0.46,
     jump: false, leave: 0.94, err: 0.025, staminaDrain: 0.85, height: 0.98,
     feint: 0.2, counter: 0.35, crossBias: 0.5, kit: KITS.blue,
-    stats: { speed: 77, agility: 80, power: 71, control: 95, stamina: 73 },
+    stats: { power: 71, swingSpeed: 78, control: 95, speed: 76, stamina: 74, stability: 82 },
   },
   ctc: {
     id: 'ctc',
@@ -187,7 +187,7 @@ export const BOT_ROSTER = {
     smash: 0.48, drive: 0.38, netCross: 0.24, drop: 0.32,
     jump: true, leave: 0.86, err: 0.05, staminaDrain: 0.58, height: 1.03,
     feint: 0.15, counter: 0.25, crossBias: 0.72, kit: KITS.teal,
-    stats: { speed: 76, agility: 74, power: 75, control: 75, stamina: 96 },
+    stats: { power: 75, swingSpeed: 75, control: 75, speed: 75, stamina: 96, stability: 80 },
   },
   tty: {
     id: 'tty',
@@ -200,7 +200,7 @@ export const BOT_ROSTER = {
     smash: 0.34, drive: 0.38, netCross: 0.62, drop: 0.48,
     jump: false, leave: 0.84, err: 0.068, staminaDrain: 1.02, height: 0.94,
     feint: 0.50, counter: 0.28, crossBias: 0.75, kit: KITS.violet,
-    stats: { speed: 77, agility: 93, power: 72, control: 84, stamina: 70 },
+    stats: { power: 72, swingSpeed: 93, control: 86, speed: 77, stamina: 70, stability: 76 },
   },
   lyd: {
     id: 'lyd',
@@ -213,7 +213,7 @@ export const BOT_ROSTER = {
     smash: 0.38, drive: 0.56, netCross: 0.36, drop: 0.30,
     jump: false, leave: 0.89, err: 0.04, staminaDrain: 0.88, height: 1.02,
     feint: 0.15, counter: 0.52, crossBias: 0.52, kit: KITS.gold,
-    stats: { speed: 81, agility: 88, power: 75, control: 83, stamina: 76 },
+    stats: { power: 74, swingSpeed: 88, control: 82, speed: 80, stamina: 76, stability: 83 },
   },
   zsw: {
     id: 'zsw',
@@ -226,7 +226,7 @@ export const BOT_ROSTER = {
     smash: 0.50, drive: 0.65, netCross: 0.35, drop: 0.28,
     jump: true, leave: 0.86, err: 0.055, staminaDrain: 1.06, height: 0.99,
     feint: 0.22, counter: 0.38, crossBias: 0.55, kit: KITS.orange,
-    stats: { speed: 91, agility: 86, power: 77, control: 71, stamina: 73 },
+    stats: { power: 75, swingSpeed: 91, control: 72, speed: 90, stamina: 72, stability: 72 },
   },
 };
 

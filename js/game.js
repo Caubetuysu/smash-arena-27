@@ -12,11 +12,12 @@ import {
   stepShuttle3D,
   simulate3D,
   solveShot3D,
-} from './physics.js?v=25';
-import { Player3D, KITS, SW } from './player.js?v=25';
-import { AIController3D, BOT_ROSTER, DIFF_TIERS } from './ai.js?v=25';
-import { Sound } from './audio.js?v=25';
-import { computePlayerMods, normalizeStats, STAT_PRESETS } from './stats.js?v=25';
+} from './physics.js?v=26';
+import { Player3D, KITS, SW } from './player.js?v=26';
+import { AIController3D, BOT_ROSTER, DIFF_TIERS } from './ai.js?v=26';
+import { Sound } from './audio.js?v=26';
+import { computePlayerMods, computeEffectiveStats, normalizeStats, STAT_PRESETS } from './stats.js?v=26';
+import { getRacket, getShoe, BOT_LOADOUTS, STARTER_COINS, STARTER_OWNED_RACKETS, STARTER_OWNED_SHOES } from './equipment.js?v=26';
 
 export const TRAIN_DRILLS = [
   { id: 'smash', name: 'Đập cầu & Nhảy đập', icon: '⚡', desc: 'HLV nâng cầu cao để bạn căn nhảy đập & gồng % lực xuống 2 góc sân.' },
@@ -124,7 +125,14 @@ export class Game3D {
       autoHighlight: true,
       camera: 'broadcast',
       playerStats: { ...STAT_PRESETS[0].stats },
+      racketId: 'drivex12',
+      shoeId: 'pc65z4',
+      coins: STARTER_COINS,
+      ownedRackets: [...STARTER_OWNED_RACKETS],
+      ownedShoes: [...STARTER_OWNED_SHOES],
     };
+    this.pendingMatchOver = false;
+    this.lastMatchReward = 0;
     this.players = [
       new Player3D(0, { name: this.settings.playerName, country: 'VN', kit: KITS.red, maxSpeed: 5.65 }),
       new Player3D(1, { name: BOT_ROSTER.lindan.name, country: BOT_ROSTER.lindan.country, kit: BOT_ROSTER.lindan.kit }),
@@ -283,34 +291,78 @@ export class Game3D {
     const bot = BOT_ROSTER[this.settings.botId] || BOT_ROSTER.lindan;
     const tier = DIFF_TIERS[this.settings.diff] || DIFF_TIERS.easy;
     this.settings.playerStats = normalizeStats(this.settings.playerStats || STAT_PRESETS[0].stats);
+    const racket = getRacket(this.settings.racketId);
+    const shoe = getShoe(this.settings.shoeId);
+    const eff = computeEffectiveStats(this.settings.playerStats, racket, shoe);
     const mods = this.demo
-      ? { speedMul: 1, accelMul: 1, jumpMul: 1, powerMul: 1, controlSigma: 0, staminaDrainMul: 1 }
-      : computePlayerMods(this.settings.playerStats);
+      ? { speedMul: 1, accelMul: 1, jumpMul: 1, powerMul: 1, swingSpeedMul: 1, controlSigma: 0, staminaDrainMul: 1 }
+      : computePlayerMods(eff.total);
 
     this.players[0].name = this.demo ? 'Lee Chong Wei' : (this.settings.playerName || 'Trần Minh Khoa');
     this.players[0].country = this.demo ? 'MY' : (this.settings.playerCountry || 'VN');
     this.players[0].kit = KITS.red;
+    this.players[0].racketId = racket.id;
+    this.players[0].shoeId = shoe.id;
     this.players[0].heightScale = 1.0;
     this.players[0].maxSpeed = this.demo ? 5.2 : tier.humanSpeed * mods.speedMul;
     this.players[0].accel = 32 * mods.accelMul;
     this.players[0].jumpMul = mods.jumpMul;
     this.players[0].powerMul = mods.powerMul;
+    this.players[0].swingSpeedMul = mods.swingSpeedMul;
     this.players[0].controlSigma = mods.controlSigma;
     this.players[0].staminaDrainMul = 0.85 * mods.staminaDrainMul;
 
+    const botLoadout = BOT_LOADOUTS[bot.id] || { racketId: 'astrox100zz', shoeId: 'pc65z4' };
     this.players[1].name = bot.name;
     this.players[1].country = bot.country;
     this.players[1].kit = bot.kit;
+    this.players[1].racketId = botLoadout.racketId;
+    this.players[1].shoeId = botLoadout.shoeId;
     this.players[1].accel = 30;
     this.players[1].jumpMul = bot.jump ? 1.03 : 0.96;
     this.players[1].powerMul = 1.0;
+    this.players[1].swingSpeedMul = 1.0;
     this.players[1].controlSigma = 0.0;
 
     this.ai[0].setConfig(this.demo ? 'normal' : 'easy', 'lcw');
     this.ai[1].setConfig(this.demo ? 'normal' : this.settings.diff, this.settings.botId);
   }
 
-  newMatch(demo = false) {
+  buyEquipment(type, id) {
+    const isRacket = type === 'racket';
+    const item = isRacket ? getRacket(id) : getShoe(id);
+    if (!item || item.id !== id) return { ok: false, reason: 'invalid' };
+    const listKey = isRacket ? 'ownedRackets' : 'ownedShoes';
+    if (!Array.isArray(this.settings[listKey])) {
+      this.settings[listKey] = isRacket ? [...STARTER_OWNED_RACKETS] : [...STARTER_OWNED_SHOES];
+    }
+    if (this.settings[listKey].includes(id)) {
+      this.equipEquipment(type, id);
+      return { ok: true, reason: 'already_owned', item };
+    }
+    const coins = Number.isFinite(this.settings.coins) ? this.settings.coins : STARTER_COINS;
+    if (coins < item.price) return { ok: false, reason: 'coins', need: item.price - coins, item };
+    this.settings.coins = coins - item.price;
+    this.settings[listKey].push(id);
+    this.equipEquipment(type, id);
+    this.sfx('buy');
+    return { ok: true, reason: 'bought', coins: this.settings.coins, item };
+  }
+
+  equipEquipment(type, id) {
+    const isRacket = type === 'racket';
+    const item = isRacket ? getRacket(id) : getShoe(id);
+    if (!item || item.id !== id) return false;
+    const listKey = isRacket ? 'ownedRackets' : 'ownedShoes';
+    const owned = Array.isArray(this.settings[listKey]) ? this.settings[listKey] : [];
+    if (!owned.includes(id) && item.price > 0) return false;
+    if (isRacket) this.settings.racketId = id;
+    else this.settings.shoeId = id;
+    this.applyProfile();
+    return true;
+  }
+
+  newMatch(demo = false, opts = {}) {
     this.online.active = false;
     this.online.isHost = false;
     this.online.localSide = 0;
@@ -321,8 +373,13 @@ export class Game3D {
     this.online.syncedReplay = false;
     this.training.active = false;
     this.training.target = null;
+    this.pendingMatchOver = false;
+    this.lastMatchReward = 0;
     this.demo = demo;
     this.resetMatchState(demo ? (Math.random() < 0.5 ? 0 : 1) : 0);
+    if (!demo && opts.skipPreMatch !== true) {
+      this.startCutscene('prematch');
+    }
   }
 
   startTraining(drillId = 'smash') {
@@ -593,6 +650,23 @@ export class Game3D {
         zoneZ: clamp(meta.zoneZ || 1.6, -2.6, 2.6),
       };
       this.sfx('click');
+    } else if (type === 'prematch') {
+      this.cutscene = {
+        type: 'prematch',
+        t: 0,
+        dur: 4.2,
+        tapped: false,
+      };
+      this.triggerCrowd('cheer', 0.62, 3.0);
+    } else if (type === 'postmatch') {
+      this.cutscene = {
+        type: 'postmatch',
+        t: 0,
+        dur: 4.2,
+        winnerSide: meta.winnerSide ?? 0,
+        patted: false,
+      };
+      this.triggerCrowd('roar', 1.0, 4.5);
     } else {
       return false;
     }
@@ -602,8 +676,14 @@ export class Game3D {
 
   stopCutscene() {
     if (!this.cutscene) return;
+    const endedType = this.cutscene.type;
     this.cutscene = null;
     this.ui.onCutscene && this.ui.onCutscene(this, null);
+    if (endedType === 'postmatch' && this.pendingMatchOver) {
+      this.pendingMatchOver = false;
+      this.state = 'over';
+      this.ui.onMatchOver && this.ui.onMatchOver(this);
+    }
   }
 
   skipCutscene() {
@@ -981,6 +1061,14 @@ export class Game3D {
     this.time += dt;
     if (this.cutscene) {
       this.cutscene.t += dt;
+      const u = clamp(this.cutscene.t / Math.max(0.01, this.cutscene.dur), 0, 1);
+      if (this.cutscene.type === 'prematch' && !this.cutscene.tapped && u >= 0.45) {
+        this.cutscene.tapped = true;
+        this.sfx('racket_tap');
+      } else if (this.cutscene.type === 'postmatch' && !this.cutscene.patted && u >= 0.68) {
+        this.cutscene.patted = true;
+        this.sfx('hug_pat');
+      }
       this.updateFx(dt);
       if (this.cutscene.t >= this.cutscene.dur) this.stopCutscene();
       return;
@@ -1921,12 +2009,23 @@ export class Game3D {
         this.matchWinner = w;
         if (this.demo) this.newMatch(true);
         else {
-          this.state = 'over';
-          this.ui.onMatchOver && this.ui.onMatchOver(this);
-          if (this.online.active && this.online.isHost) {
-            this.ui.onNetEvent && this.ui.onNetEvent('match_over', {
-              winnerSide: w.side, gameScores: this.gameScores, stats: this.stats, longest: this.longest,
-            });
+          const localSide = this.online.active ? this.online.localSide : 0;
+          const youWon = w.side === localSide;
+          const winMap = { beginner: 250, easy: 350, normal: 500, hard: 750 };
+          const reward = youWon ? (this.online.active ? 600 : (winMap[this.settings.diff] || 350)) : 150;
+          this.lastMatchReward = reward;
+          this.settings.coins = (Number.isFinite(this.settings.coins) ? this.settings.coins : STARTER_COINS) + reward;
+          if (!this.online.active && !this.training.active) {
+            this.pendingMatchOver = true;
+            this.startCutscene('postmatch', { winnerSide: w.side });
+          } else {
+            this.state = 'over';
+            this.ui.onMatchOver && this.ui.onMatchOver(this);
+            if (this.online.active && this.online.isHost) {
+              this.ui.onNetEvent && this.ui.onNetEvent('match_over', {
+                winnerSide: w.side, gameScores: this.gameScores, stats: this.stats, longest: this.longest,
+              });
+            }
           }
         }
         return;

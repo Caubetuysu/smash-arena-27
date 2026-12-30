@@ -3,16 +3,51 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
-  <meta name="theme-color" content="#140812">
+  <meta name="theme-color" content="#07101c">
   <title>Smash Arena 27 — Cầu Lông 3D</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/style.css?v=25">
+  <link rel="stylesheet" href="css/style.css?v=26">
 </head>
 <body>
   <canvas id="game" aria-label="Sân cầu lông 3D"></canvas>
   <canvas id="fxCanvas" aria-hidden="true"></canvas>
+
+  <!-- ===== INTRO ĐIỆN ẢNH MỞ GAME ===== -->
+  <div id="introOverlay" class="intro-overlay" role="presentation" title="Chạm hoặc bấm Space để bỏ qua">
+    <div class="intro-vignette"></div>
+    <div class="intro-streak" aria-hidden="true"></div>
+    <div class="intro-burst" aria-hidden="true"></div>
+    <div class="intro-logo-wrap" id="introLogoWrap">
+      <img src="assets/logo-smash-arena-27.jpg?v=26" alt="Smash Arena 27" class="intro-logo-img">
+      <div class="intro-tag">PHUOC THANH OPEN 2027 · PT NEX CHAMPIONSHIP COURT</div>
+    </div>
+    <div class="intro-skip">Chạm hoặc bấm <kbd>Space</kbd> để vào sảnh</div>
+  </div>
+
+  <!-- ===== VS BANNER KHI CHUYỂN CẢNH VÀO TRẬN ===== -->
+  <div id="vsBanner" class="vs-banner hidden" role="dialog" aria-label="Giới thiệu cặp đấu">
+    <div class="vs-card left" id="vsCard0">
+      <div class="vs-top">
+        <span class="flag" id="vsFlag0"></span>
+        <span class="vs-code" id="vsCode0">VIE</span>
+        <span class="vs-role">BẠN</span>
+      </div>
+      <div class="vs-name" id="vsName0">Trần Minh Khoa</div>
+      <div class="vs-gear" id="vsGear0"></div>
+    </div>
+    <div class="vs-badge"><span>VS</span></div>
+    <div class="vs-card right" id="vsCard1">
+      <div class="vs-top">
+        <span class="vs-role">ĐỐI THỦ</span>
+        <span class="vs-code" id="vsCode1">CHN</span>
+        <span class="flag" id="vsFlag1"></span>
+      </div>
+      <div class="vs-name" id="vsName1">Lin Dan</div>
+      <div class="vs-gear" id="vsGear1"></div>
+    </div>
+  </div>
 
   <!-- ===== HUD GIẢI ĐẤU 3D ===== -->
   <div id="hud" class="hud hidden">
@@ -82,6 +117,19 @@
       </div>
     </div>
 
+    <!-- Thẻ combo Vợt + Giày đang trang bị (góc dưới bảng điểm) -->
+    <div id="hudGearPill" class="hud-gear-pill" title="Combo Vợt & Giày đang trang bị">
+      <div class="hgp-item" id="hgpRacket">
+        <span class="hgp-swatch split" id="hgpRacketSw"></span>
+        <span class="hgp-lbl" id="hgpRacketName">DriveX 12</span>
+      </div>
+      <i class="hgp-sep"></i>
+      <div class="hgp-item" id="hgpShoe">
+        <span class="hgp-swatch" id="hgpShoeSw"></span>
+        <span class="hgp-lbl" id="hgpShoeName">65Z4</span>
+      </div>
+    </div>
+
     <!-- Nút nổi yêu cầu thay cầu nhanh khi độ mòn < 90% (tiện cho laptop & điện thoại) -->
     <button id="btnShuttleQuick" class="shuttle-quick hidden" title="Yêu cầu thay cầu mới (T)">
       <span>🏸 Yêu cầu thay cầu (<b id="quickWearPct">89%</b>)</span>
@@ -132,8 +180,8 @@
       </button>
       <button class="round-btn" id="btnScout" title="Xem biểu đồ đối thủ (V)" aria-label="So sánh chỉ số đối thủ">
         <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="#5eead4" stroke-width="2" stroke-linejoin="round">
-          <polygon points="12,2 21,9 17.5,20 6.5,20 3,9"/>
-          <polygon points="12,6.5 16.8,10.2 15,16.5 9,16.5 7.2,10.2" fill="rgba(94,234,212,0.22)"/>
+          <polygon points="12,2 21,6.5 21,17.5 12,22 3,17.5 3,6.5"/>
+          <polygon points="12,6.5 17,9.5 17,14.5 12,17.5 7,14.5 7,9.5" fill="rgba(94,234,212,0.22)"/>
         </svg>
       </button>
       <button class="round-btn" id="btnCamera" title="Đổi góc camera (C)" aria-label="Đổi góc camera">
@@ -149,7 +197,7 @@
       </button>
     </div>
 
-    <!-- La bàn ngắm / Virtual joystick (dùng WASD trên laptop hoặc kéo chạm trên điện thoại) -->
+    <!-- La bàn ngắm / Virtual joystick -->
     <div class="left-controls">
       <div class="aim-radar" id="aimRadar" aria-label="Kéo để di chuyển và ngắm">
         <div class="radar-ring outer"></div>
@@ -168,7 +216,7 @@
       </button>
     </div>
 
-    <!-- Cụm 4 nút kỹ năng thông minh — tự đổi theo tình huống sân -->
+    <!-- Cụm 4 nút kỹ năng thông minh -->
     <div class="action-cluster">
       <button class="act-btn attack theme-orange" id="btnActAttack" title="Tấn công tự thích ứng (K)">
         <span class="act-ico" id="icoAttack">
@@ -218,7 +266,7 @@
     </div>
   </div>
 
-  <!-- Thanh broadcast cảnh Thay cầu / Lau sân -->
+  <!-- Thanh broadcast Cutscene (Thay cầu / Lau sân / Chào sân / Ôm cuối trận) -->
   <div id="cutsceneBanner" class="cutscene-banner hidden">
     <span class="cs-ico" id="cutsceneIcon">🧹</span>
     <div class="cs-info">
@@ -258,12 +306,12 @@
 
   <div id="toast" class="toast"></div>
 
-  <!-- ===== BẢNG SO SÁNH MẠNG NHỆN ĐỐI THỦ (TRƯỚC TRẬN / BẤM XEM BẤT KỲ LÚC NÀO) ===== -->
+  <!-- ===== BẢNG SO SÁNH MẠNG NHỆN ĐỐI THỦ (6 TRỤC) ===== -->
   <div id="scoutCard" class="scout-overlay hidden" role="dialog" aria-label="Phân tích đối thủ">
-    <div class="scout-card">
+    <div class="scout-card glass-surface">
       <div class="scout-head">
         <div>
-          <div class="scout-kicker">PHÂN TÍCH ĐỐI THỦ · MẠNG NHỆN</div>
+          <div class="scout-kicker">PHÂN TÍCH ĐỐI THỦ · MẠNG NHỆN 6 CHỈ SỐ</div>
           <div class="scout-matchup"><span id="scoutYouName" class="c-mint">Bạn</span> <span class="scout-vs">vs</span> <span id="scoutOppName" class="c-orange">Lin Dan</span></div>
         </div>
         <button class="mini-close" id="btnCloseScout" aria-label="Đóng">✕</button>
@@ -272,8 +320,8 @@
         <div id="scoutRadar" class="scout-radar"></div>
         <div class="scout-info">
           <div class="scout-legend">
-            <span><i class="lg-dot mint"></i> Bạn</span>
-            <span><i class="lg-dot orange"></i> Đối thủ</span>
+            <span><i class="lg-dot mint"></i> Bạn (+Trang bị)</span>
+            <span><i class="lg-dot orange"></i> Đối thủ (+Trang bị)</span>
           </div>
           <div class="scout-box">
             <small>Lối chơi đối thủ</small>
@@ -281,7 +329,7 @@
           </div>
           <div class="scout-box good">
             <small>Điểm lệch mạnh</small>
-            <b id="scoutStrength">Sức mạnh (92)</b>
+            <b id="scoutStrength">Lực Smash (92)</b>
           </div>
           <div class="scout-box warn">
             <small>Điểm yếu có thể khai thác</small>
@@ -293,15 +341,15 @@
     </div>
   </div>
 
-  <!-- ===== TÙY CHỈNH THUỘC TÍNH VĐV (BADMINTON 27 STYLE) ===== -->
+  <!-- ===== TÙY CHỈNH 6 THUỘC TÍNH GỐC VĐV ===== -->
   <section id="statsModal" class="overlay hidden">
-    <div class="panel stats-panel">
+    <div class="panel stats-panel glass-surface">
       <div class="hl-head">
         <div>
-          <h2>⚡ Thuộc tính người chơi</h2>
-          <p class="hl-sub">Điểm có hạn — tăng mạnh một mặt sẽ phải hy sinh mặt khác.</p>
+          <h2>⚡ Thuộc tính gốc người chơi (6 chỉ số)</h2>
+          <p class="hl-sub">Điểm có hạn — tăng mạnh một mặt sẽ phải hy sinh mặt khác. Vợt &amp; Giày sẽ cộng/trừ thêm vào tổng chỉ số.</p>
         </div>
-        <div class="stats-budget-pill" id="statsBudgetPill">Còn: <b id="statsRemain">0</b> / 72</div>
+        <div class="stats-budget-pill" id="statsBudgetPill">Còn: <b id="statsRemain">0</b> / 84</div>
       </div>
       <div class="stats-layout">
         <div class="stats-left">
@@ -332,7 +380,7 @@
 
   <!-- ===== THƯ VIỆN HIGHLIGHT ===== -->
   <section id="highlightsModal" class="overlay hidden">
-    <div class="panel hl-panel">
+    <div class="panel hl-panel glass-surface">
       <div class="hl-head">
         <div>
           <h2>⭐ Highlight trận đấu</h2>
@@ -348,22 +396,37 @@
     </div>
   </section>
 
-  <!-- ===== MENU CHÍNH (TRANG CHỦ HUB) ===== -->
-  <section id="menu" class="overlay menu">
-    <div class="panel menu-panel">
+  <!-- ===== MENU CHÍNH LIQUID GLASS ===== -->
+  <section id="menu" class="overlay menu menu-waiting">
+    <div class="panel menu-panel glass-surface" id="menuPanel">
       <div class="brand">
-        <div class="logo">
-          <svg viewBox="0 0 64 64" width="40" height="40">
-            <defs><linearGradient id="lg" x1="0" x2="1" y1="0" y2="1"><stop offset="0" stop-color="#4ade80"/><stop offset="1" stop-color="#22d3ee"/></linearGradient></defs>
-            <circle cx="44" cy="44" r="9" fill="url(#lg)"/>
-            <path d="M38 38 L10 10 M12 20 L20 12 M10 28 L28 10 M16 30 L30 16" stroke="url(#lg)" stroke-width="4" stroke-linecap="round" fill="none"/>
-          </svg>
+        <div class="logo-img-wrap">
+          <img src="assets/logo-smash-arena-27.jpg?v=26" alt="Smash Arena 27" class="logo-img">
         </div>
-        <div>
-          <h1>Smash Arena 27</h1>
+        <div class="brand-meta">
+          <div class="brand-title-row">
+            <h1>Smash Arena 27</h1>
+            <span class="coin-pill" title="Tiền thưởng PT Coin mua Vợt & Giày">
+              <i class="coin-dot"></i>
+              <b id="coinBalance">3,500</b>
+            </span>
+          </div>
           <p>PHUOC THANH OPEN 2027 · PT NEX Championship</p>
         </div>
       </div>
+
+      <!-- Thanh điều hướng nhanh Liquid Glass -->
+      <nav class="quick-nav" aria-label="Điều hướng nhanh">
+        <button type="button" class="qnav-btn on" data-qnav="hub">
+          <span>🏸</span> Thi đấu
+        </button>
+        <button type="button" class="qnav-btn" data-qnav="shop">
+          <span>🛍️</span> Cửa hàng
+        </button>
+        <button type="button" class="qnav-btn" data-qnav="loadout">
+          <span>🎒</span> Tủ đồ &amp; Chỉ số
+        </button>
+      </nav>
 
       <!-- MÀN 1: TRANG CHỦ HUB -->
       <div id="menuViewHub" class="menu-view">
@@ -376,8 +439,25 @@
           <button type="button" class="mini-btn" id="btnHubProfileEdit">Sửa</button>
         </div>
 
+        <div class="hub-gear-preview" id="hubGearPreview">
+          <div class="hgp-card" id="hubRacketChip">
+            <span class="hgp-swatch split" id="hubRacketSw"></span>
+            <div>
+              <small>Vợt trang bị</small>
+              <b id="hubRacketName">Victor DriveX 12</b>
+            </div>
+          </div>
+          <div class="hgp-card" id="hubShoeChip">
+            <span class="hgp-swatch" id="hubShoeSw"></span>
+            <div>
+              <small>Giày trang bị</small>
+              <b id="hubShoeName">Yonex 65Z4</b>
+            </div>
+          </div>
+        </div>
+
         <div class="hub-grid">
-          <button type="button" class="hub-card primary" id="btnHubAI">
+          <button type="button" class="hub-card primary shimmer" id="btnHubAI">
             <span class="hub-ico">🏆</span>
             <div>
               <b>Đấu với Máy</b>
@@ -385,7 +465,7 @@
             </div>
             <span class="hub-arrow">›</span>
           </button>
-          <button type="button" class="hub-card train" id="btnHubTrain">
+          <button type="button" class="hub-card train shimmer" id="btnHubTrain">
             <span class="hub-ico">🎯</span>
             <div>
               <b>Luyện tập kỹ năng</b>
@@ -393,7 +473,7 @@
             </div>
             <span class="hub-arrow">›</span>
           </button>
-          <button type="button" class="hub-card online" id="btnHubOnline">
+          <button type="button" class="hub-card online shimmer" id="btnHubOnline">
             <span class="hub-ico">🌐</span>
             <div>
               <b>Đấu Online 1v1</b>
@@ -402,22 +482,54 @@
             <span class="hub-arrow">›</span>
           </button>
           <div class="hub-row-2">
-            <button type="button" class="hub-mini" id="btnOpenStats">
+            <button type="button" class="hub-mini shimmer" id="btnOpenStats">
               <span class="hub-ico-sm">⚡</span>
-              <b>Thuộc tính</b>
-              <small id="attrSummaryLine">81/81/81/81/81</small>
+              <b>Thuộc tính gốc</b>
+              <small id="attrSummaryLine">81/81/81/81/81/81</small>
             </button>
-            <button type="button" class="hub-mini" id="btnHubSettings">
+            <button type="button" class="hub-mini shimmer" id="btnHubSettings">
               <span class="hub-ico-sm">⚙️</span>
               <b>Cài đặt</b>
               <small>Hồ sơ, cờ, camera</small>
             </button>
           </div>
         </div>
-        <button class="btn ghost" id="btnHelp">Hướng dẫn điều khiển PC &amp; Mobile</button>
+        <button class="btn ghost shimmer" id="btnHelp">Hướng dẫn điều khiển PC &amp; Mobile</button>
       </div>
 
-      <!-- MÀN 2: ĐẤU VỚI MÁY -->
+      <!-- MÀN 2: CỬA HÀNG TRANG BỊ (10 VỢT + 10 GIÀY) -->
+      <div id="menuViewShop" class="menu-view hidden">
+        <div class="subview-head">
+          <h2>🛍️ Cửa hàng Trang bị</h2>
+          <div class="shop-tabs" role="tablist">
+            <button type="button" class="shop-tab on" data-shop-tab="racket">Vợt (10)</button>
+            <button type="button" class="shop-tab" data-shop-tab="shoe">Giày (10)</button>
+          </div>
+        </div>
+        <div class="shop-note">Mỗi trang bị thay đổi trực tiếp mô hình 3D, hiệu ứng vệt vung/gió &amp; cộng/trừ (+/-) 6 chỉ số.</div>
+        <div id="shopGrid" class="shop-grid"></div>
+      </div>
+
+      <!-- MÀN 3: TỦ ĐỒ & TỔNG QUAN CHỈ SỐ (+/-) -->
+      <div id="menuViewLoadout" class="menu-view hidden">
+        <div class="subview-head">
+          <h2>🎒 Tủ đồ &amp; Chỉ số tổng</h2>
+          <button type="button" class="mini-btn" id="btnLoadoutTune">Chỉnh điểm gốc</button>
+        </div>
+        <div class="loadout-equip" id="loadoutEquip"></div>
+        <div class="loadout-stats-wrap">
+          <div id="loadoutRadar" class="loadout-radar"></div>
+          <div id="loadoutBars" class="loadout-bars"></div>
+        </div>
+        <div class="loadout-legend">
+          <span><i class="lg-bar base"></i> Chỉ số gốc</span>
+          <span><i class="lg-bar pos"></i> Cộng trang bị (+)</span>
+          <span><i class="lg-bar neg"></i> Trừ trang bị (-)</span>
+        </div>
+        <button type="button" class="btn primary shimmer" id="btnLoadoutToShop">Mở Cửa hàng nâng cấp 🛍️</button>
+      </div>
+
+      <!-- MÀN 4: ĐẤU VỚI MÁY -->
       <div id="menuViewAI" class="menu-view hidden">
         <div class="subview-head">
           <button type="button" class="back-btn" data-menu-back="hub">‹ Trang chủ</button>
@@ -446,10 +558,10 @@
             <div class="seg" data-key="games"><button data-v="1" class="on">1</button><button data-v="3">3</button></div>
           </div>
         </div>
-        <button class="btn primary" id="btnPlay">Vào trận <span>▶</span></button>
+        <button class="btn primary shimmer" id="btnPlay">Vào trận <span>▶</span></button>
       </div>
 
-      <!-- MÀN 3: LUYỆN TẬP CÙNG HUẤN LUYỆN VIÊN -->
+      <!-- MÀN 5: LUYỆN TẬP CÙNG HUẤN LUYỆN VIÊN -->
       <div id="menuViewTrain" class="menu-view hidden">
         <div class="subview-head">
           <button type="button" class="back-btn" data-menu-back="hub">‹ Trang chủ</button>
@@ -463,10 +575,10 @@
           </div>
         </div>
         <div id="drillGrid" class="drill-grid"></div>
-        <button class="btn primary" id="btnStartTrain">Bắt đầu luyện tập <span>▶</span></button>
+        <button class="btn primary shimmer" id="btnStartTrain">Bắt đầu luyện tập <span>▶</span></button>
       </div>
 
-      <!-- MÀN 4: ĐẤU ONLINE 1V1 -->
+      <!-- MÀN 6: ĐẤU ONLINE 1V1 -->
       <div id="menuViewOnline" class="menu-view hidden">
         <div class="subview-head">
           <button type="button" class="back-btn" data-menu-back="hub">‹ Trang chủ</button>
@@ -484,8 +596,8 @@
         </details>
         <div id="onlineIdle">
           <div class="online-btns">
-            <button class="btn primary" id="btnQuickMatch">Ghép trận nhanh ⚡</button>
-            <button class="btn ghost" id="btnCreateRoom">Tạo phòng riêng</button>
+            <button class="btn primary shimmer" id="btnQuickMatch">Ghép trận nhanh ⚡</button>
+            <button class="btn ghost shimmer" id="btnCreateRoom">Tạo phòng riêng</button>
           </div>
           <div class="join-row">
             <input id="inpRoomCode" class="text-input code-input" type="text" maxlength="6" placeholder="MÃ PHÒNG (VD: A7K9PQ)">
@@ -504,7 +616,7 @@
         <p class="online-tip">Xem Highlight đồng bộ cả 2 (1 người bấm bỏ qua sẽ tiếp tục). Dừng trận chỉ khi có cầu trong tay, tối đa 3 lần/người.</p>
       </div>
 
-      <!-- MÀN 5: CÀI ĐẶT -->
+      <!-- MÀN 7: CÀI ĐẶT -->
       <div id="menuViewSettings" class="menu-view hidden">
         <div class="subview-head">
           <button type="button" class="back-btn" data-menu-back="hub">‹ Trang chủ</button>
@@ -539,15 +651,15 @@
           <label class="switch"><input type="checkbox" id="optAssist"><i></i><span>Tự chạy hỗ trợ</span></label>
           <label class="switch"><input type="checkbox" id="optSound" checked><i></i><span>Âm thanh</span></label>
         </div>
-        <button class="btn primary" data-menu-back="hub">Lưu &amp; Quay lại</button>
+        <button class="btn primary shimmer" data-menu-back="hub">Lưu &amp; Quay lại</button>
       </div>
     </div>
   </section>
 
   <!-- ===== HƯỚNG DẪN ===== -->
   <section id="help" class="overlay hidden">
-    <div class="panel wide">
-      <h2>Hướng dẫn điều khiển & Chiến thuật</h2>
+    <div class="panel wide glass-surface">
+      <h2>Hướng dẫn điều khiển &amp; Chiến thuật</h2>
       <div class="help-grid">
         <div class="help-card">
           <h3>Di chuyển &amp; Lái hướng cầu (Đè để ngắm)</h3>
@@ -558,8 +670,8 @@
           <p><kbd>K</kbd>: <b>Đập / Chặn lưới / Đẩy sâu / Giao nhanh</b> · <kbd>J</kbd>: <b>Tạt / Nâng / Giao cao</b> · <kbd>L</kbd>: <b>Bỏ nhỏ / Bỏ lưới / Kéo lưới</b> · <kbd>Space</kbd>: <b>Giao / Phông / Nâng</b> · <kbd>Shift</kbd>: <b>Nhảy đập</b>. <b>Đè giữ càng lâu, % lực đánh càng tăng!</b></p>
         </div>
         <div class="help-card">
-          <h3>Thuộc tính 5 chỉ số &amp; Mạng nhện (<kbd>V</kbd>)</h3>
-          <p>Quỹ <b>72 điểm lũy tiến</b> (<em>được này mất kia</em>) với 6 kiểu dáng dựng sẵn. Khi vào trận sẽ hiện <b>biểu đồ mạng nhện đối thủ</b>; bấm nút ngũ giác góc phải hoặc phím <kbd>V</kbd> để xem lại bất kỳ lúc nào.</p>
+          <h3>6 Chỉ số gốc &amp; Cửa hàng Vợt/Giày</h3>
+          <p>Quỹ gốc <b>84 điểm lũy tiến</b> (Power, Swing Speed, Control, Speed, Stamina, Stability). Trang bị <b>10 vợt &amp; 10 giày thật</b> sẽ cộng/trừ (+/-) trực tiếp vào tổng chỉ số, đổi ngay mô hình 3D &amp; VFX trên sân.</p>
         </div>
         <div class="help-card">
           <h3>Thay cầu mới (<kbd>T</kbd>) &amp; Luyện tập HLV</h3>
@@ -570,20 +682,20 @@
           <p><kbd>H</kbd> mở Highlight Reel slow-mo · <kbd>R</kbd> xem lại · <kbd>I</kbd> IRS · <kbd>C</kbd> đổi camera · <kbd>P</kbd> tạm dừng. Đấu <b>Online 1v1</b>: Highlight chiếu <b>đồng bộ cả 2</b> (1 người bỏ qua sẽ tiếp tục), tạm dừng chỉ khi <b>cầm cầu</b> (tối đa <b>3 lần/người</b>).</p>
         </div>
         <div class="help-card">
-          <h3>Thể lực &amp; 8 Tay vợt Bot</h3>
-          <p>Mỗi Bot đều có bộ chỉ số cân bằng <b>≤ 72 điểm</b> (có điểm mạnh/yếu rõ rệt trên mạng nhện) và sẽ <b>đuối sức / đánh lỗi</b> khi bị bạn kéo chạy nhiều. Chọn <b>Tập chơi</b> hoặc <b>Dễ</b> để làm quen!</p>
+          <h3>Nghi thức thi đấu &amp; 8 Tay vợt Bot</h3>
+          <p>Mở đầu trận 2 VĐV bước lên lưới <b>chạm vợt &amp; chào trọng tài</b>; kết thúc trận <b>ôm nhau thân thiện</b> trước khi nhận <b>PT Coin</b>. Mỗi Bot đều sở hữu bộ Vợt/Giày riêng và 6 chỉ số cân bằng.</p>
         </div>
       </div>
-      <button class="btn primary" data-close="help">Đã hiểu</button>
+      <button class="btn primary shimmer" data-close="help">Đã hiểu</button>
     </div>
   </section>
 
   <!-- ===== TẠM DỪNG ===== -->
   <section id="pause" class="overlay hidden">
-    <div class="panel small">
+    <div class="panel small glass-surface">
       <h2>Tạm dừng</h2>
       <p id="pauseNotice" class="pause-notice hidden"></p>
-      <button class="btn primary" id="btnResume">Tiếp tục</button>
+      <button class="btn primary shimmer" id="btnResume">Tiếp tục</button>
       <button class="btn ghost" id="btnPauseHighlights">Highlight trận đấu ⭐</button>
       <button class="btn ghost" id="btnRestart">Chơi lại</button>
       <button class="btn ghost" id="btnPauseHelp">Hướng dẫn</button>
@@ -593,17 +705,18 @@
 
   <!-- ===== KẾT THÚC ===== -->
   <section id="over" class="overlay hidden">
-    <div class="panel">
+    <div class="panel glass-surface">
       <div class="trophy" id="overIcon">🏆</div>
       <h2 id="overTitle">Bạn thắng!</h2>
       <p class="sub" id="overScores"></p>
+      <div class="over-reward" id="overReward">+0 PT Coin</div>
       <div class="stats" id="overStats"></div>
-      <button class="btn primary" id="btnAgain">Chơi lại</button>
+      <button class="btn primary shimmer" id="btnAgain">Chơi lại</button>
       <button class="btn ghost" id="btnOverHighlights">⭐ Xem Highlight trận đấu</button>
       <button class="btn ghost" id="btnOverMenu">Về menu</button>
     </div>
   </section>
 
-  <script type="module" src="js/main.js?v=25"></script>
+  <script type="module" src="js/main.js?v=26"></script>
 </body>
 </html>

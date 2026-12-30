@@ -1,10 +1,10 @@
 'use strict';
-import { PH, clamp } from './physics.js?v=25';
-import { Game3D, SPEEDS, getContextualShots, TRAIN_DRILLS, TRAIN_DRILL_MAP } from './game.js?v=25';
-import { Renderer3D } from './render3d.js?v=25';
-import { Sound } from './audio.js?v=25';
-import { BOT_LIST, BOT_ROSTER, DIFF_TIERS } from './ai.js?v=25';
-import { OnlineClient, defaultWsUrl, isStaticHost } from './net.js?v=25';
+import { PH, clamp } from './physics.js?v=26';
+import { Game3D, SPEEDS, getContextualShots, TRAIN_DRILLS, TRAIN_DRILL_MAP } from './game.js?v=26';
+import { Renderer3D } from './render3d.js?v=26';
+import { Sound } from './audio.js?v=26';
+import { BOT_LIST, BOT_ROSTER, DIFF_TIERS } from './ai.js?v=26';
+import { OnlineClient, defaultWsUrl, isStaticHost } from './net.js?v=26';
 import {
   COUNTRIES,
   getCountryInfo,
@@ -18,11 +18,23 @@ import {
   pointsRemaining,
   canIncrement,
   normalizeStats,
+  computeEffectiveStats,
   findMatchingPreset,
   summarizeProfile,
   computeRealisticMetrics,
   renderRadarSVG,
-} from './stats.js?v=25';
+} from './stats.js?v=26';
+import {
+  RACKETS,
+  SHOES,
+  BOT_LOADOUTS,
+  STARTER_COINS,
+  STARTER_OWNED_RACKETS,
+  STARTER_OWNED_SHOES,
+  getRacket,
+  getShoe,
+  hexIntToCss,
+} from './equipment.js?v=26';
 
 /* ============================================================
    Smash Arena 27 — Controller tối ưu FPS (dirty-checked HUD)
@@ -219,6 +231,35 @@ const dom = {
   overTitle: $('overTitle'),
   overScores: $('overScores'),
   overStats: $('overStats'),
+  overReward: $('overReward'),
+  introOverlay: $('introOverlay'),
+  vsBanner: $('vsBanner'),
+  vsFlag0: $('vsFlag0'),
+  vsFlag1: $('vsFlag1'),
+  vsCode0: $('vsCode0'),
+  vsCode1: $('vsCode1'),
+  vsName0: $('vsName0'),
+  vsName1: $('vsName1'),
+  vsGear0: $('vsGear0'),
+  vsGear1: $('vsGear1'),
+  hudGearPill: $('hudGearPill'),
+  hgpRacketSw: $('hgpRacketSw'),
+  hgpRacketName: $('hgpRacketName'),
+  hgpShoeSw: $('hgpShoeSw'),
+  hgpShoeName: $('hgpShoeName'),
+  coinBalance: $('coinBalance'),
+  hubRacketSw: $('hubRacketSw'),
+  hubRacketName: $('hubRacketName'),
+  hubShoeSw: $('hubShoeSw'),
+  hubShoeName: $('hubShoeName'),
+  menuViewShop: $('menuViewShop'),
+  menuViewLoadout: $('menuViewLoadout'),
+  shopGrid: $('shopGrid'),
+  loadoutEquip: $('loadoutEquip'),
+  loadoutRadar: $('loadoutRadar'),
+  loadoutBars: $('loadoutBars'),
+  btnLoadoutTune: $('btnLoadoutTune'),
+  btnLoadoutToShop: $('btnLoadoutToShop'),
 };
 
 const fxCtx = dom.fxCanvas.getContext('2d');
@@ -242,6 +283,10 @@ let lastSentMoveX = 0;
 let lastSentMoveZ = 0;
 let lastInputPushAt = 0;
 let selectedDrillId = 'smash';
+let shopTab = 'racket';
+let introDone = false;
+let introTimers = [];
+let vsTimer = null;
 
 const ACT_ICONS = {
   smash: '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M13 2L3 14h8l-1 8 10-12h-8l1-8z"/></svg>',
@@ -675,12 +720,26 @@ const ui = {
       return;
     }
     const isShuttle = cs.type === 'shuttle';
+    const isPre = cs.type === 'prematch';
+    const isPost = cs.type === 'postmatch';
     dom.cutsceneBanner.classList.toggle('is-shuttle', isShuttle);
-    dom.cutsceneIcon.textContent = isShuttle ? '🏸' : '🧹';
-    dom.cutsceneBadge.textContent = isShuttle ? 'THAY CẦU MỚI · PT NEX S90' : 'LAU SÂN · COURT WIPING';
-    dom.cutsceneSub.textContent = isShuttle
-      ? (cs.mode === 'auto' ? 'Tự động thay cầu mới (100%)' : 'Nhân viên sân đưa cầu mới cho tay vợt giao bóng')
-      : 'Hồi phục +12 thể lực sau loạt cầu dài cường độ cao';
+    dom.cutsceneBanner.classList.toggle('is-prematch', isPre);
+    dom.cutsceneBanner.classList.toggle('is-postmatch', isPost);
+    if (isPre) {
+      dom.cutsceneIcon.textContent = '🤝';
+      dom.cutsceneBadge.textContent = 'NGHI THỨC ĐẦU TRẬN · CHÀO SÂN';
+      dom.cutsceneSub.textContent = 'Hai tay vợt chạm vợt & chào trọng tài chính';
+    } else if (isPost) {
+      dom.cutsceneIcon.textContent = '🏆';
+      dom.cutsceneBadge.textContent = 'TINH THẦN THỂ THAO · SPORTSMANSHIP';
+      dom.cutsceneSub.textContent = 'Hai tay vợt ôm nhau thân thiện trước khi nhận thưởng';
+    } else {
+      dom.cutsceneIcon.textContent = isShuttle ? '🏸' : '🧹';
+      dom.cutsceneBadge.textContent = isShuttle ? 'THAY CẦU MỚI · PT NEX S90' : 'LAU SÂN · COURT WIPING';
+      dom.cutsceneSub.textContent = isShuttle
+        ? (cs.mode === 'auto' ? 'Tự động thay cầu mới (100%)' : 'Nhân viên sân đưa cầu mới cho tay vợt giao bóng')
+        : 'Hồi phục +12 thể lực sau loạt cầu dài cường độ cao';
+    }
     dom.cutsceneBanner.classList.remove('hidden');
   },
 
@@ -726,6 +785,13 @@ const ui = {
     dom.overIcon.textContent = youWon ? '🏆' : '💪';
     dom.overTitle.textContent = youWon ? 'Bạn vô địch!' : `${g.matchWinner ? g.matchWinner.name : 'Đối thủ'} thắng`;
     dom.overScores.textContent = g.gameScores.map((s) => `${s[0]} – ${s[1]}`).join(' · ');
+    if (dom.overReward) {
+      const rw = g.lastMatchReward || 0;
+      dom.overReward.textContent = `+${rw.toLocaleString('en-US')} PT Coin · Tổng: ${(g.settings.coins || 0).toLocaleString('en-US')}`;
+      dom.overReward.classList.toggle('hidden', rw <= 0);
+    }
+    updateCoinUI();
+    saveSettings();
     dom.btnOverHighlights.classList.toggle('hidden', g.highlights.length === 0);
 
     const s0 = g.stats[0];
@@ -766,6 +832,21 @@ function loadSettings() {
     if (typeof saved.sound === 'boolean') game.settings.sound = saved.sound;
     if (typeof saved.autoHighlight === 'boolean') game.settings.autoHighlight = saved.autoHighlight;
     if (saved.playerStats) game.settings.playerStats = normalizeStats(saved.playerStats);
+    if (typeof saved.coins === 'number' && Number.isFinite(saved.coins) && saved.coins >= 0) {
+      game.settings.coins = Math.round(saved.coins);
+    }
+    if (Array.isArray(saved.ownedRackets) && saved.ownedRackets.length) {
+      game.settings.ownedRackets = [...new Set([...STARTER_OWNED_RACKETS, ...saved.ownedRackets.filter((id) => RACKETS.some((r) => r.id === id))])];
+    }
+    if (Array.isArray(saved.ownedShoes) && saved.ownedShoes.length) {
+      game.settings.ownedShoes = [...new Set([...STARTER_OWNED_SHOES, ...saved.ownedShoes.filter((id) => SHOES.some((s) => s.id === id))])];
+    }
+    if (saved.racketId && RACKETS.some((r) => r.id === saved.racketId) && game.settings.ownedRackets.includes(saved.racketId)) {
+      game.settings.racketId = saved.racketId;
+    }
+    if (saved.shoeId && SHOES.some((s) => s.id === saved.shoeId) && game.settings.ownedShoes.includes(saved.shoeId)) {
+      game.settings.shoeId = saved.shoeId;
+    }
     if (saved.wsUrl && !String(saved.wsUrl).includes('github.io') && !String(saved.wsUrl).includes('smash-arena-27-ws.onrender.com')) {
       dom.inpWsUrl.value = saved.wsUrl;
     }
@@ -825,6 +906,245 @@ function syncSettingsUI() {
   renderer.setQuality(game.settings.quality);
   updateAttrSummary();
   syncHubProfile();
+  updateCoinUI();
+  updateGearUI();
+}
+
+function racketSwatchBg(rk) {
+  return `linear-gradient(135deg, ${hexIntToCss(rk.frameL)} 48%, ${hexIntToCss(rk.frameR)} 52%)`;
+}
+
+function shoeSwatchBg(sh) {
+  return `linear-gradient(135deg, ${hexIntToCss(sh.upper)} 56%, ${hexIntToCss(sh.accent)} 58%)`;
+}
+
+function shortGearName(name) {
+  return String(name || '')
+    .replace(/^Yonex Power Cushion\s+/i, '')
+    .replace(/^Yonex\s+/i, '')
+    .replace(/^Victor Thruster\s+/i, '')
+    .replace(/^Victor\s+/i, '')
+    .replace(/^Li-Ning\s+/i, '')
+    .replace(/\s*\(Gen 3\)/i, '')
+    .replace(/\s*\(BOA\)/i, '')
+    .replace(/\s*\(NitroLite\)/i, '')
+    .trim();
+}
+
+function updateCoinUI() {
+  if (!game || !dom.coinBalance) return;
+  dom.coinBalance.textContent = (game.settings.coins || 0).toLocaleString('en-US');
+}
+
+function updateGearUI() {
+  if (!game) return;
+  const rk = getRacket(game.settings.racketId);
+  const sh = getShoe(game.settings.shoeId);
+  const rkBg = racketSwatchBg(rk);
+  const shBg = shoeSwatchBg(sh);
+  if (dom.hubRacketSw) dom.hubRacketSw.style.background = rkBg;
+  if (dom.hubRacketName) dom.hubRacketName.textContent = shortGearName(rk.name);
+  if (dom.hubShoeSw) dom.hubShoeSw.style.background = shBg;
+  if (dom.hubShoeName) dom.hubShoeName.textContent = shortGearName(sh.name);
+  if (dom.hgpRacketSw) dom.hgpRacketSw.style.background = rkBg;
+  if (dom.hgpRacketName) dom.hgpRacketName.textContent = shortGearName(rk.name);
+  if (dom.hgpShoeSw) dom.hgpShoeSw.style.background = shBg;
+  if (dom.hgpShoeName) dom.hgpShoeName.textContent = shortGearName(sh.name);
+}
+
+const STAT_SHORT_LABEL = {
+  power: 'Power',
+  swingSpeed: 'Swing',
+  control: 'Control',
+  speed: 'Speed',
+  stamina: 'Stamina',
+  stability: 'Stab',
+};
+
+function renderShop(tab = shopTab) {
+  shopTab = tab === 'shoe' ? 'shoe' : 'racket';
+  document.querySelectorAll('.shop-tab').forEach((b) => b.classList.toggle('on', b.dataset.shopTab === shopTab));
+  if (!dom.shopGrid) return;
+  const list = shopTab === 'shoe' ? SHOES : RACKETS;
+  const ownedList = shopTab === 'shoe' ? (game.settings.ownedShoes || STARTER_OWNED_SHOES) : (game.settings.ownedRackets || STARTER_OWNED_RACKETS);
+  const equippedId = shopTab === 'shoe' ? game.settings.shoeId : game.settings.racketId;
+
+  dom.shopGrid.innerHTML = list.map((item) => {
+    const owned = ownedList.includes(item.id);
+    const equipped = equippedId === item.id;
+    const swBg = shopTab === 'shoe' ? shoeSwatchBg(item) : racketSwatchBg(item);
+    const deltas = Object.entries(item.stats || {}).map(([k, v]) => {
+      const cls = v >= 0 ? 'pos' : 'neg';
+      const sign = v >= 0 ? '+' : '';
+      return `<span class="delta-chip ${cls}">${sign}${v} ${STAT_SHORT_LABEL[k] || k}</span>`;
+    }).join('');
+    const btnCls = equipped ? 'on' : owned ? 'eq' : 'buy';
+    const btnTxt = equipped ? 'Đang dùng ✓' : owned ? 'Trang bị' : `Mua ${item.price.toLocaleString('en-US')}`;
+    return `
+      <div class="shop-card${equipped ? ' equipped' : ''}">
+        <div class="shop-head">
+          <span class="shop-swatch${shopTab === 'racket' ? ' split' : ''}" style="background:${swBg}"></span>
+          <div class="shop-title-wrap">
+            <div class="shop-brand">${item.brand}</div>
+            <div class="shop-name">${item.name}</div>
+            <div class="shop-style">${item.style} · ${item.colorLabel}</div>
+          </div>
+        </div>
+        <div class="shop-deltas">${deltas}</div>
+        <div class="shop-vfx-tag">✨ ${item.vfxLabel}</div>
+        <div class="shop-foot">
+          <span class="shop-price${owned ? ' owned' : ''}">${owned ? 'Đã sở hữu' : `${item.price.toLocaleString('en-US')} PT Coin`}</span>
+          <button type="button" class="shop-btn ${btnCls}" data-shop-action="${equipped ? 'none' : owned ? 'equip' : 'buy'}" data-shop-type="${shopTab}" data-shop-id="${item.id}" ${equipped ? 'disabled' : ''}>${btnTxt}</button>
+        </div>
+      </div>`;
+  }).join('');
+
+  dom.shopGrid.querySelectorAll('[data-shop-action]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      Sound.init();
+      const act = btn.dataset.shopAction;
+      const type = btn.dataset.shopType;
+      const id = btn.dataset.shopId;
+      if (act === 'buy') {
+        const res = game.buyEquipment(type, id);
+        if (!res.ok) {
+          Sound.play('click');
+          showToast(res.reason === 'coins' ? 'Chưa đủ PT Coin!' : 'Không thể mua', 'Thi đấu thêm để nhận thưởng PT Coin', 'bad', 1600);
+          return;
+        }
+        const eq = type === 'shoe' ? getShoe(id) : getRacket(id);
+        showToast('Mua & Trang bị thành công!', `${eq.name} đã cập nhật lên 3D`, 'gold', 1700);
+      } else if (act === 'equip') {
+        const res = game.equipEquipment(type, id);
+        if (!res) return;
+        Sound.play('click');
+        const eq = type === 'shoe' ? getShoe(id) : getRacket(id);
+        showToast('Đã thay trang bị!', `${eq.name} hiển thị ngay trên sân`, 'good', 1400);
+      }
+      updateCoinUI();
+      updateGearUI();
+      renderShop(shopTab);
+      renderLoadout();
+      saveSettings();
+    });
+  });
+}
+
+function renderLoadout() {
+  if (!game) return;
+  const rk = getRacket(game.settings.racketId);
+  const sh = getShoe(game.settings.shoeId);
+  const base = normalizeStats(game.settings.playerStats || STAT_PRESETS[0].stats);
+  const eff = computeEffectiveStats(base, rk, sh);
+
+  if (dom.loadoutEquip) {
+    dom.loadoutEquip.innerHTML = `
+      <div class="le-card">
+        <span class="shop-swatch split" style="background:${racketSwatchBg(rk)}"></span>
+        <div><small>Vợt 3D</small><b>${shortGearName(rk.name)}</b><span>${rk.vfxLabel}</span></div>
+      </div>
+      <div class="le-card">
+        <span class="shop-swatch" style="background:${shoeSwatchBg(sh)}"></span>
+        <div><small>Giày 3D</small><b>${shortGearName(sh.name)}</b><span>${sh.vfxLabel}</span></div>
+      </div>`;
+  }
+  if (dom.loadoutRadar) {
+    dom.loadoutRadar.innerHTML = renderRadarSVG(eff.total, base, {
+      size: 178,
+      colorA: '#53f2a3',
+      fillA: 'rgba(83,242,163,0.30)',
+      colorB: '#38bdf8',
+      fillB: 'rgba(56,189,248,0.14)',
+    });
+  }
+  if (dom.loadoutBars) {
+    dom.loadoutBars.innerHTML = STAT_KEYS.map((k) => {
+      const b = base[k];
+      const t = eff.total[k];
+      const d = eff.delta[k];
+      const bPct = clamp(b, 0, 100);
+      const dWidth = clamp(Math.abs(d), 0, 100);
+      const dLeft = d >= 0 ? Math.min(100, bPct) : Math.max(0, bPct - dWidth);
+      const baseDraw = d >= 0 ? bPct : Math.max(0, bPct - dWidth);
+      const deltaHtml = d > 0
+        ? `<span class="lb-delta-pos">+${d}</span>`
+        : d < 0
+          ? `<span class="lb-delta-neg">${d}</span>`
+          : '';
+      return `
+        <div class="lb-row">
+          <div class="lb-top">
+            <span class="lb-name">${STAT_META[k].icon} ${STAT_META[k].label}</span>
+            <span class="lb-nums">${deltaHtml}<b>${t}</b></span>
+          </div>
+          <div class="lb-track">
+            <div class="lb-seg base" style="left:0;width:${baseDraw}%"></div>
+            ${d !== 0 ? `<div class="lb-seg ${d > 0 ? 'pos' : 'neg'}" style="left:${dLeft}%;width:${Math.min(dWidth, 100 - dLeft)}%"></div>` : ''}
+          </div>
+        </div>`;
+    }).join('');
+  }
+}
+
+function hideVsBanner() {
+  clearTimeout(vsTimer);
+  vsTimer = null;
+  if (dom.vsBanner) dom.vsBanner.classList.add('hidden');
+}
+
+function showVsBanner(g) {
+  if (!dom.vsBanner) return;
+  hideVsBanner();
+  const p0 = g.players[0];
+  const p1 = g.players[1];
+  const c0 = getCountryInfo(p0.country);
+  const c1 = getCountryInfo(p1.country);
+  const rk0 = getRacket(p0.racketId);
+  const sh0 = getShoe(p0.shoeId);
+  const rk1 = getRacket(p1.racketId);
+  const sh1 = getShoe(p1.shoeId);
+  dom.vsFlag0.innerHTML = c0.flag;
+  dom.vsCode0.textContent = c0.code3;
+  dom.vsName0.textContent = p0.name;
+  dom.vsGear0.innerHTML = `
+    <span class="vs-gear-row"><span class="hgp-swatch split" style="background:${racketSwatchBg(rk0)}"></span>${shortGearName(rk0.name)}</span>
+    <span class="vs-gear-row"><span class="hgp-swatch" style="background:${shoeSwatchBg(sh0)}"></span>${shortGearName(sh0.name)}</span>`;
+  dom.vsFlag1.innerHTML = c1.flag;
+  dom.vsCode1.textContent = c1.code3;
+  dom.vsName1.textContent = p1.name;
+  dom.vsGear1.innerHTML = `
+    <span class="vs-gear-row">${shortGearName(rk1.name)}<span class="hgp-swatch split" style="background:${racketSwatchBg(rk1)}"></span></span>
+    <span class="vs-gear-row">${shortGearName(sh1.name)}<span class="hgp-swatch" style="background:${shoeSwatchBg(sh1)}"></span></span>`;
+  dom.vsBanner.classList.remove('hidden');
+  vsTimer = setTimeout(hideVsBanner, 2150);
+}
+
+function finishIntro() {
+  if (introDone) return;
+  introDone = true;
+  introTimers.forEach((id) => clearTimeout(id));
+  introTimers = [];
+  renderer.skipIntro();
+  if (dom.introOverlay) {
+    dom.introOverlay.classList.add('is-shrinking');
+    dom.introOverlay.classList.add('is-done');
+    setTimeout(() => dom.introOverlay.classList.add('hidden'), 520);
+  }
+  dom.menu.classList.remove('menu-waiting');
+  dom.menu.classList.add('menu-enter');
+}
+
+function runIntroSequence() {
+  if (!dom.introOverlay || initialMenuView !== 'hub') {
+    finishIntro();
+    return;
+  }
+  renderer.startIntro();
+  Sound.play('intro_whoosh');
+  introTimers.push(setTimeout(() => {
+    if (!introDone && dom.introOverlay) dom.introOverlay.classList.add('is-shrinking');
+  }, 2400));
+  introTimers.push(setTimeout(finishIntro, 3050));
 }
 
 if (dom.selCountry) {
@@ -849,9 +1169,12 @@ try {
 syncSettingsUI();
 renderBotGrid();
 renderDrillGrid();
+renderShop('racket');
+renderLoadout();
 game.applyProfile();
 ui.onScore(game);
 renderHighlightsList(game);
+runIntroSequence();
 
 dom.inpWsUrl.placeholder = defaultWsUrl();
 dom.inpName.addEventListener('input', () => {
@@ -901,9 +1224,11 @@ dom.optSound.addEventListener('change', () => {
   if (Sound.enabled) Sound.play('click');
 });
 
-// ---------------- Điều hướng Menu Hub (5 màn con) ----------------
+// ---------------- Điều hướng Menu Hub & Quick Nav Liquid Glass ----------------
 const MENU_VIEWS = {
   hub: 'menuViewHub',
+  shop: 'menuViewShop',
+  loadout: 'menuViewLoadout',
   ai: 'menuViewAI',
   train: 'menuViewTrain',
   online: 'menuViewOnline',
@@ -914,12 +1239,34 @@ function showMenuView(view = 'hub') {
   for (const [k, domKey] of Object.entries(MENU_VIEWS)) {
     if (dom[domKey]) dom[domKey].classList.toggle('hidden', k !== target);
   }
+  const activeNav = (target === 'shop' || target === 'loadout') ? target : 'hub';
+  document.querySelectorAll('.qnav-btn').forEach((b) => b.classList.toggle('on', b.dataset.qnav === activeNav));
+  if (target === 'shop') renderShop(shopTab);
+  if (target === 'loadout') renderLoadout();
   if (target === 'online' && !online.connected && !online.connecting) {
     online.setProfile(game.settings.playerName, game.settings.playerCountry || 'VN');
     online.connect(dom.inpWsUrl.value.trim() || defaultWsUrl());
   }
 }
 showMenuView(initialMenuView);
+
+document.querySelectorAll('.qnav-btn').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    Sound.init(); Sound.play('click');
+    showMenuView(btn.dataset.qnav || 'hub');
+  });
+});
+  document.querySelectorAll('.shop-tab').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    Sound.init(); Sound.play('click');
+    renderShop(btn.dataset.shopTab || 'racket');
+    if (dom.shopGrid) dom.shopGrid.scrollTop = 0;
+  });
+});
+if (dom.btnLoadoutTune) dom.btnLoadoutTune.addEventListener('click', openStatsModal);
+if (dom.btnLoadoutToShop) dom.btnLoadoutToShop.addEventListener('click', () => { Sound.init(); Sound.play('click'); showMenuView('shop'); });
+if (dom.introOverlay) dom.introOverlay.addEventListener('click', () => { Sound.init(); finishIntro(); });
+if (dom.vsBanner) dom.vsBanner.addEventListener('click', hideVsBanner);
 
 if (dom.btnHubAI) dom.btnHubAI.addEventListener('click', () => { Sound.init(); Sound.play('click'); showMenuView('ai'); });
 if (dom.btnHubTrain) dom.btnHubTrain.addEventListener('click', () => { Sound.init(); Sound.play('click'); renderDrillGrid(); showMenuView('train'); });
@@ -1075,13 +1422,16 @@ function hideScoutCard() {
 
 function showScoutCard(autoCloseMs = 0) {
   clearTimeout(scoutTimer);
-  const myStats = normalizeStats(game.settings.playerStats || STAT_PRESETS[0].stats);
+  const myBase = normalizeStats(game.settings.playerStats || STAT_PRESETS[0].stats);
+  const myStats = computeEffectiveStats(myBase, getRacket(game.settings.racketId), getShoe(game.settings.shoeId)).total;
+  const oppBot = BOT_ROSTER[game.settings.botId] || BOT_ROSTER.lindan;
+  const oppLoad = BOT_LOADOUTS[oppBot.id] || { racketId: 'drivex12', shoeId: 'pc65z4' };
   const oppStats = game.online.active
     ? normalizeStats(game.online.opponentStats || STAT_PRESETS[0].stats)
-    : normalizeStats((BOT_ROSTER[game.settings.botId] || BOT_ROSTER.lindan).stats);
+    : computeEffectiveStats(normalizeStats(oppBot.stats), getRacket(oppLoad.racketId), getShoe(oppLoad.shoeId)).total;
   const oppName = game.online.active
     ? (game.players[1 - game.online.localSide]?.name || 'Đối thủ')
-    : (BOT_ROSTER[game.settings.botId] || BOT_ROSTER.lindan).name;
+    : oppBot.name;
   const oppSum = summarizeProfile(oppStats);
 
   const myC = getCountryInfo(game.settings.playerCountry);
@@ -1122,6 +1472,7 @@ dom.btnStatsSave.addEventListener('click', () => {
   game.applyProfile();
   updateAttrSummary();
   syncHubProfile();
+  renderLoadout();
   saveSettings();
   closeStatsModal();
   showToast('Đã lưu bộ chỉ số!', dom.attrSummaryLine.textContent, 'good', 1500);
@@ -1161,6 +1512,7 @@ function startMatch() {
   saveSettings();
   lastScores = [0, 0];
   game.paused = false;
+  if (dom.cutsceneBanner) dom.cutsceneBanner.classList.add('hidden');
   game.newMatch(false);
   dom.menu.classList.add('hidden');
   dom.statsModal.classList.add('hidden');
@@ -1170,14 +1522,14 @@ function startMatch() {
   dom.over.classList.add('hidden');
   dom.highlightsModal.classList.add('hidden');
   dom.replayBanner.classList.add('hidden');
-  if (dom.cutsceneBanner) dom.cutsceneBanner.classList.add('hidden');
   if (dom.trainHud) dom.trainHud.classList.add('hidden');
   if (dom.broadcastCard) dom.broadcastCard.classList.remove('hidden');
   dom.irsOverlay.classList.add('hidden');
   dom.hud.classList.remove('hidden');
   dom.onlinePill.classList.add('hidden');
+  updateGearUI();
   ui.onScore(game);
-  showScoutCard(3800);
+  showVsBanner(game);
 }
 
 function startTrainingMatch(drillId = selectedDrillId) {
@@ -1252,6 +1604,7 @@ function goMenu() {
   Sound.play('click');
   hideToast();
   hideScoutCard();
+  hideVsBanner();
   closeStatsModal();
   clearInput();
   if (game.online.active) online.leaveRoom();
@@ -1274,6 +1627,9 @@ function goMenu() {
   dom.onlinePill.classList.add('hidden');
   dom.btnShuttleQuick.classList.add('hidden');
   syncHubProfile();
+  updateCoinUI();
+  updateGearUI();
+  renderLoadout();
   showMenuView('hub');
   dom.menu.classList.remove('hidden');
   showLobbyIdle();
@@ -1593,7 +1949,9 @@ window.addEventListener('keydown', (e) => {
   if (e.repeat) return;
 
   if (e.code === 'KeyP' || e.code === 'Escape') {
-    if (!dom.statsModal.classList.contains('hidden')) closeStatsModal();
+    if (!introDone) finishIntro();
+    else if (dom.vsBanner && !dom.vsBanner.classList.contains('hidden')) hideVsBanner();
+    else if (!dom.statsModal.classList.contains('hidden')) closeStatsModal();
     else if (!dom.scoutCard.classList.contains('hidden')) hideScoutCard();
     else if (!dom.help.classList.contains('hidden')) closeHelp();
     else if (!dom.highlightsModal.classList.contains('hidden')) closeHighlights();
@@ -1602,6 +1960,8 @@ window.addEventListener('keydown', (e) => {
     else if (!game.demo && game.state !== 'over') togglePause();
     return;
   }
+  if (!introDone && e.code === 'Space') { finishIntro(); return; }
+  if (dom.vsBanner && !dom.vsBanner.classList.contains('hidden') && e.code === 'Space') { hideVsBanner(); return; }
   if (game.replaying && e.code === 'Space') { game.stopReplay(); return; }
   if (game.cutscene && e.code === 'Space') { game.skipCutscene(); return; }
   if (game.demo || game.state === 'over') return;

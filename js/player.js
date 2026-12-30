@@ -1,5 +1,5 @@
 'use strict';
-import { PH, clamp, lerp, stepShuttle3D } from './physics.js?v=25';
+import { PH, clamp, lerp, stepShuttle3D } from './physics.js?v=26';
 
 /* ============================================================
    Vận động viên 3D: chuyển động sân, chiều cao, thể lực & độ mỏi
@@ -30,8 +30,11 @@ export class Player3D {
     this.heightScale = opts.heightScale || 1.0;
     this.staminaDrainMul = opts.staminaDrainMul || 1.0;
     this.powerMul = 1.0;
+    this.swingSpeedMul = 1.0;
     this.controlSigma = 0.0;
     this.jumpMul = 1.0;
+    this.racketId = opts.racketId || 'drivex12';
+    this.shoeId = opts.shoeId || 'pc65z4';
     this.accel = 32;
     this.stamina = 100;
     this.reset(0, side === 0 ? 3.8 : -3.8, true);
@@ -154,6 +157,7 @@ export class Player3D {
     let plan = null;
     let tc = 0.15;
     let lx = 0.45, ly = 0.15, lz = 0.48;
+    const swMul = clamp(this.swingSpeedMul || 1, 0.86, 1.16);
     if (serve) {
       tc = 0.23;
       lx = 0.28;
@@ -162,15 +166,18 @@ export class Player3D {
     } else if (sh) {
       plan = this.planContact3D(sh, wearMul);
       if (plan) {
-        tc = clamp(plan.t, 0.075, 0.34);
+        tc = clamp(plan.t / swMul, 0.068, 0.34);
         lx = plan.lx;
         ly = plan.ly;
         lz = plan.lz;
       } else {
+        tc = clamp(0.15 / swMul, 0.09, 0.22);
         lx = (sh.x - this.x) * this.rightX;
         ly = sh.y - (this.y + 1.32 * this.heightScale);
         lz = (sh.z - this.z) * this.dirZ;
       }
+    } else {
+      tc = clamp(0.15 / swMul, 0.09, 0.22);
     }
 
     let fam;

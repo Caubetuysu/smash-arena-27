@@ -1,7 +1,8 @@
 'use strict';
 import * as THREE from '../vendor/three/three.module.js';
-import { PH, clamp, lerp } from './physics.js?v=25';
-import { getCountryCode3 } from './stats.js?v=25';
+import { PH, clamp, lerp } from './physics.js?v=26';
+import { getCountryCode3 } from './stats.js?v=26';
+import { getRacket, getShoe } from './equipment.js?v=26';
 
 /* ============================================================
    Bộ dựng 3D Three.js: Nhà thi đấu chuẩn BWF — PHUOC THANH OPEN / PT NEX
@@ -201,20 +202,22 @@ function drawNetTexture(ctx, W, H) {
 function createRacketRig(kit) {
   const g = new THREE.Group();
   g.rotation.order = 'XZY'; // Y quay trước (sấp/ngửa cẳng tay quanh cán vợt), sau đó nghiêng Z cắt cầu & gập X
-  const gripMat = new THREE.MeshStandardMaterial({ color: kit.grip, roughness: 0.8 });
-  const shaftMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.75, roughness: 0.25 });
-  const frameMat = new THREE.MeshStandardMaterial({ color: kit.racket, metalness: 0.45, roughness: 0.3, emissive: kit.racket, emissiveIntensity: 0.12 });
+  const gripMat = new THREE.MeshStandardMaterial({ color: kit.grip, roughness: 0.78 });
+  const shaftMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.72, roughness: 0.28 });
+  const tJointMat = new THREE.MeshStandardMaterial({ color: kit.racket, metalness: 0.55, roughness: 0.3 });
+  const frameMatL = new THREE.MeshStandardMaterial({ color: kit.racket, metalness: 0.48, roughness: 0.26, emissive: kit.racket, emissiveIntensity: 0.16 });
+  const frameMatR = new THREE.MeshStandardMaterial({ color: kit.racket, metalness: 0.48, roughness: 0.26, emissive: kit.racket, emissiveIntensity: 0.16 });
   // Lưới đan vợt có hoa văn caro + logo mảnh giúp thấy rõ góc mặt vợt khi pronate/supinate
   const { tex: strTex } = makeCanvasTex(128, 128, (ctx, W, H) => {
     ctx.fillStyle = 'rgba(255,255,255,0.16)';
     ctx.fillRect(0, 0, W, H);
-    ctx.strokeStyle = 'rgba(248,250,252,0.72)';
+    ctx.strokeStyle = 'rgba(248,250,252,0.78)';
     ctx.lineWidth = 2;
     for (let i = 10; i < W; i += 12) {
       ctx.beginPath(); ctx.moveTo(i, 0); ctx.lineTo(i, H); ctx.stroke();
       ctx.beginPath(); ctx.moveTo(0, i); ctx.lineTo(W, i); ctx.stroke();
     }
-    ctx.strokeStyle = 'rgba(83,242,163,0.68)';
+    ctx.strokeStyle = 'rgba(83,242,163,0.76)';
     ctx.lineWidth = 4;
     ctx.beginPath(); ctx.moveTo(W * 0.34, H * 0.56); ctx.lineTo(W * 0.5, H * 0.34); ctx.lineTo(W * 0.66, H * 0.56); ctx.stroke();
   });
@@ -222,17 +225,23 @@ function createRacketRig(kit) {
 
   const grip = new THREE.Mesh(new THREE.CylinderGeometry(0.017, 0.019, 0.18, 10), gripMat);
   grip.position.y = 0.05;
-  const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.007, 0.009, 0.29, 8), shaftMat);
+  const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.010, 0.29, 8), shaftMat);
   shaft.position.y = 0.28;
-  const head = new THREE.Mesh(new THREE.TorusGeometry(0.115, 0.012, 8, 24), frameMat);
-  head.scale.set(0.86, 1.18, 0.72);
-  head.position.y = 0.54;
-  const strings = new THREE.Mesh(new THREE.CircleGeometry(0.108, 20), strMat);
-  strings.scale.set(0.86, 1.18, 1);
-  strings.position.y = 0.54;
+  const tJoint = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.012, 0.042, 8), tJointMat);
+  tJoint.position.y = 0.415;
+  // Khung vợt 2 nửa độc lập để thể hiện rõ phối màu đặc trưng (VD: Halbertec 8000 xanh neon / hồng, AxForce 100 đen / vàng kim)
+  const headGrp = new THREE.Group();
+  headGrp.position.y = 0.54;
+  headGrp.scale.set(0.88, 1.19, 0.78);
+  const headL = new THREE.Mesh(new THREE.TorusGeometry(0.116, 0.015, 8, 16, Math.PI), frameMatL);
+  headL.rotation.z = Math.PI / 2;
+  const headR = new THREE.Mesh(new THREE.TorusGeometry(0.116, 0.015, 8, 16, Math.PI), frameMatR);
+  headR.rotation.z = -Math.PI / 2;
+  const strings = new THREE.Mesh(new THREE.CircleGeometry(0.109, 20), strMat);
+  headGrp.add(headL, headR, strings);
 
-  g.add(grip, shaft, head, strings);
-  g.userData = { head };
+  g.add(grip, shaft, tJoint, headGrp);
+  g.userData = { head: headL, headL, headR, mats: { gripMat, shaftMat, tJointMat, frameMatL, frameMatR } };
   return g;
 }
 
@@ -521,8 +530,10 @@ function createPlayerRig(kit, countryCode = 'VN') {
   const jerseyMat = new THREE.MeshStandardMaterial({ map: jerseyTex, roughness: 0.54 });
   const accentMat = new THREE.MeshStandardMaterial({ color: kit.accent, roughness: 0.45 });
   const shortMat = new THREE.MeshStandardMaterial({ color: kit.shorts, roughness: 0.62 });
-  const shoeMat = new THREE.MeshStandardMaterial({ color: kit.shoe, roughness: 0.36 });
-  const soleMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.78 });
+  const sockMat = new THREE.MeshStandardMaterial({ color: kit.shoe, roughness: 0.55 });
+  const shoeUpperMat = new THREE.MeshStandardMaterial({ color: kit.shoe, roughness: 0.34, metalness: 0.14 });
+  const shoeAccentMat = new THREE.MeshStandardMaterial({ color: kit.accent, roughness: 0.30, metalness: 0.35, emissive: kit.accent, emissiveIntensity: 0.10 });
+  const shoeSoleMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.72 });
   const hairMat = new THREE.MeshStandardMaterial({ color: kit.hair, roughness: 0.75 });
   const bandMat = new THREE.MeshStandardMaterial({ color: kit.band, roughness: 0.5 });
 
@@ -627,13 +638,13 @@ function createPlayerRig(kit, countryCode = 'VN') {
     shin.castShadow = true;
     const ankle = new THREE.Group();
     ankle.position.y = -0.34;
-    const ankleJoint = new THREE.Mesh(new THREE.SphereGeometry(0.034, 8, 8), shoeMat);
-    const sock = new THREE.Mesh(new THREE.CylinderGeometry(0.038, 0.035, 0.085, 10), shoeMat);
+    const ankleJoint = new THREE.Mesh(new THREE.SphereGeometry(0.034, 8, 8), sockMat);
+    const sock = new THREE.Mesh(new THREE.CylinderGeometry(0.038, 0.035, 0.085, 10), sockMat);
     sock.position.y = 0.018;
-    const sockTrim = new THREE.Mesh(new THREE.TorusGeometry(0.038, 0.006, 5, 12), accentMat);
+    const sockTrim = new THREE.Mesh(new THREE.TorusGeometry(0.038, 0.006, 5, 12), shoeAccentMat);
     sockTrim.rotation.x = Math.PI / 2;
     sockTrim.position.y = 0.056;
-    const shoe = makeSculptedShoeGroup(shoeMat, accentMat, soleMat);
+    const shoe = makeSculptedShoeGroup(shoeUpperMat, shoeAccentMat, shoeSoleMat);
     ankle.add(ankleJoint, sock, sockTrim, shoe);
     knee.add(kneeJoint, shin, ankle);
     hip.add(hipJoint, sLeg, thigh, knee);
@@ -673,7 +684,9 @@ function createPlayerRig(kit, countryCode = 'VN') {
     blob, stamBg, stamFill, swoosh,
     mats: {
       shirtMat, jerseyMat, accentMat, shortMat, skinMat, faceMat, hairMat, bandMat,
-      frameMat: racket.userData.head.material,
+      sockMat, shoeUpperMat, shoeAccentMat, shoeSoleMat,
+      racketMats: racket.userData.mats,
+      swooshMat: swoosh.material,
     },
   };
   return holder;
@@ -1055,10 +1068,21 @@ export class Renderer3D {
     this._qInv = new THREE.Quaternion();
     this._mBasis = new THREE.Matrix4();
     this._lastKits = [null, null];
+    this._lastEquip = [null, null];
     this._jerseyCache = new Map();
     this._faceCache = new Map();
     this.umpireHead = null;
     this.sjHead = null;
+    this.volumetricCones = [];
+    this.lampMat = null;
+    this.racketSpark = null;
+    this.shoeWindMeshes = [];
+    this.shoeLandRings = [];
+    this._windCursor = 0;
+    this._windAcc = 0;
+    this.introActive = false;
+    this.introTime = 0;
+    this.introDur = 3.1;
     this.time = 0;
     this.lastScoreKey = '';
     this.maxTrail = 24;
@@ -1203,9 +1227,12 @@ export class Renderer3D {
       this.scene.add(sb);
     }
 
-    // Dàn đèn pha nhà thi đấu tạo chiều sâu trần sân
+    // Dàn đèn pha nhà thi đấu tạo chiều sâu trần sân + tia sáng volumetric nhẹ cho Intro
     const trussMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, metalness: 0.6, roughness: 0.4 });
     const lampMat = new THREE.MeshBasicMaterial({ color: 0xe0f2fe });
+    this.lampMat = lampMat;
+    this.volumetricCones = [];
+    const coneGeo = new THREE.ConeGeometry(2.6, 8.8, 16, 1, true);
     for (const lz of [-9.5, -2.5]) {
       const bar = new THREE.Mesh(new THREE.BoxGeometry(20, 0.18, 0.18), trussMat);
       bar.position.set(0, 8.6, lz);
@@ -1214,6 +1241,20 @@ export class Renderer3D {
         const lamp = new THREE.Mesh(new THREE.BoxGeometry(0.85, 0.12, 0.32), lampMat);
         lamp.position.set(lx, 8.48, lz);
         this.scene.add(lamp);
+        if (lz === -2.5) {
+          const cMat = new THREE.MeshBasicMaterial({
+            color: lx === 0 ? 0xbae6fd : 0x7dd3fc,
+            transparent: true,
+            opacity: 0.035,
+            depthWrite: false,
+            side: THREE.DoubleSide,
+            blending: THREE.AdditiveBlending,
+          });
+          const cone = new THREE.Mesh(coneGeo, cMat);
+          cone.position.set(lx, 4.15, lz);
+          this.scene.add(cone);
+          this.volumetricCones.push(cone);
+        }
       }
     }
 
@@ -1758,6 +1799,55 @@ export class Renderer3D {
     this.trainTargetRing.position.y = 0.022;
     this.trainTargetRing.visible = false;
     this.scene.add(this.trainTargetRing);
+
+    // Tia sáng nhỏ khi 2 mặt vợt chạm nhau đầu trận (Pre-match Racket Tap)
+    this.racketSpark = new THREE.Mesh(
+      new THREE.SphereGeometry(0.11, 14, 10),
+      new THREE.MeshBasicMaterial({
+        color: 0xe0f2fe, transparent: true, opacity: 0,
+        blending: THREE.AdditiveBlending, depthWrite: false,
+      })
+    );
+    this.racketSpark.position.set(0, 1.74, 0);
+    this.racketSpark.visible = false;
+    this.scene.add(this.racketSpark);
+
+    // Pool vệt gió nhẹ dưới gót chân cho giày thiên tốc độ (Aerus Z2 / S82III / Mirage Pro)
+    this.shoeWindMeshes = [];
+    const windGeo = new THREE.PlaneGeometry(0.14, 0.56);
+    for (let i = 0; i < 10; i++) {
+      const wm = new THREE.Mesh(
+        windGeo,
+        new THREE.MeshBasicMaterial({
+          color: 0x7dd3fc, transparent: true, opacity: 0,
+          side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending,
+        })
+      );
+      wm.rotation.x = -Math.PI / 2;
+      wm.visible = false;
+      wm.userData = { life: 0, maxLife: 0.32, vx: 0, vz: 0 };
+      this.scene.add(wm);
+      this.shoeWindMeshes.push(wm);
+    }
+
+    // Vòng sóng nhỏ dưới sân khi tiếp đất sau cú nhảy đập cho giày thiên ổn định (Eclipsion Z3 / P9200 / Thunder Pro)
+    this.shoeLandRings = [];
+    const lRingGeo = new THREE.RingGeometry(0.16, 0.24, 24);
+    for (let i = 0; i < 2; i++) {
+      const lr = new THREE.Mesh(
+        lRingGeo,
+        new THREE.MeshBasicMaterial({
+          color: 0xfde047, transparent: true, opacity: 0,
+          side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending,
+        })
+      );
+      lr.rotation.x = -Math.PI / 2;
+      lr.position.y = 0.025;
+      lr.visible = false;
+      lr.userData = { life: 0, maxLife: 0.42, cooldown: 0 };
+      this.scene.add(lr);
+      this.shoeLandRings.push(lr);
+    }
   }
 
   applyKit(idx, kit, countryCode = 'VN') {
@@ -1772,8 +1862,6 @@ export class Renderer3D {
     if (m.skinMat) m.skinMat.color.setHex(kit.skin);
     m.hairMat.color.setHex(kit.hair);
     m.bandMat.color.setHex(kit.band);
-    m.frameMat.color.setHex(kit.racket);
-    m.frameMat.emissive.setHex(kit.racket);
     if (m.jerseyMat) {
       const jk = `${kit.shirt}-${kit.accent}-${code3}`;
       let jt = this._jerseyCache.get(jk);
@@ -1792,6 +1880,134 @@ export class Renderer3D {
       }
       m.faceMat.map = ft;
       m.faceMat.needsUpdate = true;
+    }
+  }
+
+  applyEquipment(idx, racketId, shoeId) {
+    const key = `${racketId || 'drivex12'}|${shoeId || 'pc65z4'}`;
+    if (this._lastEquip[idx] === key) return;
+    this._lastEquip[idx] = key;
+    const m = this.playerRigs[idx]?.userData?.mats;
+    if (!m) return;
+    const rk = getRacket(racketId);
+    const sh = getShoe(shoeId);
+    if (m.racketMats && rk) {
+      const rm = m.racketMats;
+      rm.frameMatL.color.setHex(rk.frameL);
+      rm.frameMatL.emissive.setHex(rk.frameL);
+      rm.frameMatL.emissiveIntensity = 0.24;
+      rm.frameMatR.color.setHex(rk.frameR);
+      rm.frameMatR.emissive.setHex(rk.frameR);
+      rm.frameMatR.emissiveIntensity = 0.24;
+      rm.shaftMat.color.setHex(rk.shaft);
+      rm.gripMat.color.setHex(rk.grip);
+      rm.tJointMat.color.setHex(rk.accent);
+    }
+    if (m.swooshMat && rk) {
+      const swCol = rk.vfx === 'power' ? 0xfb923c : rk.vfx === 'speed' ? 0x22d3ee : 0x5eead4;
+      m.swooshMat.color.setHex(swCol);
+    }
+    if (sh) {
+      if (m.shoeUpperMat) {
+        m.shoeUpperMat.color.setHex(sh.upper);
+        m.shoeUpperMat.emissive.setHex(sh.upper);
+        m.shoeUpperMat.emissiveIntensity = sh.vfx === 'speed' ? 0.14 : 0.06;
+      }
+      if (m.shoeAccentMat) {
+        m.shoeAccentMat.color.setHex(sh.accent);
+        m.shoeAccentMat.emissive.setHex(sh.accent);
+        m.shoeAccentMat.emissiveIntensity = 0.18;
+      }
+      if (m.shoeSoleMat) m.shoeSoleMat.color.setHex(sh.sole);
+    }
+  }
+
+  startIntro() {
+    this.introActive = true;
+    this.introTime = 0;
+    this.camPos.set(-16.4, 14.5, 15.3);
+    this.camLook.set(0, 1.9, -2.2);
+    this.camera.fov = 52;
+    this.camera.updateProjectionMatrix();
+    this.renderer.toneMappingExposure = 0.42;
+  }
+
+  skipIntro() {
+    this.introActive = false;
+    this.introTime = this.introDur;
+    this.renderer.toneMappingExposure = 1.1;
+    if (this.lampMat) this.lampMat.color.setHex(0xe0f2fe);
+    for (let i = 0; i < this.volumetricCones.length; i++) {
+      this.volumetricCones[i].material.opacity = 0.025;
+    }
+  }
+
+  updateShoeVfx(game, dt) {
+    if (!this.shoeWindMeshes || !this.shoeLandRings) return;
+    // Cập nhật các vệt gió đang bay dưới gót giày speed
+    for (let i = 0; i < this.shoeWindMeshes.length; i++) {
+      const wm = this.shoeWindMeshes[i];
+      const d = wm.userData;
+      if (d.life <= 0) continue;
+      d.life -= dt;
+      if (d.life <= 0) {
+        wm.visible = false;
+        continue;
+      }
+      const r = d.life / d.maxLife;
+      wm.position.x += d.vx * dt;
+      wm.position.z += d.vz * dt;
+      wm.material.opacity = r * 0.55;
+      wm.scale.set(1 + (1 - r) * 0.5, 1 + (1 - r) * 0.7, 1);
+    }
+    this._windAcc += dt;
+    const canSpawnWind = !game.replaying && !game.cutscene && this._windAcc >= 0.065;
+    if (canSpawnWind) this._windAcc = 0;
+
+    for (let i = 0; i < 2; i++) {
+      const p = game.players[i];
+      if (!p) continue;
+      const sh = getShoe(p.shoeId);
+      const speed = Math.hypot(p.vx || 0, p.vz || 0);
+      if (canSpawnWind && sh && sh.vfx === 'speed' && p.onGround && speed > 3.55) {
+        const wm = this.shoeWindMeshes[this._windCursor % this.shoeWindMeshes.length];
+        this._windCursor++;
+        wm.visible = true;
+        wm.position.set(p.x + (Math.random() - 0.5) * 0.24, 0.04, p.z + (Math.random() - 0.5) * 0.18);
+        wm.rotation.set(-Math.PI / 2, 0, Math.atan2(p.vx, p.vz));
+        wm.material.color.setHex(sh.accent || 0x38bdf8);
+        wm.material.opacity = 0.55;
+        wm.scale.set(1, 1, 1);
+        wm.userData.life = 0.30;
+        wm.userData.maxLife = 0.30;
+        wm.userData.vx = -p.vx * 0.25;
+        wm.userData.vz = -p.vz * 0.25;
+      }
+
+      // Vòng sóng nhỏ khi tiếp đất sau cú nhảy đối với giày stability
+      const lr = this.shoeLandRings[i];
+      if (!lr) continue;
+      if (lr.userData.cooldown > 0) lr.userData.cooldown -= dt;
+      if (!game.replaying && !game.cutscene && sh && sh.vfx === 'stability' && (p.landT || 0) > 0.72 && lr.userData.cooldown <= 0) {
+        lr.visible = true;
+        lr.position.set(p.x, 0.025, p.z);
+        lr.material.color.setHex(sh.accent || 0xfde047);
+        lr.material.opacity = 0.78;
+        lr.scale.setScalar(0.8);
+        lr.userData.life = 0.42;
+        lr.userData.maxLife = 0.42;
+        lr.userData.cooldown = 0.48;
+      }
+      if (lr.userData.life > 0) {
+        lr.userData.life -= dt;
+        if (lr.userData.life <= 0) {
+          lr.visible = false;
+        } else {
+          const r = lr.userData.life / lr.userData.maxLife;
+          lr.scale.setScalar(0.8 + (1 - r) * 3.1);
+          lr.material.opacity = r * 0.72;
+        }
+      }
     }
   }
 
@@ -2295,6 +2511,8 @@ export class Renderer3D {
       if (this.mopSheen) this.mopSheen.visible = false;
       if (this.handoffShuttle) this.handoffShuttle.visible = false;
       if (this.tubeGlow) this.tubeGlow.visible = false;
+      if (this.racketSpark) this.racketSpark.visible = false;
+      if (this.umpireHead) this.umpireHead.rotation.x = 0;
       if (this.shuttleRig) this.shuttleRig.visible = true;
       if (this.shShadow) this.shShadow.visible = true;
       return;
@@ -2402,6 +2620,201 @@ export class Renderer3D {
         this.handoffShuttle.rotation.set(Math.PI, 0, 0);
       }
       this.handoffShuttle.position.set(sx, sy, sz);
+    } else if (cs.type === 'prematch') {
+      this.moppers[0].visible = false;
+      this.moppers[1].visible = false;
+      this.mopSheen.visible = false;
+      this.handoffShuttle.visible = false;
+      this.tubeGlow.visible = false;
+      this.shuttleRig.visible = false;
+      this.shShadow.visible = false;
+
+      let sparkAmt = 0;
+      for (let i = 0; i < 2; i++) {
+        const rig = this.playerRigs[i];
+        const ru = rig.userData;
+        const p = game.players[i];
+        const hs = p.heightScale || 1;
+        const baseZSign = i === 0 ? 1 : -1;
+        const startX = i === 0 ? 0.85 : -0.85;
+        const startZ = baseZSign * 2.55;
+        const netX = i === 0 ? -0.10 : 0.10;
+        const netZ = baseZSign * 0.86;
+        const netYaw = i === 0 ? Math.PI : 0;
+
+        let px = startX, pz = startZ, yaw = netYaw;
+        let stride = 0, bobY = 0, torsoX = 0.08;
+        let rShX = -0.88, rShZ = 0.18, rElbX = -0.95, rkX = 0.35, rkY = 0;
+        let lShX = -0.25, lShZ = -0.22, lElbX = -0.4;
+
+        if (u < 0.30) {
+          const e = easeInOut(u / 0.30);
+          px = lerp(startX, netX, e);
+          pz = lerp(startZ, netZ, e);
+          stride = Math.sin(u * 40 + i * Math.PI) * 0.56;
+          bobY = Math.abs(Math.sin(u * 40)) * 0.03;
+          rShX = -0.45 + stride * 0.18;
+          lShX = -0.25 - stride * 0.25;
+        } else if (u < 0.62) {
+          const w = (u - 0.30) / 0.32;
+          px = netX; pz = netZ; yaw = netYaw;
+          const tap = Math.sin(w * Math.PI);
+          torsoX = 0.10 + tap * 0.08;
+          // Hai tay vươn mặt vợt chạm nhau phía trên lưới tại (0, 1.74, 0)
+          rShX = -1.62 - tap * 0.18;
+          rShZ = -0.16 * tap;
+          rElbX = -0.26 + tap * 0.08;
+          rkX = Math.PI - 0.16 - Math.PI / 2;
+          rkY = 0.22;
+          if (u >= 0.42 && u <= 0.56) {
+            sparkAmt = Math.sin(((u - 0.42) / 0.14) * Math.PI);
+          }
+        } else if (u < 0.85) {
+          const w = (u - 0.62) / 0.23;
+          px = netX; pz = netZ;
+          const turnAmt = w < 0.28 ? easeOutQ(w / 0.28) : w > 0.78 ? 1 - easeInOut((w - 0.78) / 0.22) : 1;
+          const targetYaw = Math.PI / 2;
+          yaw = i === 0 ? lerp(Math.PI, targetYaw, turnAmt) : lerp(0, targetYaw, turnAmt);
+          const bow = Math.sin(w * Math.PI);
+          torsoX = 0.08 + bow * 0.30;
+          rShX = lerp(-0.88, -1.18, bow);
+          rElbX = lerp(-0.85, -0.55, bow);
+          rkX = lerp(0.35, -0.35, bow);
+          if (this.umpireHead) {
+            this.umpireHead.rotation.x = bow * 0.28;
+          }
+        } else {
+          const e = easeInOut((u - 0.85) / 0.15);
+          px = lerp(netX, startX, e);
+          pz = lerp(netZ, startZ, e);
+          yaw = i === 0 ? 0 : Math.PI;
+          stride = Math.sin(u * 48 + i * Math.PI) * 0.5;
+          if (this.umpireHead) this.umpireHead.rotation.x = 0;
+        }
+
+        rig.position.set(px, 0, pz);
+        ru.root.scale.setScalar(hs);
+        ru.root.position.y = bobY;
+        ru.root.rotation.set(0, yaw, 0);
+        ru.body.position.y = 0.895 - Math.abs(stride) * 0.025;
+        ru.pelvis.rotation.y = 0;
+        ru.torso.rotation.set(torsoX, 0, 0);
+        ru.headGrp.rotation.set(u >= 0.62 && u < 0.85 ? 0.16 * Math.sin(((u - 0.62) / 0.23) * Math.PI) : 0, 0, 0);
+        ru.rSh.rotation.set(rShX, 0, -rShZ);
+        ru.rElb.rotation.set(rElbX, 0, 0);
+        ru.racket.rotation.set(rkX + Math.PI / 2, rkY, 0);
+        ru.lSh.rotation.set(lShX, 0, -lShZ);
+        ru.lElb.rotation.x = lElbX;
+        ru.legR.hip.rotation.set(stride, 0, -0.09);
+        ru.legR.knee.rotation.x = Math.max(0.14, -stride * 0.55 + 0.16);
+        ru.legL.hip.rotation.set(-stride, 0, 0.09);
+        ru.legL.knee.rotation.x = Math.max(0.14, stride * 0.55 + 0.16);
+        ru.swoosh.material.opacity = 0;
+        ru.stamBg.visible = false;
+      }
+      if (this.racketSpark) {
+        this.racketSpark.visible = sparkAmt > 0.02;
+        if (sparkAmt > 0.02) {
+          this.racketSpark.position.set(0, 1.74, 0);
+          this.racketSpark.scale.setScalar(0.55 + sparkAmt * 1.45);
+          this.racketSpark.material.opacity = sparkAmt * 0.95;
+        }
+      }
+    } else if (cs.type === 'postmatch') {
+      this.moppers[0].visible = false;
+      this.moppers[1].visible = false;
+      this.mopSheen.visible = false;
+      this.handoffShuttle.visible = false;
+      this.tubeGlow.visible = false;
+      this.shuttleRig.visible = false;
+      this.shShadow.visible = false;
+      if (this.racketSpark) this.racketSpark.visible = false;
+
+      const winSide = cs.winnerSide ?? 0;
+      const postX = 3.55; // Đi vòng qua trụ lưới phải (3.05m), cách ghế trọng tài (4.55m)
+      for (let i = 0; i < 2; i++) {
+        const rig = this.playerRigs[i];
+        const ru = rig.userData;
+        const p = game.players[i];
+        const hs = p.heightScale || 1;
+        const baseZSign = i === 0 ? 1 : -1;
+        const isWin = i === winSide;
+        const startX = clamp(p.x, -2.5, 2.5);
+        const startZ = baseZSign * clamp(Math.abs(p.z), 1.2, 4.2);
+        const hugZ = baseZSign * 0.22;
+
+        let px = startX, pz = startZ, yaw = i === 0 ? Math.PI : 0;
+        let stride = 0, bobY = 0, torsoX = 0.08;
+        let rShX = -0.85, rShZ = 0.2, rElbX = -0.9, rkX = 0.35;
+        let lShX = -0.35, lShZ = -0.22, lElbX = -0.5;
+
+        if (u < 0.30) {
+          const w = u / 0.30;
+          if (isWin) {
+            // Người thắng giơ nắm đấm/vợt bật nhẹ ăn mừng
+            bobY = Math.abs(Math.sin(w * Math.PI * 2)) * 0.16;
+            rShX = -2.45 + Math.sin(w * Math.PI * 4) * 0.32;
+            rElbX = -0.25;
+            lShX = -2.25;
+            lElbX = -0.45;
+            torsoX = -0.08;
+          } else {
+            // Người thua cúi nhẹ vỗ tay
+            torsoX = 0.14;
+            rShX = -1.1; rElbX = -1.0;
+            lShX = -1.05; lElbX = -1.0 + Math.sin(w * Math.PI * 6) * 0.18;
+          }
+        } else if (u < 0.58) {
+          const e = easeInOut((u - 0.30) / 0.28);
+          px = lerp(startX, postX, e);
+          pz = lerp(startZ, hugZ, e);
+          yaw = Math.atan2(postX - startX, hugZ - startZ);
+          stride = Math.sin(u * 42 + i * Math.PI) * 0.54;
+        } else if (u < 0.92) {
+          const w = (u - 0.58) / 0.34;
+          px = postX;
+          pz = hugZ;
+          yaw = i === 0 ? Math.PI : 0;
+          const hugAmt = Math.sin(Math.min(1, w / 0.25) * (Math.PI / 2));
+          const pat = Math.sin(w * Math.PI * 5) * (w > 0.2 ? 1 : 0);
+          torsoX = 0.24 * hugAmt;
+          // Ôm nhau thân thiện & vỗ vai
+          rShX = lerp(-0.85, -1.32, hugAmt);
+          rShZ = lerp(0.2, 0.38, hugAmt);
+          rElbX = -0.92 - pat * 0.26;
+          lShX = lerp(-0.35, -1.34, hugAmt);
+          lShZ = lerp(-0.22, -0.38, hugAmt);
+          lElbX = -0.92 + pat * 0.18;
+          rkX = 0.85;
+        } else {
+          const e = easeOutQ((u - 0.92) / 0.08);
+          px = postX;
+          pz = lerp(hugZ, baseZSign * 0.72, e);
+          yaw = i === 0 ? Math.PI : 0;
+          torsoX = lerp(0.20, 0.06, e);
+          rShX = -0.95; rElbX = -0.65;
+        }
+
+        rig.position.set(px, 0, pz);
+        ru.root.scale.setScalar(hs);
+        ru.root.position.y = bobY;
+        ru.root.rotation.set(0, yaw, 0);
+        ru.body.position.y = 0.895 - Math.abs(stride) * 0.02;
+        ru.pelvis.rotation.y = 0;
+        ru.torso.rotation.set(torsoX, 0, 0);
+        ru.headGrp.rotation.set(u >= 0.58 && u < 0.92 ? 0.12 : 0, 0, 0);
+        ru.rSh.rotation.set(rShX, 0, -rShZ);
+        ru.rElb.rotation.set(rElbX, 0, 0);
+        ru.racket.rotation.set(rkX + Math.PI / 2, 0, 0);
+        ru.lSh.rotation.set(lShX, 0, -lShZ);
+        ru.lElb.rotation.x = lElbX;
+        ru.legR.hip.rotation.set(stride, 0, -0.08);
+        ru.legR.knee.rotation.x = Math.max(0.12, -stride * 0.55 + 0.14);
+        ru.legL.hip.rotation.set(-stride, 0, 0.08);
+        ru.legL.knee.rotation.x = Math.max(0.12, stride * 0.55 + 0.14);
+        ru.swoosh.material.opacity = 0;
+        ru.stamBg.visible = false;
+      }
     }
   }
 
@@ -2414,7 +2827,58 @@ export class Renderer3D {
     const targetLook = this._vLook;
     let targetFov = 45;
 
-    if (game.cutscene && game.cutscene.type === 'mop') {
+    if (this.introActive) {
+      this.introTime += dt;
+      const p = clamp(this.introTime / Math.max(0.01, this.introDur), 0, 1);
+      const e = easeInOut(p);
+      // Camera fly-through từ trên khán đài quét xuống góc toàn cảnh sân đấu
+      const ang = lerp(-0.82, 0.0, e);
+      const rad = lerp(22.5, 15.1, e);
+      targetPos.set(Math.sin(ang) * rad, lerp(14.5, 10.6, e), Math.cos(ang) * rad);
+      targetLook.set(0, lerp(1.9, 0.15, e), lerp(-2.2, 0, e));
+      targetFov = lerp(52, 45, e);
+      // Đèn trần nhà thi đấu bật sáng dần kèm tia sáng volumetric nhẹ
+      const glow = easeOutC(clamp((p - 0.08) / 0.72, 0, 1));
+      this.renderer.toneMappingExposure = lerp(0.42, 1.10, glow);
+      if (this.lampMat) {
+        const lum = Math.round(lerp(60, 240, glow));
+        this.lampMat.color.setRGB(lum / 255 * 0.9, lum / 255 * 0.96, lum / 255);
+      }
+      for (let i = 0; i < this.volumetricCones.length; i++) {
+        this.volumetricCones[i].material.opacity = lerp(0.005, 0.075, Math.sin(clamp(p / 0.9, 0, 1) * Math.PI)) + glow * 0.02;
+      }
+      if (p >= 1) this.skipIntro();
+    } else if (game.cutscene && game.cutscene.type === 'prematch') {
+      const cu = clamp(game.cutscene.t / Math.max(0.01, game.cutscene.dur), 0, 1);
+      if (cu < 0.62) {
+        // Cận cảnh 2 cây vợt đang cầm khi chạm vợt đầu trận
+        targetPos.set(-2.35, 2.08, 2.25);
+        targetLook.set(0, 1.56, 0);
+        targetFov = 36;
+      } else if (cu < 0.86) {
+        // Pan sang trọng tài chính gật đầu ra hiệu bắt đầu
+        targetPos.set(-2.8, 2.35, 3.6);
+        targetLook.set(2.3, 1.72, 0);
+        targetFov = 39;
+      } else {
+        targetPos.set(0, 10.6, zSign * 15.1);
+        targetLook.set(0, 0.15, 0);
+        targetFov = 45;
+      }
+    } else if (game.cutscene && game.cutscene.type === 'postmatch') {
+      const cu = clamp(game.cutscene.t / Math.max(0.01, game.cutscene.dur), 0, 1);
+      if (cu < 0.30) {
+        const w = game.players[game.cutscene.winnerSide ?? 0] || game.players[0];
+        targetPos.set(w.x * 0.4 + 2.8, 3.1, w.z + 4.4 * zSign);
+        targetLook.set(w.x, 1.25, w.z);
+        targetFov = 38;
+      } else {
+        const orb = (cu - 0.30) * 0.85;
+        targetPos.set(3.55 - Math.cos(orb) * 3.4, 2.15, Math.sin(orb) * 2.8 + 2.2);
+        targetLook.set(3.55, 1.25, 0);
+        targetFov = 36;
+      }
+    } else if (game.cutscene && game.cutscene.type === 'mop') {
       const zz = Number.isFinite(game.cutscene.zoneZ) ? game.cutscene.zoneZ : 1.6;
       const zx = Number.isFinite(game.cutscene.zoneX) ? game.cutscene.zoneX : 0;
       targetPos.set(-5.6, 3.1, zz + 4.8);
@@ -2541,9 +3005,12 @@ export class Renderer3D {
     this.time += dt;
     this.applyKit(0, game.players[0].kit, game.players[0].country);
     this.applyKit(1, game.players[1].kit, game.players[1].country);
+    this.applyEquipment(0, game.players[0].racketId, game.players[0].shoeId);
+    this.applyEquipment(1, game.players[1].racketId, game.players[1].shoeId);
     this.updateScoreboard3D(game);
     this.updateShuttleTubes(game.shuttlesLeft ?? 12);
     this.updateCrowdVisuals(game, dt);
+    this.updateShoeVfx(game, dt);
     const rf = game.getReplayFrame();
     const lookZ = rf ? rf.sz : game.shuttle.z;
     if (this.umpireHead && Number.isFinite(lookZ)) {
