@@ -12,11 +12,21 @@ import {
   stepShuttle3D,
   simulate3D,
   solveShot3D,
-} from './physics.js?v=22';
-import { Player3D, KITS, SW } from './player.js?v=22';
-import { AIController3D, BOT_ROSTER, DIFF_TIERS } from './ai.js?v=22';
-import { Sound } from './audio.js?v=22';
-import { computePlayerMods, normalizeStats, STAT_PRESETS } from './stats.js?v=22';
+} from './physics.js?v=23';
+import { Player3D, KITS, SW } from './player.js?v=23';
+import { AIController3D, BOT_ROSTER, DIFF_TIERS } from './ai.js?v=23';
+import { Sound } from './audio.js?v=23';
+import { computePlayerMods, normalizeStats, STAT_PRESETS } from './stats.js?v=23';
+
+export const TRAIN_DRILLS = [
+  { id: 'smash', name: 'Đập cầu & Nhảy đập', icon: '⚡', desc: 'HLV nâng cầu cao để bạn căn nhảy đập & gồng % lực xuống 2 góc sân.' },
+  { id: 'net', name: 'Bỏ nhỏ & Kéo lưới', icon: '🪶', desc: 'HLV mớm cầu sát lưới để tập bỏ nhỏ, bỏ lưới và kéo lưới chéo.' },
+  { id: 'drive', name: 'Tạt cầu phản xạ', icon: '↔️', desc: 'HLV tạt nhanh ngang người để rèn phản xạ tay & tốc độ tạt cầu.' },
+  { id: 'clear', name: 'Phông cầu cuối sân', icon: '↗️', desc: 'HLV đẩy cầu trung sân giúp luyện phông sâu sát vạch cuối.' },
+  { id: 'serve', name: 'Giao cầu chuẩn BWF', icon: '🎯', desc: 'Luyện giao ngắn/nhanh/cao hợp lệ dưới 1,15 m đúng ô chéo.' },
+  { id: 'defense', name: 'Phòng thủ đập cầu', icon: '🛡️', desc: 'HLV đập mạnh vào thân để tập thủ bền, kê lưới & nâng cầu sâu.' },
+];
+export const TRAIN_DRILL_MAP = Object.fromEntries(TRAIN_DRILLS.map((d) => [d.id, d]));
 
 /* ============================================================
    Logic trận đấu 3D chuẩn BWF:
@@ -131,12 +141,17 @@ export class Game3D {
     };
     this.shuttleModel = 'PT NEX S90';
     this.shuttleWear = 100;
+    this.shuttlesLeft = 12;
     this.pendingShuttleRequest = false;
+    this.lastHitChargePct = 65;
     this.serveHeight = 1.082;
     this.aimX = 0;
     this.aimZ = -4.2;
     this.fx = { rings: [], marks: [], texts: [], shake: 0, netWobble: 0, trailReset: 0 };
-    this.input = { moveX: 0, moveZ: 0, jump: false, swing: null, swingAge: 0, heldSwing: null };
+    this.input = {
+      moveX: 0, moveZ: 0, jump: false, swing: null, swingAge: 0, heldSwing: null,
+      chargePct: 0.65, chargeActive: false, chargeStart: 0,
+    };
     this.time = 0;
     this.paused = false;
 
@@ -150,7 +165,25 @@ export class Game3D {
       remoteTarget: null,
       lastSnapAt: 0,
       localSwingLockUntil: 0,
-      remoteInput: { moveX: 0, moveZ: 0, jump: false, swing: null, swingAge: 0, heldSwing: null, aimX: 0, aimZ: 4.1 },
+      pauseLeft: [3, 3],
+      pausedBy: -1,
+      pausedByName: '',
+      syncedReplay: false,
+      remoteInput: { moveX: 0, moveZ: 0, jump: false, swing: null, swingAge: 0, heldSwing: null, aimX: 0, aimZ: 4.1, chargePct: 0.65 },
+    };
+
+    this.training = {
+      active: false,
+      drillId: 'smash',
+      attempts: 0,
+      hits: 0,
+      streak: 0,
+      bestStreak: 0,
+      maxKmh: 0,
+      feedTimer: 0,
+      target: null,
+      waitingReturn: false,
+      lastMsg: '',
     };
 
     this.replayFrames = [];
@@ -251,12 +284,162 @@ export class Game3D {
     this.online.isHost = false;
     this.online.localSide = 0;
     this.online.roomCode = '';
+    this.online.pauseLeft = [3, 3];
+    this.online.pausedBy = -1;
+    this.online.pausedByName = '';
+    this.online.syncedReplay = false;
+    this.training.active = false;
+    this.training.target = null;
     this.demo = demo;
     this.resetMatchState(demo ? (Math.random() < 0.5 ? 0 : 1) : 0);
   }
 
+  startTraining(drillId = 'smash') {
+    this.online.active = false;
+    this.online.isHost = false;
+    this.online.localSide = 0;
+    this.online.roomCode = '';
+    this.demo = false;
+    this.paused = false;
+    const valid = TRAIN_DRILL_MAP[drillId] ? drillId : 'smash';
+    this.training = {
+      active: true,
+      drillId: valid,
+      attempts: 0,
+      hits: 0,
+      streak: 0,
+      bestStreak: 0,
+      maxKmh: 0,
+      feedTimer: 0.7,
+      target: this._pickTrainingTarget(valid),
+      waitingReturn: false,
+      lastMsg: 'Sẵn sàng! HLV chuẩn bị mớm cầu',
+    };
+    this.resetMatchState(valid === 'serve' ? 0 : 1);
+    this.players[1].name = 'HLV Quốc Gia';
+    this.players[1].country = 'VN';
+    this.players[1].kit = KITS.gold;
+    this.players[1].maxSpeed = 4.5;
+    this.players[1].staminaDrainMul = 0;
+    this.players[1].stamina = 100;
+    this.players[0].stamina = 100;
+    this.players[0].locked = false;
+    this.players[1].locked = true;
+    this.players[0].reset(0, valid === 'serve' ? PH.SHORT_Z + 0.34 : 3.2, true);
+    this.players[1].reset(0, -3.2, true);
+    if (valid !== 'serve') {
+      this.state = 'serve';
+      this.serving = false;
+      this.server = this.players[1];
+      this.attachShuttle();
+    } else {
+      this.state = 'serve';
+      this.serving = false;
+      this.server = this.players[0];
+      this.players[0].x = 1.08;
+      this.players[0].z = PH.SHORT_Z + 0.34;
+      this.players[0].locked = true;
+      this.attachShuttle();
+    }
+    this.ui.onTraining && this.ui.onTraining(this, 'start');
+    this.ui.onScore && this.ui.onScore(this);
+  }
+
+  setTrainingDrill(drillId) {
+    if (!this.training.active) return;
+    this.startTraining(drillId);
+  }
+
+  stopTraining() {
+    this.training.active = false;
+    this.training.target = null;
+  }
+
+  _pickTrainingTarget(drillId) {
+    const sideX = Math.random() < 0.5 ? -1 : 1;
+    if (drillId === 'smash') return { x: sideX * (1.55 + Math.random() * 0.55), z: -3.2 - Math.random() * 1.4, r: 1.05 };
+    if (drillId === 'net') return { x: sideX * (1.25 + Math.random() * 0.7), z: -0.95 - Math.random() * 0.55, r: 0.92 };
+    if (drillId === 'drive') return { x: sideX * (1.2 + Math.random() * 0.7), z: -4.1 - Math.random() * 1.1, r: 1.15 };
+    if (drillId === 'clear') return { x: sideX * (1.0 + Math.random() * 0.8), z: -5.85 - Math.random() * 0.5, r: 1.15 };
+    if (drillId === 'serve') {
+      const even = (this.training.attempts % 2) === 0;
+      return { x: even ? -1.15 : 1.15, z: -2.45, r: 1.05 };
+    }
+    return { x: sideX * 0.9, z: -4.4, r: 1.35 };
+  }
+
+  feedCoachShuttle() {
+    const tr = this.training;
+    if (!tr.active) return;
+    const coach = this.players[1];
+    const p0 = this.players[0];
+    const id = tr.drillId;
+    tr.target = this._pickTrainingTarget(id);
+    if (id === 'serve') {
+      this.score[0] = (tr.attempts % 2);
+      this.server = p0;
+      this.state = 'serve';
+      this.serving = false;
+      p0.reset((tr.attempts % 2 === 0 ? 1.08 : -1.08), PH.SHORT_Z + 0.34, true);
+      p0.locked = true;
+      coach.reset((tr.attempts % 2 === 0 ? -1.15 : 1.15), -3.3, true);
+      Object.assign(this.shuttle, { held: true, inFlight: false, dropping: false, netted: false, cord: false, landed: false, vx: 0, vy: 0, vz: 0 });
+      this.attachShuttle();
+      tr.waitingReturn = false;
+      this.ui.onTraining && this.ui.onTraining(this, 'feed');
+      return;
+    }
+
+    p0.locked = false;
+    p0.stamina = 100;
+    coach.stamina = 100;
+    coach.reset(clamp((Math.random() - 0.5) * 1.4, -0.9, 0.9), id === 'net' ? -1.6 : id === 'drive' ? -2.8 : -3.4, true);
+    let key = 'lift', tx = 0, tz = 3.2, jump = false;
+    if (id === 'smash') {
+      key = 'lift';
+      tx = (Math.random() - 0.5) * 2.2;
+      tz = 3.2 + Math.random() * 1.4;
+      p0.reset(0, 3.6, true);
+    } else if (id === 'net') {
+      key = 'drop';
+      tx = (Math.random() < 0.5 ? -1 : 1) * (0.95 + Math.random() * 0.7);
+      tz = 0.95 + Math.random() * 0.55;
+      p0.reset(0, 2.3, true);
+    } else if (id === 'drive') {
+      key = 'drive';
+      tx = (Math.random() < 0.5 ? -1 : 1) * (0.65 + Math.random() * 0.9);
+      tz = 3.2 + Math.random() * 0.8;
+      p0.reset(0, 3.2, true);
+    } else if (id === 'clear') {
+      key = 'clear';
+      tx = (Math.random() - 0.5) * 2.1;
+      tz = 5.0 + Math.random() * 0.9;
+      p0.reset(0, 4.4, true);
+    } else if (id === 'defense') {
+      key = 'smash';
+      tx = (Math.random() - 0.5) * 2.0;
+      tz = 3.6 + Math.random() * 0.9;
+      jump = true;
+      p0.reset(0, 4.1, true);
+    }
+    this.isServeShot = false;
+    this.state = 'rally';
+    this.serving = false;
+    this.rally = 0;
+    this.lastHitter = coach;
+    coach.startSwing(id === 'defense' ? 'attack' : id === 'drive' ? 'drive' : 'high', null, false, this.wearMul, 0.78);
+    this.launch(coach, key, coach.x - 0.2, id === 'defense' ? 2.45 : 1.35, coach.z + 0.35, tx, tz, 0.92, 0.08, jump);
+    this.shuttleWear = 100;
+    tr.waitingReturn = false;
+    tr.lastMsg = `Đón cầu bài ${TRAIN_DRILL_MAP[id].name}`;
+    this.sfx(id === 'defense' ? 'smash' : 'hit', 0.65);
+    this.ui.onTraining && this.ui.onTraining(this, 'feed');
+  }
+
   startOnlineMatch({ isHost, localSide, roomCode, opponent, settings }) {
     this.demo = false;
+    this.training.active = false;
+    this.training.target = null;
     this.online.active = true;
     this.online.isHost = !!isHost;
     this.online.localSide = localSide === 1 ? 1 : 0;
@@ -265,7 +448,11 @@ export class Game3D {
     this.online.remoteTarget = null;
     this.online.lastSnapAt = 0;
     this.online.localSwingLockUntil = 0;
-    this.online.remoteInput = { moveX: 0, moveZ: 0, jump: false, swing: null, swingAge: 0, heldSwing: null, aimX: 0, aimZ: 4.1 };
+    this.online.pauseLeft = [3, 3];
+    this.online.pausedBy = -1;
+    this.online.pausedByName = '';
+    this.online.syncedReplay = false;
+    this.online.remoteInput = { moveX: 0, moveZ: 0, jump: false, swing: null, swingAge: 0, heldSwing: null, aimX: 0, aimZ: 4.1, chargePct: 0.65 };
 
     if (settings) {
       if (settings.points === 11 || settings.points === 21) this.settings.points = settings.points;
@@ -319,6 +506,7 @@ export class Game3D {
     this.matchOver = false;
     this.pendingNewGame = false;
     this.shuttleWear = 100;
+    this.shuttlesLeft = 12;
     this.pendingShuttleRequest = false;
     this.serveHeight = 1.082;
     this.replaying = false;
@@ -390,26 +578,33 @@ export class Game3D {
     this.stopCutscene();
   }
 
+  consumeShuttleTube() {
+    if (this.shuttlesLeft <= 1) this.shuttlesLeft = 12;
+    else this.shuttlesLeft--;
+  }
+
   setupServe() {
     // Tự động thay cầu khi độ mòn < 50% hoặc khi người chơi đã bấm yêu cầu lúc đang rally (< 90%)
     let changedShuttleMode = null;
     if (this.shuttleWear < 50) {
       this.shuttleWear = 100;
+      this.consumeShuttleTube();
       this.pendingShuttleRequest = false;
       changedShuttleMode = 'auto';
       this.sfx('click');
       this.ui.onShuttle && this.ui.onShuttle(this, true, 'auto');
       if (this.online.active && this.online.isHost) {
-        this.ui.onNetEvent && this.ui.onNetEvent('shuttle', { changed: true, wear: 100, mode: 'auto' });
+        this.ui.onNetEvent && this.ui.onNetEvent('shuttle', { changed: true, wear: 100, shuttlesLeft: this.shuttlesLeft, mode: 'auto' });
       }
     } else if (this.pendingShuttleRequest) {
       this.shuttleWear = 100;
+      this.consumeShuttleTube();
       this.pendingShuttleRequest = false;
       changedShuttleMode = 'requested';
       this.sfx('click');
       this.ui.onShuttle && this.ui.onShuttle(this, true, 'requested');
       if (this.online.active && this.online.isHost) {
-        this.ui.onNetEvent && this.ui.onNetEvent('shuttle', { changed: true, wear: 100, mode: 'requested' });
+        this.ui.onNetEvent && this.ui.onNetEvent('shuttle', { changed: true, wear: 100, shuttlesLeft: this.shuttlesLeft, mode: 'requested' });
       }
     }
 
@@ -494,12 +689,13 @@ export class Game3D {
       return { ok: true, reason: 'pending' };
     }
     this.shuttleWear = 100;
+    this.consumeShuttleTube();
     this.pendingShuttleRequest = false;
     this.sfx('click');
     this.ui.onShuttle && this.ui.onShuttle(this, true, 'requested');
     if (this.online.active && this.online.isHost) {
-      this.ui.onNetEvent && this.ui.onNetEvent('shuttle', { changed: true, wear: 100, mode: 'requested' });
-    } else if (!this.demo && !this.online.active) {
+      this.ui.onNetEvent && this.ui.onNetEvent('shuttle', { changed: true, wear: 100, shuttlesLeft: this.shuttlesLeft, mode: 'requested' });
+    } else if (!this.demo && !this.online.active && !this.training.active) {
       this.startCutscene('shuttle', { mode: 'requested', serverSide: this.server.side });
     }
     return { ok: true, reason: 'changed' };
@@ -509,12 +705,12 @@ export class Game3D {
     return this.requestChangeShuttle().ok;
   }
 
-  requestSwing(p, intent) {
+  requestSwing(p, intent, charge = 0.65) {
     if (this.replaying || this.irsActive || this.cutscene) return false;
     if (this.state === 'serve') {
       if (p !== this.server) return true;
       if (this.serving) return false;
-      if (!p.startSwing(intent, null, true, this.wearMul)) return false;
+      if (!p.startSwing(intent, null, true, this.wearMul, charge)) return false;
       this.serving = true;
       this.serveIntent = intent;
       p.holding = false;
@@ -531,7 +727,7 @@ export class Game3D {
     if (this.state !== 'rally') return true;
     const sh = this.shuttle;
     const target = sh.inFlight && this.lastHitter !== p && !sh.netted ? sh : null;
-    return p.startSwing(intent, target, false, this.wearMul);
+    return p.startSwing(intent, target, false, this.wearMul, charge);
   }
 
   updateLocalAim(dt) {
@@ -561,7 +757,18 @@ export class Game3D {
     const p = this.players[0];
     const inp = this.input;
     this.updateLocalAim(dt);
-    // Hold-to-Aim + Auto-Approach: khi đang đè giữ nút đánh để chọn hướng,
+    // Tính % lực tăng dần khi đè giữ bất kỳ nút kỹ năng nào trong rally
+    if (inp.heldSwing && this.state === 'rally') {
+      if (!inp.chargeActive) {
+        inp.chargeActive = true;
+        inp.chargeStart = this.time;
+      }
+      inp.chargePct = clamp(0.55 + (this.time - inp.chargeStart) * 0.82, 0.55, 1.0);
+    } else if (!inp.heldSwing && !inp.swing) {
+      inp.chargeActive = false;
+      inp.chargePct = 0.65;
+    }
+    // Hold-to-Aim + Auto-Approach: khi đang đè giữ nút đánh để chọn hướng & tích lực,
     // VĐV tự chạy áp sát cầu để tránh bị kéo lệch khỏi cầu khi bấm WASD/kéo la bàn.
     const autoApproach = !this.online.active && this.state === 'rally' && (
       !!inp.heldSwing || (this.settings.assist && Math.hypot(inp.moveX, inp.moveZ) < 0.05)
@@ -581,16 +788,21 @@ export class Game3D {
       inp.jump = false;
     }
     if (inp.swing) {
-      if (this.requestSwing(p, inp.swing)) inp.swing = null;
+      if (this.requestSwing(p, inp.swing, inp.chargePct)) inp.swing = null;
       else if ((inp.swingAge += dt) > 0.2) inp.swing = null;
     } else if (inp.heldSwing && this.state === 'rally' && !p.swing) {
-      this.requestSwing(p, inp.heldSwing);
+      const sh = this.shuttle;
+      if (sh.inFlight && this.lastHitter !== p && !sh.netted) {
+        const plan = p.planContact3D(sh, this.wearMul);
+        if (plan && plan.t <= 0.26) this.requestSwing(p, inp.heldSwing, inp.chargePct);
+      }
     }
-    // Xem trước góc xoay mặt vợt & theo dõi điểm tiếp xúc cầu 3D trong pha chuẩn bị / vung vợt
+    // Xem trước góc xoay mặt vợt, tích lực thêm & theo dõi điểm tiếp xúc cầu 3D
     if (p.swing && !p.swing.hit) {
       const dxL = (this.aimX - p.x) * p.rightX;
       const dzL = (this.aimZ - p.z) * p.dirZ;
       p.swing.aimYaw = clamp(Math.atan2(dxL, Math.max(0.6, dzL)), -0.95, 0.95);
+      if (inp.heldSwing) p.swing.charge = Math.max(p.swing.charge || 0.65, inp.chargePct);
       const sh = this.shuttle;
       if (this.state === 'rally' && sh.inFlight && this.lastHitter !== p && !sh.netted) {
         p.swing.contact = { x: sh.x, y: sh.y, z: sh.z };
@@ -615,11 +827,19 @@ export class Game3D {
       p.wantJump = true;
       r.jump = false;
     }
+    const rCh = clamp(Number.isFinite(r.chargePct) ? r.chargePct : 0.65, 0.55, 1.0);
     if (r.swing) {
-      if (this.requestSwing(p, r.swing)) r.swing = null;
+      if (this.requestSwing(p, r.swing, rCh)) r.swing = null;
       else if ((r.swingAge += dt) > 0.30) r.swing = null;
     } else if (r.heldSwing && this.state === 'rally' && !p.swing) {
-      this.requestSwing(p, r.heldSwing);
+      const sh = this.shuttle;
+      if (sh.inFlight && this.lastHitter !== p && !sh.netted) {
+        const plan = p.planContact3D(sh, this.wearMul);
+        if (plan && plan.t <= 0.26) this.requestSwing(p, r.heldSwing, rCh);
+      }
+    }
+    if (p.swing && !p.swing.hit && r.heldSwing) {
+      p.swing.charge = Math.max(p.swing.charge || 0.65, rCh);
     }
   }
 
@@ -629,6 +849,7 @@ export class Game3D {
     if (typeof data.moveZ === 'number') r.moveZ = clamp(data.moveZ, -1, 1);
     if (typeof data.aimX === 'number') r.aimX = clamp(data.aimX, -2.5, 2.5);
     if (typeof data.aimZ === 'number') r.aimZ = clamp(data.aimZ, 0.6, 6.5);
+    if (typeof data.chargePct === 'number') r.chargePct = clamp(data.chargePct, 0.5, 1.0);
     if ('heldSwing' in data) r.heldSwing = data.heldSwing || null;
     if (data.jump) r.jump = true;
     if (data.swing) { r.swing = data.swing; r.swingAge = 0; }
@@ -652,7 +873,7 @@ export class Game3D {
       this.replayTime += dt * spd;
       if (this.replayTime >= frames.length / 30) {
         if (this.reelQueue.length > 0) this.playClipInternal(this.reelQueue.shift(), false, true);
-        else this.stopReplay();
+        else this.stopReplay(false, '', true);
       }
       return;
     }
@@ -660,6 +881,17 @@ export class Game3D {
     if (this.online.active && !this.online.isHost) {
       this.time += dt;
       this.updateLocalAim(dt);
+      const inp = this.input;
+      if (inp.heldSwing && this.state === 'rally') {
+        if (!inp.chargeActive) {
+          inp.chargeActive = true;
+          inp.chargeStart = this.time;
+        }
+        inp.chargePct = clamp(0.55 + (this.time - inp.chargeStart) * 0.82, 0.55, 1.0);
+      } else if (!inp.heldSwing && !inp.swing) {
+        inp.chargeActive = false;
+        inp.chargePct = 0.65;
+      }
 
       // Client-side prediction cho Guest (players[1]) để di chuyển phản hồi 0 ms
       const p1 = this.players[1];
@@ -729,6 +961,20 @@ export class Game3D {
     if (this.demo) {
       this.ai[0].update(dt, this);
       this.ai[1].update(dt, this);
+    } else if (this.training.active) {
+      this.controlHuman(dt);
+      const tr = this.training;
+      if (tr.drillId === 'serve') {
+        if (this.state === 'point') {
+          tr.feedTimer -= dt;
+          if (tr.feedTimer <= 0) this.feedCoachShuttle();
+        }
+      } else {
+        if (this.state === 'serve' || this.state === 'point') {
+          tr.feedTimer -= dt;
+          if (tr.feedTimer <= 0) this.feedCoachShuttle();
+        }
+      }
     } else if (this.online.active) {
       this.controlHuman(dt);
       this.controlRemoteGuest(dt);
@@ -737,7 +983,7 @@ export class Game3D {
       this.ai[1].update(dt, this);
     }
 
-    if (this.state === 'serve' && !this.serving && !this.isHuman(this.server)) {
+    if (this.state === 'serve' && !this.serving && !this.isHuman(this.server) && !this.training.active) {
       this.serveTimer -= dt;
       if (this.serveTimer <= 0) {
         const r = Math.random();
@@ -770,13 +1016,15 @@ export class Game3D {
       }
     }
 
-    if (this.state === 'point') {
-      if (this.pendingAutoHighlight && !this.irsActive && !this.online.active) {
+    if (this.state === 'point' && !this.training.active) {
+      if (this.pendingAutoHighlight && !this.irsActive) {
         this.autoHighlightTimer -= dt;
         if (this.autoHighlightTimer <= 0) {
           const clip = this.pendingAutoHighlight;
           this.pendingAutoHighlight = null;
-          this.startReplay(clip, { auto: true });
+          if (!this.online.active || this.online.isHost) {
+            this.startReplay(clip, { auto: true, synced: this.online.active && this.online.isHost });
+          }
           return;
         }
       }
@@ -946,29 +1194,48 @@ export class Game3D {
     return clip;
   }
 
-  playClipInternal(clip, auto = false, inReel = false) {
+  playClipInternal(clip, auto = false, inReel = false, synced = false) {
     this.replaying = true;
     this.replayTime = 0;
     this.replayClip = clip || null;
     this.replayHighlight = !!clip;
     this.replayFromAuto = !!auto;
+    this.online.syncedReplay = !!(synced && this.online.active);
     this.replaySpeedNow = clip ? 0.78 : 0.5;
     this.fx.trailReset++;
     if (clip && !this.demo) {
       this.sfx(clip.rating >= 75 ? 'crowd_roar' : 'crowd_cheer', 0.72);
     }
-    this.ui.onReplay && this.ui.onReplay(this, true, { clip, auto, inReel });
+    this.ui.onReplay && this.ui.onReplay(this, true, { clip, auto, inReel, synced: this.online.syncedReplay });
   }
 
   startReplay(clip = null, opts = {}) {
     if (this.irsActive) return false;
+    if (this.online.active && !opts.fromRemote && !this.online.isHost) {
+      // Guest yêu cầu Host bật chế độ xem lại đồng bộ cho cả 2
+      if (this.state === 'point' || this.state === 'serve') {
+        this.ui.onNetEvent && this.ui.onNetEvent('replay_req', { by: this.settings.playerName || 'Đối thủ' });
+        return true;
+      }
+      return false;
+    }
     const targetClip = clip || null;
     const frames = targetClip ? targetClip.frames : this.lastRallyFrames;
     if (!frames || frames.length < 10) return false;
     this.reelQueue = [];
     this.pendingAutoHighlight = null;
     if (!opts.auto) this.sfx('click');
-    this.playClipInternal(targetClip, !!opts.auto, false);
+    const synced = !!(opts.synced || (this.online.active && (this.state === 'point' || this.state === 'serve')));
+    this.playClipInternal(targetClip, !!opts.auto, false, synced);
+    if (synced && this.online.active && this.online.isHost && !opts.fromRemote) {
+      this.ui.onNetEvent && this.ui.onNetEvent('replay_start', {
+        badge: targetClip ? targetClip.badge : 'XEM LẠI',
+        title: targetClip ? targetClip.title : 'Pha cầu vừa đánh',
+        rating: targetClip ? targetClip.rating : 0,
+        peakIdx: targetClip ? targetClip.peakIdx : Math.floor(frames.length * 0.5),
+        auto: !!opts.auto,
+      });
+    }
     return true;
   }
 
@@ -980,23 +1247,57 @@ export class Game3D {
     this.reelQueue = list;
     this.pendingAutoHighlight = null;
     this.sfx('click');
-    this.playClipInternal(first, false, true);
+    this.playClipInternal(first, false, true, false);
     return true;
   }
 
-  stopReplay() {
+  stopReplay(fromRemote = false, skippedBy = '', natural = false) {
     if (!this.replaying) return;
     const wasAuto = this.replayFromAuto;
+    const wasSynced = this.online.syncedReplay;
     this.replaying = false;
     this.replayClip = null;
     this.replayHighlight = false;
     this.replayFromAuto = false;
+    this.online.syncedReplay = false;
     this.reelQueue = [];
     this.fx.trailReset++;
     if (wasAuto && this.state === 'point') {
       this.pointTimer = Math.min(this.pointTimer, 0.35);
     }
-    this.ui.onReplay && this.ui.onReplay(this, false);
+    if (wasSynced && this.online.active && !fromRemote) {
+      this.ui.onNetEvent && this.ui.onNetEvent('replay_skip', {
+        by: natural ? '' : (skippedBy || this.settings.playerName || 'Đối thủ'),
+        natural: !!natural,
+      });
+    }
+    this.ui.onReplay && this.ui.onReplay(this, false, { skippedBy, fromRemote, synced: wasSynced, natural: !!natural });
+  }
+
+  requestOnlinePause(side, byName) {
+    if (!this.online.active) return { ok: false, reason: 'offline' };
+    if (this.state !== 'serve' || this.serving) return { ok: false, reason: 'in_rally' };
+    if ((this.online.pauseLeft[side] || 0) <= 0) return { ok: false, reason: 'limit' };
+    this.online.pauseLeft[side] = Math.max(0, this.online.pauseLeft[side] - 1);
+    this.online.pausedBy = side;
+    this.online.pausedByName = byName || this.players[side]?.name || 'Đối thủ';
+    this.paused = true;
+    this.ui.onOnlinePause && this.ui.onOnlinePause(this, true, side, this.online.pausedByName, [...this.online.pauseLeft]);
+    this.ui.onNetEvent && this.ui.onNetEvent('pause_start', {
+      side, byName: this.online.pausedByName, pauseLeft: [...this.online.pauseLeft],
+    });
+    return { ok: true, remaining: this.online.pauseLeft[side] };
+  }
+
+  requestOnlineResume(side, byName) {
+    if (!this.online.active) return { ok: false };
+    this.paused = false;
+    this.online.pausedBy = -1;
+    this.online.pausedByName = '';
+    const nm = byName || this.players[side]?.name || 'Đối thủ';
+    this.ui.onOnlinePause && this.ui.onOnlinePause(this, false, side, nm, [...this.online.pauseLeft]);
+    this.ui.onNetEvent && this.ui.onNetEvent('pause_resume', { side, byName: nm });
+    return { ok: true };
   }
 
   checkHits() {
@@ -1153,6 +1454,16 @@ export class Game3D {
     }
 
     const jump = !p.onGround && fam === 'over';
+    const charge = clamp(Number.isFinite(sw.charge) ? sw.charge : 0.65, 0.5, 1.0);
+    const chDelta = charge - 0.65;
+    if (human || (this.online.active && p.side === 1)) {
+      if (key === 'clear' || key === 'lift') {
+        tz = p.side === 0 ? clamp(tz - chDelta * 1.45, -6.5, -4.3) : clamp(tz + chDelta * 1.45, 4.3, 6.5);
+      } else if (key === 'drive' || key === 'push') {
+        tz = p.side === 0 ? clamp(tz - chDelta * 1.25, -6.1, -3.1) : clamp(tz + chDelta * 1.25, 3.1, 6.1);
+      }
+    }
+    if (this.isLocalHuman(p)) this.lastHitChargePct = Math.round(charge * 100);
     // Ghi lại góc đánh ngang thực tế, tên cú đánh & kiểu nhảy để mặt vợt khớp 100% hướng cầu bay
     const dxLocal = (tx - sh.x) * p.rightX;
     const dzLocal = (tz - sh.z) * p.dirZ;
@@ -1160,13 +1471,18 @@ export class Game3D {
     sw.shotKey = key;
     sw.jumpKind = Math.hypot(p.vx, p.vz) > 1.3 ? 'scissor' : 'china';
     this.isServeShot = false;
-    const speed = this.launch(p, key, sh.x, sh.y, sh.z, tx, tz, q, sigma, jump);
+    const speed = this.launch(p, key, sh.x, sh.y, sh.z, tx, tz, q, sigma, jump, charge);
     // Khóa điểm tiếp xúc 3D thực tế & vector hướng bay để mặt vợt trùng tuyệt đối phương tiếp tuyến cầu rời vợt
     sw.contact = { x: sh.x, y: sh.y, z: sh.z };
     const lSpd = Math.hypot(sh.vx, sh.vy, sh.vz) || 1;
     sw.launchDir = { x: sh.vx / lSpd, y: sh.vy / lSpd, z: sh.vz / lSpd };
 
     const kmh = Math.round(speed * 3.6);
+    if (this.training.active && p.side === 0) {
+      this.training.waitingReturn = true;
+      if (kmh > this.training.maxKmh) this.training.maxKmh = kmh;
+    }
+    const chLabel = charge >= 0.84 ? ` · ${Math.round(charge * 100)}%` : '';
     if (kmh > this.rallyMaxKmh) {
       this.rallyMaxKmh = kmh;
       this.rallyMaxSpeed = speed;
@@ -1198,13 +1514,13 @@ export class Game3D {
       if (!this.demo && (jump || kmh >= 245)) this.sfx('crowd_gasp', 1.1);
       this.fx.shake = Math.max(this.fx.shake, jump ? 0.95 : 0.65);
       this.fx.rings.push({ x: sh.x, y: sh.y, z: sh.z, r: 0.14, life: 0.45, max: 0.45, color: '#fde68a' });
-      this.fx.texts.push({ x: sh.x, y: sh.y + 0.5, z: sh.z, str: `${jump ? 'NHẢY ĐẬP ' : ''}${kmh} km/h`, color: '#fb923c', life: 1.0, max: 1.0 });
+      this.fx.texts.push({ x: sh.x, y: sh.y + 0.5, z: sh.z, str: `${jump ? 'NHẢY ĐẬP ' : ''}${kmh} km/h${chLabel}`, color: '#fb923c', life: 1.0, max: 1.0 });
     } else if (key === 'netCross') {
       this.sfx('soft', 0.45);
-      this.fx.texts.push({ x: sh.x, y: sh.y + 0.42, z: sh.z, str: 'Kéo lưới!', color: '#5eead4', life: 0.85, max: 0.85 });
+      this.fx.texts.push({ x: sh.x, y: sh.y + 0.42, z: sh.z, str: `Kéo lưới!${chLabel}`, color: '#5eead4', life: 0.85, max: 0.85 });
     } else if (key === 'drive') {
       this.sfx('hit', 0.85);
-      this.fx.texts.push({ x: sh.x, y: sh.y + 0.42, z: sh.z, str: `Tạt cầu ${kmh} km/h`, color: '#38bdf8', life: 0.85, max: 0.85 });
+      this.fx.texts.push({ x: sh.x, y: sh.y + 0.42, z: sh.z, str: `Tạt cầu ${kmh} km/h${chLabel}`, color: '#38bdf8', life: 0.85, max: 0.85 });
     } else {
       const power = key === 'clear' || key === 'lift' ? 0.65 : 0.3;
       this.sfx(power > 0.5 ? 'hit' : 'soft', power);
@@ -1215,7 +1531,7 @@ export class Game3D {
 
     if (this.isLocalHuman(p) && !isSmash && key !== 'netCross' && key !== 'drive') {
       const lbl = q > 0.74 ? ['Hoàn hảo!', '#4ade80'] : q > 0.46 ? ['Tốt', '#fde68a'] : ['Vội', '#cbd5e1'];
-      this.fx.texts.push({ x: p.x, y: p.y + 2.35, z: p.z, str: lbl[0], color: lbl[1], life: 0.7, max: 0.7 });
+      this.fx.texts.push({ x: p.x, y: p.y + 2.35, z: p.z, str: `${lbl[0]}${chLabel}`, color: lbl[1], life: 0.7, max: 0.7 });
     }
     this.ui.onShot && this.ui.onShot(this, p, key, speed);
     if (this.online.active && this.online.isHost) {
@@ -1223,7 +1539,7 @@ export class Game3D {
     }
   }
 
-  launch(p, key, x0, y0, z0, tx, tz, q, sigma, jump) {
+  launch(p, key, x0, y0, z0, tx, tz, q, sigma, jump, charge = 0.65) {
     const spec = SHOTS[key];
     const jitterX = randn() * sigma * 0.42;
     const jitterZ = randn() * sigma * 0.58;
@@ -1231,7 +1547,7 @@ export class Game3D {
     const aimZ = p.side === 0 ? clamp(tz + jitterZ, -7.25, -0.52) : clamp(tz + jitterZ, 0.52, 7.25);
 
     const qPower = clamp(q * (p.powerMul || 1.0), 0.25, 1.15);
-    const sol = solveShot3D(x0, y0, z0, aimX, aimZ, spec, this.wearMul, qPower, jump);
+    const sol = solveShot3D(x0, y0, z0, aimX, aimZ, spec, this.wearMul, qPower, jump, charge);
     const err = 1 - q;
     const sc = 1 + randn() * err * 0.02;
     const vx = sol.vx * sc;
@@ -1333,9 +1649,46 @@ export class Game3D {
 
     const hitter = this.lastHitter;
     if (!hitter) return;
-    const opp = this.other(hitter);
     const x = s.x;
     const z = s.z;
+    if (this.training.active) {
+      const tr = this.training;
+      tr.attempts++;
+      const t = tr.target;
+      let ok = false;
+      if (hitter.side === 0 && !s.netted && z < 0) {
+        if (tr.drillId === 'serve') {
+          const box = checkServeBox(x, z, 0, this.serverScoreSnapshot || 0);
+          ok = box === 'in' && this.serveHeight <= PH.SERVE_LIMIT;
+        } else if (tr.drillId === 'defense' || tr.drillId === 'drive') {
+          ok = isInSingles(x, z);
+        } else if (t) {
+          const distT = Math.hypot(x - t.x, z - t.z);
+          ok = isInSingles(x, z) && distT <= (t.r + 0.55);
+        } else {
+          ok = isInSingles(x, z);
+        }
+      }
+      if (ok) {
+        tr.hits++;
+        tr.streak++;
+        tr.bestStreak = Math.max(tr.bestStreak, tr.streak);
+        tr.lastMsg = tr.drillId === 'serve' ? 'Giao cầu hợp lệ chuẩn BWF!' : 'Chuẩn mục tiêu!';
+        this.sfx('cheer', 0.75);
+        this.fx.texts.push({ x, y: 1.4, z, str: '🎯 CHUẨN MỤC TIÊU!', color: '#4ade80', life: 1.0, max: 1.0 });
+      } else {
+        tr.streak = 0;
+        tr.lastMsg = hitter.side !== 0 ? 'Chưa chạm cầu — cố gắng đón sớm hơn!' : (s.netted ? 'Cầu chạm lưới' : 'Lệch mục tiêu — thử căn hướng lại!');
+        this.fx.texts.push({ x, y: 1.3, z, str: hitter.side !== 0 ? 'Lỡ cầu' : 'Chưa trúng vùng', color: '#facc15', life: 0.9, max: 0.9 });
+      }
+      this.fx.marks.push({ x, z, ok, life: 1.2 });
+      this.state = 'point';
+      tr.feedTimer = 1.05;
+      tr.waitingReturn = false;
+      this.ui.onTraining && this.ui.onTraining(this, ok ? 'hit' : 'miss');
+      return;
+    }
+    const opp = this.other(hitter);
     const dist = closestBoundaryDist(x, z, this.isServeShot, hitter.side, this.serverScoreSnapshot || 0);
 
     let trueWinner, trueReason;
@@ -1402,7 +1755,7 @@ export class Game3D {
     const clip = this.evaluateHighlight(winner, reason, gameWon, matchWon, dist);
 
     if (gameWon) this.pointTimer = offerIRS ? 3.8 : 2.4;
-    if (!this.demo && !this.online.active && this.settings.autoHighlight && !offerIRS && !matchWon && clip && clip.rating >= 62) {
+    if (!this.demo && this.settings.autoHighlight && !offerIRS && !matchWon && clip && clip.rating >= 62 && (!this.online.active || this.online.isHost)) {
       this.pendingAutoHighlight = clip;
       this.autoHighlightTimer = gameWon ? 1.45 : 1.05;
       this.pointTimer = Math.max(this.pointTimer, 2.2);
@@ -1563,6 +1916,7 @@ export class Game3D {
       gm: [...this.games],
       gn: this.gameNo,
       w: +this.shuttleWear.toFixed(1),
+      sl: this.shuttlesLeft,
       sh: +this.serveHeight.toFixed(3),
       p: [serP(this.players[0]), serP(this.players[1])],
       b: {
@@ -1595,6 +1949,7 @@ export class Game3D {
     if (Array.isArray(snap.gm)) this.games = snap.gm;
     if (typeof snap.gn === 'number') this.gameNo = snap.gn;
     if (typeof snap.w === 'number') this.shuttleWear = snap.w;
+    if (typeof snap.sl === 'number') this.shuttlesLeft = snap.sl;
     if (typeof snap.sh === 'number') this.serveHeight = snap.sh;
     if (typeof snap.nw === 'number') this.fx.netWobble = Math.max(this.fx.netWobble, snap.nw);
 
@@ -1714,7 +2069,52 @@ export class Game3D {
   }
 
   applyNetEvent(event, data = {}) {
-    if (!this.online.active || this.online.isHost) return;
+    if (!this.online.active) return;
+    // Sự kiện đồng bộ 2 chiều (Highlight & Tạm dừng trận đấu)
+    if (event === 'replay_req' && this.online.isHost) {
+      if ((this.state === 'point' || this.state === 'serve') && !this.replaying && this.lastRallyFrames.length >= 10) {
+        this.startReplay(null, { synced: true });
+      }
+      return;
+    }
+    if (event === 'replay_start' && !this.online.isHost) {
+      if (this.lastRallyFrames.length >= 10) {
+        const localClip = data.badge && data.badge !== 'XEM LẠI' ? {
+          id: 0,
+          badge: data.badge,
+          title: data.title || 'Pha cầu hay',
+          rating: data.rating || 70,
+          peakIdx: clamp(data.peakIdx || Math.floor(this.lastRallyFrames.length * 0.5), 0, this.lastRallyFrames.length - 1),
+          frames: this.lastRallyFrames.slice(),
+        } : null;
+        this.playClipInternal(localClip, !!data.auto, false, true);
+      }
+      return;
+    }
+    if (event === 'replay_skip') {
+      if (this.replaying) this.stopReplay(true, data.natural ? '' : (data.by || 'Đối thủ'), !!data.natural);
+      return;
+    }
+    if (event === 'pause_req' && this.online.isHost) {
+      this.requestOnlinePause(1, data.byName || this.players[1]?.name || 'Đối thủ');
+      return;
+    }
+    if (event === 'pause_start' && !this.online.isHost) {
+      if (Array.isArray(data.pauseLeft)) this.online.pauseLeft = data.pauseLeft;
+      this.online.pausedBy = data.side ?? 0;
+      this.online.pausedByName = data.byName || this.players[0]?.name || 'Đối thủ';
+      this.paused = true;
+      this.ui.onOnlinePause && this.ui.onOnlinePause(this, true, this.online.pausedBy, this.online.pausedByName, [...this.online.pauseLeft]);
+      return;
+    }
+    if (event === 'pause_resume') {
+      this.paused = false;
+      this.online.pausedBy = -1;
+      this.online.pausedByName = '';
+      this.ui.onOnlinePause && this.ui.onOnlinePause(this, false, data.side ?? 0, data.byName || 'Đối thủ', [...this.online.pauseLeft]);
+      return;
+    }
+    if (this.online.isHost) return;
     if (event === 'serve') {
       this.sfx('hit', 0.35);
       this.serveHeight = data.height || this.serveHeight;
@@ -1764,6 +2164,7 @@ export class Game3D {
       this.ui.onScore && this.ui.onScore(this);
     } else if (event === 'shuttle') {
       this.shuttleWear = data.wear ?? 100;
+      if (typeof data.shuttlesLeft === 'number') this.shuttlesLeft = data.shuttlesLeft;
       this.pendingShuttleRequest = false;
       this.ui.onShuttle && this.ui.onShuttle(this, !!data.changed, data.mode || 'requested');
     } else if (event === 'match_over') {

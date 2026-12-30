@@ -256,10 +256,14 @@ export function solveSmash3D(x0, y0, z0, tx, tz, speed, minClear, wearMul = 1) {
 }
 
 /** Giải quỹ đạo 3D cho bất kỳ thông số cú đánh nào. */
-export function solveShot3D(x0, y0, z0, tx, tz, shotSpec, wearMul = 1, quality = 1, jump = false) {
+export function solveShot3D(x0, y0, z0, tx, tz, shotSpec, wearMul = 1, quality = 1, jump = false, charge = 0.65) {
+  const ch = clamp(Number.isFinite(charge) ? charge : 0.65, 0.5, 1.0);
   if (shotSpec.speed) {
-    const spd = shotSpec.speed * (0.82 + 0.18 * quality) * (jump ? 1.1 : 1);
+    const chargeScale = 0.70 + 0.48 * ch;
+    const spd = shotSpec.speed * (0.84 + 0.16 * quality) * chargeScale * (jump ? 1.1 : 1);
     return solveSmash3D(x0, y0, z0, tx, tz, spd, shotSpec.clear ?? 0.06, wearMul);
   }
-  return solveByAngles3D(x0, y0, z0, tx, tz, shotSpec.angles, shotSpec.v, shotSpec.clear ?? 0.08, wearMul);
+  const vCap = shotSpec.v * (0.88 + 0.24 * ch);
+  const tightClear = (shotSpec.clear ?? 0.08) * (1 - 0.35 * Math.max(0, ch - 0.65));
+  return solveByAngles3D(x0, y0, z0, tx, tz, shotSpec.angles, vCap, tightClear, wearMul);
 }

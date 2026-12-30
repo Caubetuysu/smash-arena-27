@@ -1,10 +1,10 @@
 'use strict';
-import { PH, clamp } from './physics.js?v=22';
-import { Game3D, SPEEDS, getContextualShots } from './game.js?v=22';
-import { Renderer3D } from './render3d.js?v=22';
-import { Sound } from './audio.js?v=22';
-import { BOT_LIST, BOT_ROSTER, DIFF_TIERS } from './ai.js?v=22';
-import { OnlineClient, defaultWsUrl, isStaticHost } from './net.js?v=22';
+import { PH, clamp } from './physics.js?v=23';
+import { Game3D, SPEEDS, getContextualShots, TRAIN_DRILLS, TRAIN_DRILL_MAP } from './game.js?v=23';
+import { Renderer3D } from './render3d.js?v=23';
+import { Sound } from './audio.js?v=23';
+import { BOT_LIST, BOT_ROSTER, DIFF_TIERS } from './ai.js?v=23';
+import { OnlineClient, defaultWsUrl, isStaticHost } from './net.js?v=23';
 import {
   COUNTRIES,
   getCountryInfo,
@@ -22,7 +22,7 @@ import {
   summarizeProfile,
   computeRealisticMetrics,
   renderRadarSVG,
-} from './stats.js?v=22';
+} from './stats.js?v=23';
 
 /* ============================================================
    Smash Arena 27 — Controller tối ưu FPS (dirty-checked HUD)
@@ -75,11 +75,26 @@ const dom = {
   score0: $('score0'),
   score1: $('score1'),
   serveHeightVal: $('serveHeightVal'),
+  broadcastCard: document.querySelector('.broadcast-card'),
+  wearModel: $('wearModel'),
   wearPct: $('wearPct'),
   wearFill: $('wearFill'),
   btnChangeShuttle: $('btnChangeShuttle'),
   btnShuttleQuick: $('btnShuttleQuick'),
   quickWearPct: $('quickWearPct'),
+  trainHud: $('trainHud'),
+  selTrainDrillLive: $('selTrainDrillLive'),
+  btnExitTrain: $('btnExitTrain'),
+  trHits: $('trHits'),
+  trStreak: $('trStreak'),
+  trMaxKmh: $('trMaxKmh'),
+  trLastCharge: $('trLastCharge'),
+  trMsg: $('trMsg'),
+  powerGauge: $('powerGauge'),
+  powerGaugeLbl: $('powerGaugeLbl'),
+  powerGaugePct: $('powerGaugePct'),
+  powerGaugeFill: $('powerGaugeFill'),
+  pauseNotice: $('pauseNotice'),
   rallyN: $('rallyN'),
   btnHighlights: $('btnHighlights'),
   hlCount: $('hlCount'),
@@ -151,10 +166,21 @@ const dom = {
   irsStatus: $('irsStatus'),
   irsSub: $('irsSub'),
   toast: $('toast'),
-  tabAI: $('tabAI'),
-  tabOnline: $('tabOnline'),
-  paneAI: $('paneAI'),
-  paneOnline: $('paneOnline'),
+  menuViewHub: $('menuViewHub'),
+  menuViewAI: $('menuViewAI'),
+  menuViewTrain: $('menuViewTrain'),
+  menuViewOnline: $('menuViewOnline'),
+  menuViewSettings: $('menuViewSettings'),
+  hubFlag: $('hubFlag'),
+  hubName: $('hubName'),
+  hubSub: $('hubSub'),
+  btnHubProfileEdit: $('btnHubProfileEdit'),
+  btnHubAI: $('btnHubAI'),
+  btnHubTrain: $('btnHubTrain'),
+  btnHubOnline: $('btnHubOnline'),
+  btnHubSettings: $('btnHubSettings'),
+  drillGrid: $('drillGrid'),
+  btnStartTrain: $('btnStartTrain'),
   botGrid: $('botGrid'),
   inpName: $('inpName'),
   selCountry: $('selCountry'),
@@ -215,6 +241,7 @@ let heldShotSlot = null;
 let lastSentMoveX = 0;
 let lastSentMoveZ = 0;
 let lastInputPushAt = 0;
+let selectedDrillId = 'smash';
 
 const ACT_ICONS = {
   smash: '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M13 2L3 14h8l-1 8 10-12h-8l1-8z"/></svg>',
@@ -246,6 +273,9 @@ const hudCache = {
   stam0: -1,
   stam1: -1,
   fxEmpty: true,
+  powerVis: false,
+  powerPct: -1,
+  powerLbl: '',
 };
 
 const held = { left: false, right: false, up: false, down: false };
@@ -284,6 +314,7 @@ function renderIrsDots(el, count) {
 function updateWearUI(g) {
   if (!g) return;
   const pct = Math.round(g.shuttleWear);
+  if (dom.wearModel) dom.wearModel.textContent = `PT NEX S90 · ${g.shuttlesLeft ?? 12}/12`;
   dom.wearPct.textContent = `${pct}%`;
   dom.wearFill.style.width = `${pct}%`;
   dom.wearFill.style.background = pct > 60 ? '#53f2a3' : pct >= 50 ? '#facc15' : '#f87171';
@@ -294,7 +325,7 @@ function updateWearUI(g) {
   dom.btnChangeShuttle.classList.toggle('pending', pending);
   dom.btnChangeShuttle.textContent = pending ? 'Đã hẹn' : 'Thay cầu';
 
-  const showQuick = !g.demo && canReq;
+  const showQuick = !g.demo && !g.training?.active && canReq;
   dom.btnShuttleQuick.classList.toggle('hidden', !showQuick);
   if (showQuick) {
     dom.quickWearPct.textContent = `${pct}%`;
@@ -333,6 +364,44 @@ function renderBotGrid() {
       saveSettings();
     });
   });
+}
+
+function renderDrillGrid() {
+  if (dom.drillGrid) {
+    dom.drillGrid.innerHTML = TRAIN_DRILLS.map((d) => `
+      <button type="button" class="drill-card${d.id === selectedDrillId ? ' on' : ''}" data-drill="${d.id}">
+        <div class="drill-top">
+          <span class="drill-ico">${d.icon}</span>
+          <span class="drill-name">${d.name}</span>
+        </div>
+        <div class="drill-desc">${d.desc}</div>
+      </button>`).join('');
+    dom.drillGrid.querySelectorAll('.drill-card').forEach((card) => {
+      card.addEventListener('click', () => {
+        Sound.init();
+        Sound.play('click');
+        selectedDrillId = card.dataset.drill;
+        dom.drillGrid.querySelectorAll('.drill-card').forEach((c) => c.classList.toggle('on', c === card));
+      });
+    });
+  }
+  if (dom.selTrainDrillLive) {
+    dom.selTrainDrillLive.innerHTML = TRAIN_DRILLS.map((d) => `<option value="${d.id}">${d.icon} ${d.name}</option>`).join('');
+    dom.selTrainDrillLive.value = selectedDrillId;
+  }
+}
+
+function updateTrainHUD(g) {
+  if (!g || !g.training?.active) return;
+  const tr = g.training;
+  if (dom.trHits) dom.trHits.textContent = `${tr.hits}/${tr.attempts}`;
+  if (dom.trStreak) dom.trStreak.textContent = String(tr.streak);
+  if (dom.trMaxKmh) dom.trMaxKmh.textContent = String(tr.maxKmh);
+  if (dom.trLastCharge) dom.trLastCharge.textContent = g.lastHitChargePct ? `${g.lastHitChargePct}%` : '—';
+  if (dom.trMsg) dom.trMsg.textContent = tr.lastMsg || '';
+  if (dom.selTrainDrillLive && dom.selTrainDrillLive.value !== tr.drillId) {
+    dom.selTrainDrillLive.value = tr.drillId;
+  }
 }
 
 function renderHighlightsList(g = null) {
@@ -441,7 +510,7 @@ const online = new OnlineClient({
     if (game && game.online.active && !game.online.isHost) game.applyNetState(data);
   },
   onEvent(ev, data) {
-    if (game && game.online.active && !game.online.isHost) game.applyNetEvent(ev, data);
+    if (game && game.online.active) game.applyNetEvent(ev, data);
   },
   onRematchWaiting(msg) {
     showToast(`${msg.name || 'Đối thủ'} muốn đấu lại!`, 'Bấm Chơi lại để xác nhận', 'gold', 2400);
@@ -529,6 +598,7 @@ const ui = {
       hudCache.rally = g.rally;
       dom.rallyN.textContent = g.rally;
     }
+    if (g.training?.active) updateTrainHUD(g);
   },
 
   onPoint(g, winner, reason, gameWon, matchWon) {
@@ -548,6 +618,9 @@ const ui = {
   onReplay(g, active, meta = {}) {
     dom.replayBanner.classList.toggle('hidden', !active);
     if (!active) {
+      if (meta.synced && !meta.natural && meta.skippedBy) {
+        showToast(`${meta.skippedBy} đã bỏ qua Highlight`, 'Tiếp tục trận đấu!', 'gold', 1500);
+      }
       if (g.state === 'over') {
         dom.hud.classList.add('hidden');
         dom.over.classList.remove('hidden');
@@ -556,14 +629,42 @@ const ui = {
     }
     const clip = meta.clip;
     dom.replayBanner.classList.toggle('is-highlight', !!clip);
+    const syncTag = meta.synced ? ' · ĐỒNG BỘ 2 NGƯỜI' : '';
     if (clip) {
       dom.replayBadge.textContent = `HIGHLIGHT · ${clip.badge}`;
       dom.replayTitle.textContent = clip.title;
-      dom.replaySpeed.textContent = 'SLOW-MO';
+      dom.replaySpeed.textContent = `SLOW-MO${syncTag}`;
     } else {
       dom.replayBadge.textContent = 'XEM LẠI';
       dom.replayTitle.textContent = 'Pha cầu vừa đánh';
-      dom.replaySpeed.textContent = '0.5×';
+      dom.replaySpeed.textContent = `0.5×${syncTag}`;
+    }
+  },
+
+  onTraining(g) {
+    updateTrainHUD(g);
+  },
+
+  onOnlinePause(g, active, side, byName, pauseLeft) {
+    const localSide = g.online.localSide;
+    const mineLeft = pauseLeft?.[localSide] ?? 0;
+    const actorLeft = pauseLeft?.[side] ?? 0;
+    if (active) {
+      clearInput();
+      dom.pause.classList.remove('hidden');
+      if (dom.pauseNotice) {
+        dom.pauseNotice.textContent = side === localSide
+          ? `Bạn đã tạm dừng trận đấu (còn ${mineLeft}/3 lượt).`
+          : `${byName} đã tạm dừng trận đấu (còn ${actorLeft}/3 lượt).`;
+        dom.pauseNotice.classList.remove('hidden');
+      }
+      if (side !== localSide) {
+        showToast(`${byName} đã tạm dừng trận đấu`, `Cả hai bên cùng tạm dừng · Bạn còn ${mineLeft}/3 lượt`, 'gold', 2400);
+      }
+    } else {
+      dom.pause.classList.add('hidden');
+      if (dom.pauseNotice) dom.pauseNotice.classList.add('hidden');
+      showToast(`${byName} đã tiếp tục trận đấu`, 'Trận đấu tiếp tục ngay!', 'good', 1400);
     }
   },
 
@@ -606,7 +707,7 @@ const ui = {
   },
 
   onNetEvent(event, data) {
-    if (game && game.online.active && game.online.isHost) online.sendEvent(event, data);
+    if (game && game.online.active) online.sendEvent(event, data);
   },
 
   onNetAction(action) {
@@ -695,6 +796,20 @@ function syncCountryUI() {
   }
 }
 
+function syncHubProfile() {
+  if (!game) return;
+  const c = getCountryInfo(game.settings.playerCountry);
+  const s = normalizeStats(game.settings.playerStats || STAT_PRESETS[0].stats);
+  const match = findMatchingPreset(s);
+  const presetLabel = match.preset ? match.preset.name : 'Tùy chỉnh riêng';
+  if (dom.hubFlag) {
+    dom.hubFlag.innerHTML = c.flag;
+    dom.hubFlag.title = `${c.name} (${c.code3})`;
+  }
+  if (dom.hubName) dom.hubName.textContent = game.settings.playerName || 'Trần Minh Khoa';
+  if (dom.hubSub) dom.hubSub.textContent = `${c.name} (${c.code3}) · ${presetLabel}`;
+}
+
 function syncSettingsUI() {
   dom.inpName.value = game.settings.playerName;
   syncCountryUI();
@@ -709,6 +824,7 @@ function syncSettingsUI() {
   Sound.enabled = !!game.settings.sound;
   renderer.setQuality(game.settings.quality);
   updateAttrSummary();
+  syncHubProfile();
 }
 
 if (dom.selCountry) {
@@ -716,6 +832,7 @@ if (dom.selCountry) {
 }
 loadSettings();
 // Đọc tham số URL ?ws=wss://...&room=CODE để chia sẻ link đấu Online 1v1
+let initialMenuView = 'hub';
 try {
   const params = new URLSearchParams(window.location.search);
   const wsParam = params.get('ws');
@@ -726,10 +843,12 @@ try {
   }
   if (roomParam) {
     dom.inpRoomCode.value = roomParam.trim().toUpperCase();
+    initialMenuView = 'online';
   }
 } catch (e) {}
 syncSettingsUI();
 renderBotGrid();
+renderDrillGrid();
 game.applyProfile();
 ui.onScore(game);
 renderHighlightsList(game);
@@ -738,6 +857,7 @@ dom.inpWsUrl.placeholder = defaultWsUrl();
 dom.inpName.addEventListener('input', () => {
   game.settings.playerName = dom.inpName.value.trim() || 'Trần Minh Khoa';
   online.setProfile(game.settings.playerName, game.settings.playerCountry || 'VN');
+  syncHubProfile();
   saveSettings();
 });
 if (dom.selCountry) {
@@ -746,6 +866,7 @@ if (dom.selCountry) {
     Sound.play('click');
     game.settings.playerCountry = getCountryInfo(dom.selCountry.value).code;
     syncCountryUI();
+    syncHubProfile();
     game.applyProfile();
     ui.onScore(game);
     online.setProfile(game.settings.playerName, game.settings.playerCountry);
@@ -780,20 +901,34 @@ dom.optSound.addEventListener('change', () => {
   if (Sound.enabled) Sound.play('click');
 });
 
-// ---------------- Tabs Menu (Máy / Online) ----------------
-function switchMenuTab(tab) {
-  const isOnl = tab === 'online';
-  dom.tabAI.classList.toggle('on', !isOnl);
-  dom.tabOnline.classList.toggle('on', isOnl);
-  dom.paneAI.classList.toggle('hidden', isOnl);
-  dom.paneOnline.classList.toggle('hidden', !isOnl);
-  if (isOnl && !online.connected && !online.connecting) {
+// ---------------- Điều hướng Menu Hub (5 màn con) ----------------
+const MENU_VIEWS = {
+  hub: 'menuViewHub',
+  ai: 'menuViewAI',
+  train: 'menuViewTrain',
+  online: 'menuViewOnline',
+  settings: 'menuViewSettings',
+};
+function showMenuView(view = 'hub') {
+  const target = MENU_VIEWS[view] ? view : 'hub';
+  for (const [k, domKey] of Object.entries(MENU_VIEWS)) {
+    if (dom[domKey]) dom[domKey].classList.toggle('hidden', k !== target);
+  }
+  if (target === 'online' && !online.connected && !online.connecting) {
     online.setProfile(game.settings.playerName, game.settings.playerCountry || 'VN');
     online.connect(dom.inpWsUrl.value.trim() || defaultWsUrl());
   }
 }
-dom.tabAI.addEventListener('click', () => { Sound.init(); Sound.play('click'); switchMenuTab('ai'); });
-dom.tabOnline.addEventListener('click', () => { Sound.init(); Sound.play('click'); switchMenuTab('online'); });
+showMenuView(initialMenuView);
+
+if (dom.btnHubAI) dom.btnHubAI.addEventListener('click', () => { Sound.init(); Sound.play('click'); showMenuView('ai'); });
+if (dom.btnHubTrain) dom.btnHubTrain.addEventListener('click', () => { Sound.init(); Sound.play('click'); renderDrillGrid(); showMenuView('train'); });
+if (dom.btnHubOnline) dom.btnHubOnline.addEventListener('click', () => { Sound.init(); Sound.play('click'); showMenuView('online'); });
+if (dom.btnHubSettings) dom.btnHubSettings.addEventListener('click', () => { Sound.init(); Sound.play('click'); showMenuView('settings'); });
+if (dom.btnHubProfileEdit) dom.btnHubProfileEdit.addEventListener('click', () => { Sound.init(); Sound.play('click'); showMenuView('settings'); });
+document.querySelectorAll('[data-menu-back]').forEach((el) => {
+  el.addEventListener('click', () => { Sound.init(); Sound.play('click'); showMenuView(el.dataset.menuBack || 'hub'); });
+});
 
 dom.btnReconnect.addEventListener('click', () => {
   Sound.init();
@@ -986,6 +1121,7 @@ dom.btnStatsSave.addEventListener('click', () => {
   game.settings.playerStats = normalizeStats(draftStats);
   game.applyProfile();
   updateAttrSummary();
+  syncHubProfile();
   saveSettings();
   closeStatsModal();
   showToast('Đã lưu bộ chỉ số!', dom.attrSummaryLine.textContent, 'good', 1500);
@@ -1007,8 +1143,12 @@ function clearInput() {
   game.input.moveX = 0;
   game.input.moveZ = 0;
   game.input.heldSwing = null;
+  game.input.chargeActive = false;
+  game.input.chargePct = 0.65;
   dom.serveChargeArc.style.strokeDashoffset = '314';
   hudCache.serveDash = '314';
+  if (dom.powerGauge) dom.powerGauge.classList.add('hidden');
+  hudCache.powerVis = false;
 }
 
 function startMatch() {
@@ -1026,15 +1166,50 @@ function startMatch() {
   dom.statsModal.classList.add('hidden');
   dom.help.classList.add('hidden');
   dom.pause.classList.add('hidden');
+  if (dom.pauseNotice) dom.pauseNotice.classList.add('hidden');
   dom.over.classList.add('hidden');
   dom.highlightsModal.classList.add('hidden');
   dom.replayBanner.classList.add('hidden');
   if (dom.cutsceneBanner) dom.cutsceneBanner.classList.add('hidden');
+  if (dom.trainHud) dom.trainHud.classList.add('hidden');
+  if (dom.broadcastCard) dom.broadcastCard.classList.remove('hidden');
   dom.irsOverlay.classList.add('hidden');
   dom.hud.classList.remove('hidden');
   dom.onlinePill.classList.add('hidden');
   ui.onScore(game);
   showScoutCard(3800);
+}
+
+function startTrainingMatch(drillId = selectedDrillId) {
+  Sound.init();
+  Sound.play('click');
+  hideToast();
+  hideScoutCard();
+  clearInput();
+  if (game.online.active) online.leaveRoom();
+  selectedDrillId = TRAIN_DRILL_MAP[drillId] ? drillId : 'smash';
+  game.settings.playerName = dom.inpName.value.trim() || 'Trần Minh Khoa';
+  saveSettings();
+  lastScores = [0, 0];
+  game.paused = false;
+  game.startTraining(selectedDrillId);
+  dom.menu.classList.add('hidden');
+  dom.statsModal.classList.add('hidden');
+  dom.help.classList.add('hidden');
+  dom.pause.classList.add('hidden');
+  if (dom.pauseNotice) dom.pauseNotice.classList.add('hidden');
+  dom.over.classList.add('hidden');
+  dom.highlightsModal.classList.add('hidden');
+  dom.replayBanner.classList.add('hidden');
+  if (dom.cutsceneBanner) dom.cutsceneBanner.classList.add('hidden');
+  if (dom.broadcastCard) dom.broadcastCard.classList.add('hidden');
+  if (dom.btnShuttleQuick) dom.btnShuttleQuick.classList.add('hidden');
+  dom.onlinePill.classList.add('hidden');
+  dom.irsOverlay.classList.add('hidden');
+  dom.hud.classList.remove('hidden');
+  if (dom.trainHud) dom.trainHud.classList.remove('hidden');
+  updateTrainHUD(game);
+  showToast(`Luyện tập: ${TRAIN_DRILL_MAP[selectedDrillId].name}`, 'Đè giữ nút đánh để tăng % lực!', 'gold', 2000);
 }
 
 function startOnlineGame(msg) {
@@ -1057,10 +1232,13 @@ function startOnlineGame(msg) {
   dom.statsModal.classList.add('hidden');
   dom.help.classList.add('hidden');
   dom.pause.classList.add('hidden');
+  if (dom.pauseNotice) dom.pauseNotice.classList.add('hidden');
   dom.over.classList.add('hidden');
   dom.highlightsModal.classList.add('hidden');
   dom.replayBanner.classList.add('hidden');
   if (dom.cutsceneBanner) dom.cutsceneBanner.classList.add('hidden');
+  if (dom.trainHud) dom.trainHud.classList.add('hidden');
+  if (dom.broadcastCard) dom.broadcastCard.classList.remove('hidden');
   dom.irsOverlay.classList.add('hidden');
   dom.hud.classList.remove('hidden');
   dom.onlinePill.classList.remove('hidden');
@@ -1077,19 +1255,26 @@ function goMenu() {
   closeStatsModal();
   clearInput();
   if (game.online.active) online.leaveRoom();
+  game.stopTraining();
   game.paused = false;
   lastScores = [0, 0];
   game.newMatch(true);
   dom.hud.classList.add('hidden');
   dom.pause.classList.add('hidden');
+  if (dom.pauseNotice) dom.pauseNotice.classList.add('hidden');
   dom.over.classList.add('hidden');
   dom.help.classList.add('hidden');
   dom.highlightsModal.classList.add('hidden');
   dom.replayBanner.classList.add('hidden');
+  if (dom.cutsceneBanner) dom.cutsceneBanner.classList.add('hidden');
+  if (dom.trainHud) dom.trainHud.classList.add('hidden');
+  if (dom.broadcastCard) dom.broadcastCard.classList.remove('hidden');
   dom.irsPrompt.classList.add('hidden');
   dom.irsOverlay.classList.add('hidden');
   dom.onlinePill.classList.add('hidden');
   dom.btnShuttleQuick.classList.add('hidden');
+  syncHubProfile();
+  showMenuView('hub');
   dom.menu.classList.remove('hidden');
   showLobbyIdle();
 }
@@ -1099,11 +1284,31 @@ function togglePause() {
   Sound.init();
   Sound.play('click');
   if (game.online.active) {
-    dom.pause.classList.toggle('hidden');
+    const side = game.online.localSide;
+    const myName = game.settings.playerName || game.players[side]?.name || 'Bạn';
+    if (game.paused) {
+      game.requestOnlineResume(side, myName);
+      return;
+    }
+    if (game.state !== 'serve' || game.serving) {
+      showToast('Chỉ được tạm dừng khi cầm cầu!', 'Đợi hết pha cầu hiện tại rồi bấm dừng', 'bad', 1600);
+      return;
+    }
+    if ((game.online.pauseLeft[side] || 0) <= 0) {
+      showToast('Đã hết 3 lượt tạm dừng!', 'Mỗi người chơi chỉ được dừng tối đa 3 lần', 'bad', 1800);
+      return;
+    }
+    if (game.online.isHost) {
+      game.requestOnlinePause(0, myName);
+    } else {
+      online.sendEvent('pause_req', { byName: myName });
+      showToast('Đang đồng bộ tạm dừng...', '', 'gold', 900);
+    }
     return;
   }
   game.paused = !game.paused;
   dom.pause.classList.toggle('hidden', !game.paused);
+  if (dom.pauseNotice) dom.pauseNotice.classList.add('hidden');
   if (game.paused) clearInput();
 }
 
@@ -1154,8 +1359,20 @@ function closeHelp() {
 }
 
 dom.btnPlay.addEventListener('click', startMatch);
+if (dom.btnStartTrain) dom.btnStartTrain.addEventListener('click', () => startTrainingMatch(selectedDrillId));
+if (dom.selTrainDrillLive) {
+  dom.selTrainDrillLive.addEventListener('change', () => {
+    Sound.init(); Sound.play('click');
+    selectedDrillId = dom.selTrainDrillLive.value;
+    game.setTrainingDrill(selectedDrillId);
+    updateTrainHUD(game);
+    showToast(`Đổi bài tập: ${TRAIN_DRILL_MAP[selectedDrillId]?.name || selectedDrillId}`, '', 'gold', 1200);
+  });
+}
+if (dom.btnExitTrain) dom.btnExitTrain.addEventListener('click', goMenu);
 dom.btnRestart.addEventListener('click', () => {
   if (game.online.active) { online.requestRematch(); showToast('Đã gửi yêu cầu đấu lại', 'Đang chờ đối thủ...', 'gold', 1500); return; }
+  if (game.training?.active) { startTrainingMatch(game.training.drillId); return; }
   startMatch();
 });
 dom.btnAgain.addEventListener('click', () => {
@@ -1260,6 +1477,7 @@ function sendGuestEventInput(extra = {}) {
       aimX: +game.aimX.toFixed(2),
       aimZ: +game.aimZ.toFixed(2),
       heldSwing: game.input.heldSwing,
+      chargePct: +(game.input.chargePct || 0.65).toFixed(2),
       ...extra,
     });
   }
@@ -1288,7 +1506,7 @@ function queueSwing(intent) {
     if (p1 && game.state === 'rally' && !p1.swing) {
       const sh = game.shuttle;
       const target = sh.inFlight && game.lastHitter !== p1 && !sh.netted ? sh : null;
-      p1.startSwing(intent, target, false, game.wearMul);
+      p1.startSwing(intent, target, false, game.wearMul, game.input.chargePct || 0.65);
       game.online.localSwingLockUntil = game.time + 0.16;
     }
     sendGuestEventInput({ swing: intent });
@@ -1536,6 +1754,36 @@ function updateDynamicHUD() {
     if (dash !== hudCache.serveDash) {
       hudCache.serveDash = dash;
       dom.serveChargeArc.style.strokeDashoffset = dash;
+    }
+  }
+
+  // Thanh đo % LỰC trực tiếp khi đè giữ bất kỳ nút kỹ năng nào trong rally
+  const showPower = !game.demo && game.state === 'rally' && !!game.input.heldSwing;
+  if (showPower !== hudCache.powerVis) {
+    hudCache.powerVis = showPower;
+    if (dom.powerGauge) dom.powerGauge.classList.toggle('hidden', !showPower);
+  }
+  if (showPower && dom.powerGauge) {
+    const pct = Math.round(clamp(game.input.chargePct || 0.65, 0.55, 1.0) * 100);
+    const lblMap = {
+      attack: 'LỰC TẤN CÔNG',
+      mid: 'LỰC TẠT / ĐIỀU',
+      soft: 'LỰC KỸ THUẬT',
+      main: 'LỰC PHÔNG / NÂNG',
+    };
+    const lbl = lblMap[heldShotSlot] || 'TÍCH LỰC ĐÁNH';
+    if (pct !== hudCache.powerPct) {
+      hudCache.powerPct = pct;
+      if (dom.powerGaugeFill) dom.powerGaugeFill.style.width = `${pct}%`;
+      if (dom.powerGaugePct) {
+        dom.powerGaugePct.textContent = `${pct}%`;
+        dom.powerGaugePct.style.color = pct >= 90 ? '#fb923c' : pct >= 75 ? '#facc15' : '#53f2a3';
+      }
+      dom.powerGauge.classList.toggle('hot', pct >= 88);
+    }
+    if (lbl !== hudCache.powerLbl) {
+      hudCache.powerLbl = lbl;
+      if (dom.powerGaugeLbl) dom.powerGaugeLbl.textContent = lbl;
     }
   }
 

@@ -31,7 +31,7 @@ const MIME = {
 };
 
 const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-const ALLOWED_COUNTRIES = new Set(['VN', 'FR', 'JP', 'DK']);
+const ALLOWED_COUNTRIES = new Set(['VN', 'CN', 'MY', 'ID', 'JP', 'DK', 'KR', 'TW', 'TH', 'IN', 'GB', 'FR']);
 
 const clients = new Map(); // ws -> client info
 const rooms = new Map();   // code -> { code, host, guest, settings, rematch: Set, createdAt }

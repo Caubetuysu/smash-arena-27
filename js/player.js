@@ -1,5 +1,5 @@
 'use strict';
-import { PH, clamp, lerp, stepShuttle3D } from './physics.js?v=22';
+import { PH, clamp, lerp, stepShuttle3D } from './physics.js?v=23';
 
 /* ============================================================
    Vận động viên 3D: chuyển động sân, chiều cao, thể lực & độ mỏi
@@ -148,8 +148,9 @@ export class Player3D {
     return null;
   }
 
-  startSwing(intent, sh, serve = false, wearMul = 1) {
+  startSwing(intent, sh, serve = false, wearMul = 1, charge = 0.65) {
     if (this.swing && this.swing.t < this.swing.tc + 0.085) return false;
+    const ch = clamp(Number.isFinite(charge) ? charge : 0.65, 0.5, 1.0);
     let plan = null;
     let tc = 0.15;
     let lx = 0.45, ly = 0.15, lz = 0.48;
@@ -200,6 +201,7 @@ export class Player3D {
       aimYaw: 0,
       shotKey: '',
       jumpKind,
+      charge: ch,
       contactDist: distXZ,
       contact: sh && Number.isFinite(sh.x) && Number.isFinite(sh.y) && Number.isFinite(sh.z)
         ? { x: sh.x, y: sh.y, z: sh.z }
@@ -207,7 +209,7 @@ export class Player3D {
       launchDir: null,
     };
 
-    const cost = (intent === 'attack' || intent === 'drive' ? 2.8 : intent === 'netCross' ? 1.8 : 1.5) + lungeTarget * 3.0;
+    const cost = ((intent === 'attack' || intent === 'drive' ? 2.8 : intent === 'netCross' ? 1.8 : 1.5) + lungeTarget * 3.0) * (0.85 + 0.45 * ch);
     this.stamina = Math.max(8, this.stamina - cost * this.staminaDrainMul);
     return true;
   }
