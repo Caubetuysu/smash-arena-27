@@ -1,10 +1,11 @@
 'use strict';
-import { PH, clamp } from './physics.js?v=29';
-import { Game3D, SPEEDS, getContextualShots, TRAIN_DRILLS, TRAIN_DRILL_MAP } from './game.js?v=29';
-import { Renderer3D } from './render3d.js?v=29';
-import { Sound } from './audio.js?v=29';
-import { BOT_LIST, BOT_ROSTER, DIFF_TIERS } from './ai.js?v=29';
-import { OnlineClient, defaultWsUrl, isStaticHost } from './net.js?v=29';
+import { PH, clamp } from './physics.js?v=30';
+import { Game3D, SPEEDS, getContextualShots, TRAIN_DRILLS, TRAIN_DRILL_MAP } from './game.js?v=30';
+import { Renderer3D } from './render3d.js?v=30';
+import { Sound } from './audio.js?v=30';
+import { Commentary } from './commentary.js?v=30';
+import { BOT_LIST, BOT_ROSTER, DIFF_TIERS } from './ai.js?v=30';
+import { OnlineClient, defaultWsUrl, isStaticHost } from './net.js?v=30';
 import {
   COUNTRIES,
   getCountryInfo,
@@ -23,7 +24,7 @@ import {
   summarizeProfile,
   computeRealisticMetrics,
   renderRadarSVG,
-} from './stats.js?v=29';
+} from './stats.js?v=30';
 import {
   RACKETS,
   SHOES,
@@ -34,14 +35,14 @@ import {
   getRacket,
   getShoe,
   hexIntToCss,
-} from './equipment.js?v=29';
+} from './equipment.js?v=30';
 import {
   TOURNAMENT_MODES,
   createTournament,
   getNextPlayerMatch,
   recordPlayerMatchResult,
   getTournamentSummary,
-} from './tournament.js?v=29';
+} from './tournament.js?v=30';
 
 /* ============================================================
    Smash Arena 27 — Controller tối ưu FPS (dirty-checked HUD)
@@ -299,7 +300,10 @@ const dom = {
   optShowFps: $('optShowFps'),
   optCutscenes: $('optCutscenes'),
   optCrowdAudio: $('optCrowdAudio'),
+  optCommentary: $('optCommentary'),
   optVibrate: $('optVibrate'),
+  commTicker: $('commTicker'),
+  commTickerText: $('commTickerText'),
   btnResetSettings: $('btnResetSettings'),
   actionCluster: document.querySelector('.action-cluster'),
 };
@@ -341,6 +345,19 @@ let inTournamentMatch = false;
 let activeSetTab = 'control';
 let fpsFrames = 0;
 let fpsLastAt = performance.now();
+let commTimer = null;
+
+function showCommTicker(text, priority = 2) {
+  if (!dom.commTicker || !dom.commTickerText) return;
+  dom.commTickerText.textContent = `🎙️ ${text}`;
+  dom.commTicker.classList.toggle('hot', priority >= 3);
+  dom.commTicker.classList.remove('hidden');
+  clearTimeout(commTimer);
+  commTimer = setTimeout(() => {
+    if (dom.commTicker) dom.commTicker.classList.add('hidden');
+  }, priority >= 3 ? 2800 : 2200);
+}
+Commentary.onSpeak = showCommTicker;
 
 const ACT_ICONS = {
   smash: '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M13 2L3 14h8l-1 8 10-12h-8l1-8z"/></svg>',
@@ -449,7 +466,7 @@ function renderAIPreview(botId) {
   const yEff = computeEffectiveStats(normalizeStats(game.settings.playerStats || STAT_PRESETS[0].stats), yrk, ysh);
   const bEff = computeEffectiveStats(normalizeStats(b.stats || STAT_PRESETS[0].stats), brk, bsh);
   const radar = renderRadarSVG(yEff.total, bEff.total, {
-    size: 188,
+    size: 218,
     colorA: '#53f2a3',
     fillA: 'rgba(83,242,163,0.28)',
     colorB: '#fb923c',
@@ -742,7 +759,7 @@ const ui = {
     }
   },
 
-  onShot(g, hitter) {
+  onShot(g, hitter, shotKey, speed) {
     if (hudCache.rally !== g.rally) {
       hudCache.rally = g.rally;
       dom.rallyN.textContent = g.rally;
@@ -750,6 +767,7 @@ const ui = {
     if (g.settings.vibrate && !g.demo && hitter && g.isLocalHuman(hitter)) {
       try { navigator.vibrate?.(16); } catch (e) {}
     }
+    Commentary.onShot(g, hitter, shotKey, speed);
     if (g.training?.active) updateTrainHUD(g);
   },
 
@@ -761,6 +779,7 @@ const ui = {
     if (matchWon) showToast(youWon ? 'Vô địch trận đấu!' : 'Trận đấu kết thúc', sub, youWon ? 'gold' : 'bad', 2200);
     else if (gameWon) showToast(youWon ? `Thắng ván ${g.gameNo}!` : `Thua ván ${g.gameNo}`, sub, youWon ? 'gold' : 'bad', 2000);
     else showToast(youWon ? 'Bạn ghi điểm!' : `${winner.name} ghi điểm`, sub, youWon ? 'good' : 'bad', 1400);
+    Commentary.onPoint(g, winner, reason, gameWon, matchWon);
   },
 
   onHighlights(g) {
@@ -963,6 +982,7 @@ function loadSettings() {
     if (typeof saved.showFps === 'boolean') game.settings.showFps = saved.showFps;
     if (typeof saved.cutscenes === 'boolean') game.settings.cutscenes = saved.cutscenes;
     if (typeof saved.crowdAudio === 'boolean') game.settings.crowdAudio = saved.crowdAudio;
+    if (typeof saved.commentary === 'boolean') game.settings.commentary = saved.commentary;
     if (typeof saved.vibrate === 'boolean') game.settings.vibrate = saved.vibrate;
     if (saved.joyMode === 'fixed' || saved.joyMode === 'float') game.settings.joyMode = saved.joyMode;
     if (saved.btnLayout === 'default' || saved.btnLayout === 'wide') game.settings.btnLayout = saved.btnLayout;
@@ -1041,9 +1061,12 @@ function syncSettingsUI() {
   if (dom.optShowFps) dom.optShowFps.checked = !!game.settings.showFps;
   if (dom.optCutscenes) dom.optCutscenes.checked = game.settings.cutscenes !== false;
   if (dom.optCrowdAudio) dom.optCrowdAudio.checked = game.settings.crowdAudio !== false;
+  if (dom.optCommentary) dom.optCommentary.checked = game.settings.commentary !== false;
   if (dom.optVibrate) dom.optVibrate.checked = !!game.settings.vibrate;
   Sound.enabled = !!game.settings.sound;
   Sound.crowdEnabled = game.settings.crowdAudio !== false;
+  Commentary.enabled = game.settings.commentary !== false;
+  Commentary.soundEnabled = !!game.settings.sound;
   if (dom.actionCluster) dom.actionCluster.classList.toggle('layout-wide', game.settings.btnLayout === 'wide');
   if (dom.fpsBadge) dom.fpsBadge.classList.toggle('hidden', !game.settings.showFps);
   renderer.setQuality(game.settings.quality);
@@ -1090,14 +1113,14 @@ function renderSetPreview(tab = activeSetTab) {
         <path d="M18 56 Q34 ${game.settings.sound ? 24 : 54} 48 56 T78 56 T108 56 T138 56 T162 56" stroke="#53f2a3" stroke-width="2.6" stroke-linecap="round"/>
         <path d="M18 56 Q34 ${game.settings.crowdAudio !== false && game.settings.sound ? 88 : 58} 48 56 T78 56 T108 56 T138 56 T162 56" stroke="#38bdf8" stroke-width="2" stroke-linecap="round"/>
       </svg>
-      <b>${game.settings.sound ? (game.settings.crowdAudio !== false ? 'ÂM THANH ĐẦY ĐỦ' : 'CHỈ TIẾNG SÂN') : 'ĐANG TẮT TIẾNG'}</b>
-      <p>Tiếng đập vợt, gió cầu, trọng tài và 240 khán giả đập thundersticks đồng bộ theo pha cầu.</p>`;
+      <b>${game.settings.sound ? (game.settings.commentary !== false ? 'BLV + KHÁN ĐÀI ĐẦY ĐỦ' : 'CHỈ TIẾNG SÂN') : 'ĐANG TẮT TIẾNG'}</b>
+      <p>Bình luận viên tiếng Việt, tiếng đập vợt, gió cầu &amp; 240 khán giả cổ vũ đồng bộ theo pha cầu.</p>`;
   } else {
     dom.setPreviewBox.innerHTML = `
       <svg viewBox="0 0 180 112" width="176" height="110" fill="none">
         <circle cx="90" cy="48" r="28" fill="rgba(83,242,163,.12)" stroke="#53f2a3" stroke-width="2"/>
         <path d="M78 48l8 8 18-18" stroke="#53f2a3" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>
-        <text x="90" y="96" text-anchor="middle" fill="#7dd3fc" font-size="11" font-weight="800">SMASH ARENA 27 · v29</text>
+        <text x="90" y="96" text-anchor="middle" fill="#7dd3fc" font-size="11" font-weight="800">SMASH ARENA 27 · v30</text>
       </svg>
       <b>HỒ SƠ &amp; LƯU TRỮ</b>
       <p>Cài đặt, Vợt/Giày, PT Coin và tiến độ Giải đấu được lưu tự động trên trình duyệt.</p>`;
@@ -1495,7 +1518,7 @@ function renderLoadout() {
 
   if (dom.loadoutRadar) {
     dom.loadoutRadar.innerHTML = renderRadarSVG(eff.total, base, {
-      size: 224,
+      size: 252,
       colorA: '#53f2a3',
       fillA: 'rgba(83,242,163,0.30)',
       colorB: '#38bdf8',
@@ -1671,6 +1694,8 @@ dom.optSound.addEventListener('change', () => {
   Sound.init();
   game.settings.sound = dom.optSound.checked;
   Sound.enabled = game.settings.sound;
+  Commentary.soundEnabled = game.settings.sound;
+  if (!Sound.enabled) Commentary.stop();
   renderSetPreview(activeSetTab);
   saveSettings();
   if (Sound.enabled) Sound.play('click');
@@ -1691,12 +1716,26 @@ if (dom.optCrowdAudio) dom.optCrowdAudio.addEventListener('change', () => {
   renderSetPreview(activeSetTab);
   saveSettings();
 });
+if (dom.optCommentary) dom.optCommentary.addEventListener('change', () => {
+  Sound.init();
+  Commentary.init();
+  game.settings.commentary = dom.optCommentary.checked;
+  Commentary.enabled = game.settings.commentary;
+  if (!Commentary.enabled) {
+    Commentary.stop();
+    if (dom.commTicker) dom.commTicker.classList.add('hidden');
+  } else {
+    Commentary.speak('Bình luận viên trận đấu đã sẵn sàng!', 3, 'test');
+  }
+  renderSetPreview(activeSetTab);
+  saveSettings();
+});
 if (dom.optVibrate) dom.optVibrate.addEventListener('change', () => { Sound.init(); game.settings.vibrate = dom.optVibrate.checked; renderSetPreview(activeSetTab); saveSettings(); });
 if (dom.btnResetSettings) dom.btnResetSettings.addEventListener('click', () => {
   Sound.init(); Sound.play('click');
   Object.assign(game.settings, {
     quality: 'smooth', camera: 'broadcast', hint: true, assist: false, autoHighlight: true,
-    sound: true, reachZone: true, showFps: false, cutscenes: true, crowdAudio: true,
+    sound: true, reachZone: true, showFps: false, cutscenes: true, crowdAudio: true, commentary: true,
     vibrate: false, joyMode: 'fixed', btnLayout: 'default',
   });
   syncSettingsUI();
@@ -2044,6 +2083,8 @@ function clearInput() {
 function startMatch() {
   Sound.init();
   Sound.play('click');
+  Commentary.init();
+  Commentary.stop();
   hideToast();
   clearInput();
   if (game.online.active) online.leaveRoom();
@@ -2141,6 +2182,8 @@ function startOnlineGame(msg) {
 function goMenu() {
   Sound.init();
   Sound.play('click');
+  Commentary.stop();
+  if (dom.commTicker) dom.commTicker.classList.add('hidden');
   hideToast();
   hideScoutCard();
   hideVsBanner();
@@ -2205,7 +2248,10 @@ function togglePause() {
   game.paused = !game.paused;
   dom.pause.classList.toggle('hidden', !game.paused);
   if (dom.pauseNotice) dom.pauseNotice.classList.add('hidden');
-  if (game.paused) clearInput();
+  if (game.paused) {
+    clearInput();
+    Commentary.stop();
+  }
 }
 
 function cycleCamera() {
@@ -2553,6 +2599,14 @@ let lastT = performance.now();
 const MAX_STEPS = 8;
 
 function drawFxTexts() {
+  // Ẩn chữ nổi che tầm nhìn trên sân đấu (thay thế bằng Bình luận viên giọng nói + ticker nhỏ gọn sát mép trên)
+  if (!game || !game.settings.floatText) {
+    if (!hudCache.fxEmpty) {
+      fxCtx.clearRect(0, 0, window.innerWidth, window.innerHeight);
+      hudCache.fxEmpty = true;
+    }
+    return;
+  }
   const list = renderer.projectedTexts;
   if (!list.length) {
     if (!hudCache.fxEmpty) {

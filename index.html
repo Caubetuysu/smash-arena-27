@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/style.css?v=29">
+  <link rel="stylesheet" href="css/style.css?v=30">
 </head>
 <body>
   <canvas id="game" aria-label="Sân cầu lông 3D"></canvas>
@@ -21,7 +21,7 @@
     <div class="intro-streak" aria-hidden="true"></div>
     <div class="intro-burst" aria-hidden="true"></div>
     <div class="intro-logo-wrap" id="introLogoWrap">
-      <img src="assets/logo-smash-arena-27.jpg?v=29" alt="Smash Arena 27" class="intro-logo-img">
+      <img src="assets/logo-smash-arena-27.jpg?v=30" alt="Smash Arena 27" class="intro-logo-img">
       <div class="intro-tag">PHUOC THANH OPEN 2027 · PT NEX CHAMPIONSHIP COURT</div>
     </div>
     <div class="intro-skip">Chạm hoặc bấm <kbd>Space</kbd> để vào sảnh</div>
@@ -160,6 +160,12 @@
         <b id="powerGaugePct">65%</b>
       </div>
       <div class="pg-track"><i id="powerGaugeFill" style="width:65%"></i></div>
+    </div>
+
+    <!-- Thanh ticker bình luận viên nhỏ gọn sát mép trên (không che sân đấu) -->
+    <div id="commTicker" class="comm-ticker hidden" aria-live="polite">
+      <span class="comm-dot" aria-hidden="true"></span>
+      <span id="commTickerText">🎙️ Trận đấu sẵn sàng!</span>
     </div>
 
     <!-- Cụm nút chức năng góc trên phải -->
@@ -407,7 +413,7 @@
           </button>
           <div class="brand">
             <div class="logo-img-wrap">
-              <img src="assets/logo-smash-arena-27.jpg?v=29" alt="Smash Arena 27" class="logo-img">
+              <img src="assets/logo-smash-arena-27.jpg?v=30" alt="Smash Arena 27" class="logo-img">
             </div>
             <div class="brand-meta">
               <div class="brand-title-row">
@@ -835,6 +841,10 @@
                 <div class="set-row-lbl">Khán giả &amp; Cổ vũ bịch bịch<small>Reo hò, vỗ tay, thundersticks</small></div>
                 <label class="switch"><input type="checkbox" id="optCrowdAudio" checked><i></i><span>Khán giả</span></label>
               </div>
+              <div class="set-row">
+                <div class="set-row-lbl">Bình luận viên trận đấu<small>Đọc tiếng Việt thay thế chữ nổi che sân</small></div>
+                <label class="switch"><input type="checkbox" id="optCommentary" checked><i></i><span>BLV</span></label>
+              </div>
             </div>
 
             <div id="setTabSystem" class="set-pane hidden">
@@ -852,7 +862,7 @@
                 </div>
               </div>
               <div class="set-row">
-                <div class="set-row-lbl">Phiên bản Smash Arena 27<small>Lưu tự động trên trình duyệt (v29)</small></div>
+                <div class="set-row-lbl">Phiên bản Smash Arena 27<small>Lưu tự động trên trình duyệt (v30)</small></div>
                 <button type="button" class="mini-btn" id="btnResetSettings">Mặc định</button>
               </div>
             </div>
@@ -926,6 +936,6 @@
     </div>
   </section>
 
-  <script type="module" src="js/main.js?v=29"></script>
+  <script type="module" src="js/main.js?v=30"></script>
 </body>
 </html>

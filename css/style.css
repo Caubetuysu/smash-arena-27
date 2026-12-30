@@ -2149,3 +2149,173 @@ body:has(#menu.is-subview:not(.hidden)) .fps-badge {
   .overlay.menu.is-subview .tm-desc { display: none; }
   .overlay.menu.is-subview .tourn-board { max-height: calc(100dvh - 140px); }
 }
+
+/* ============================================================
+   v30: MINIMAL TOPBAR (NO REDUNDANT NAV), LARGER TYPOGRAPHY
+        & UNOBTRUSIVE BROADCAST COMMENTATOR TICKER
+   ============================================================ */
+
+/* 1. Bỏ hoàn toàn thanh 7 tab ngang bị thừa ở topbar trong các màn con */
+.overlay.menu.is-subview .quick-nav { display: none !important; }
+.overlay.menu.is-subview .menu-topbar {
+  padding-bottom: 8px;
+  gap: 12px;
+}
+.overlay.menu.is-subview .panel.menu-panel,
+.overlay.menu.is-subview .panel.menu-panel.is-settings {
+  padding: clamp(12px, 1.8vh, 18px) clamp(22px, 3vw, 44px);
+  gap: clamp(10px, 1.4vh, 14px);
+}
+.overlay.menu.is-subview .subview-head h2 {
+  font-size: clamp(26px, 2.9vw, 34px);
+  line-height: 1.06;
+}
+.overlay.menu.is-subview .subview-kicker { font-size: 12px; }
+.overlay.menu.is-subview .subview-sub-note { font-size: 15px; }
+.overlay.menu.is-subview .sec-label { font-size: 13.5px; margin-bottom: 10px; }
+.overlay.menu.is-subview .top-back-btn { font-size: 15px; padding: 8px 16px; }
+.overlay.menu.is-subview .coin-pill { font-size: 15.5px; padding: 7px 16px; }
+
+/* 2. Cỡ chữ lớn hơn & lấp đầy diện tích dư thừa trên Desktop (1280×800+) */
+.overlay.menu.is-subview #botGrid.bot-grid {
+  grid-auto-rows: 1fr;
+  gap: 12px;
+}
+.overlay.menu.is-subview .bot-card {
+  padding: 16px 19px;
+  gap: 7px;
+  justify-content: center;
+}
+.overlay.menu.is-subview .bot-top .flag { width: 28px; height: 18px; }
+.overlay.menu.is-subview .bot-name { font-size: 19.5px; }
+.overlay.menu.is-subview .bot-country { font-size: 13.5px; }
+.overlay.menu.is-subview .bot-group { font-size: 13px; padding: 3px 10px; }
+.overlay.menu.is-subview .bot-desc { font-size: 14.5px; line-height: 1.42; }
+
+.overlay.menu.is-subview .aip-name { font-size: 25px; }
+.overlay.menu.is-subview .aip-meta { font-size: 14.5px; }
+.overlay.menu.is-subview .aip-radar-row { grid-template-columns: 224px 1fr; gap: 16px; padding: 12px 14px; }
+.overlay.menu.is-subview .aip-radar-row svg { width: 218px; }
+.overlay.menu.is-subview .aip-legend { font-size: 13px; }
+.overlay.menu.is-subview .aip-gear-img { width: 54px; height: 54px; }
+.overlay.menu.is-subview .aip-gear-item small { font-size: 11px; }
+.overlay.menu.is-subview .aip-gear-item b { font-size: 15px; }
+.overlay.menu.is-subview .ai-match-opts .field label { font-size: 13.5px; }
+.overlay.menu.is-subview .ai-match-opts .seg button { font-size: 15.5px; padding: 10px 12px; }
+.overlay.menu.is-subview .ai-match-opts .cta-lg { font-size: 18.5px !important; padding: 15px 22px !important; }
+
+/* Cửa hàng chữ lớn, nút Mua ngay vẫn gọn 100% trên màn 1280×800 */
+.overlay.menu.is-subview .shop-brand { font-size: 12.5px; }
+.overlay.menu.is-subview .shop-name { font-size: 17px; }
+.overlay.menu.is-subview .shop-style { font-size: 13.5px; }
+.overlay.menu.is-subview .delta-chip { font-size: 13px; padding: 3px 8px; }
+.overlay.menu.is-subview .shop-price { font-size: 15.5px; }
+.overlay.menu.is-subview .shop-btn { font-size: 14.5px; padding: 7px 14px; }
+.overlay.menu.is-subview .shop-filter { font-size: 13.5px; padding: 7px 14px; }
+.overlay.menu.is-subview .shop-tab { font-size: 15px; padding: 8px 18px; }
+.overlay.menu.is-subview .insp-stage { flex: 0 0 150px; height: 150px; }
+.overlay.menu.is-subview .insp-name { font-size: 21px; }
+.overlay.menu.is-subview .insp-desc { font-size: 13.5px; }
+.overlay.menu.is-subview .insp-tag { font-size: 12px; }
+.overlay.menu.is-subview .insp-bars .lb-top { font-size: 13.5px; }
+.overlay.menu.is-subview .shop-inspector .cta-lg { font-size: 16px !important; padding: 10px 16px !important; }
+
+/* Tủ đồ, Giải đấu, Luyện tập, Online, Cài đặt chữ lớn */
+.overlay.menu.is-subview .le-photo { width: 104px; height: 104px; }
+.overlay.menu.is-subview .owned-head { font-size: 13.5px; }
+.overlay.menu.is-subview .owned-chip { font-size: 14px; padding: 6px 12px 6px 6px; }
+.overlay.menu.is-subview .loadout-radar svg { width: 252px; }
+.overlay.menu.is-subview .loadout-right .lb-top { font-size: 15.5px; }
+.overlay.menu.is-subview .loadout-right .lb-track { height: 12px; }
+.overlay.menu.is-subview .loadout-legend { font-size: 14px; }
+
+.overlay.menu.is-subview .tm-name { font-size: 18px; }
+.overlay.menu.is-subview .tm-desc { font-size: 14.5px; }
+.overlay.menu.is-subview .tr-table { font-size: 16px; }
+.overlay.menu.is-subview .tr-table th { font-size: 14px; }
+.overlay.menu.is-subview .tr-match { font-size: 16px; padding: 12px 16px; }
+.overlay.menu.is-subview .tourn-header b { font-size: 21px; }
+.overlay.menu.is-subview .tourn-header small { font-size: 15px; }
+
+.overlay.menu.is-subview .drill-name { font-size: 17px; }
+.overlay.menu.is-subview .drill-desc { font-size: 14px; }
+.overlay.menu.is-subview .coach-banner b { font-size: 17px; }
+.overlay.menu.is-subview .coach-banner small { font-size: 14px; }
+.overlay.menu.is-subview .train-tips { font-size: 15.5px; }
+
+.overlay.menu.is-subview .net-status-row { font-size: 16px; }
+.overlay.menu.is-subview .online-tip { font-size: 14.5px; }
+
+.overlay.menu.is-subview .set-tab { font-size: 16px; padding: 12px 14px; }
+.overlay.menu.is-subview .set-row-lbl { font-size: 16px; }
+.overlay.menu.is-subview .set-row-lbl small { font-size: 13.5px; }
+.overlay.menu.is-subview .set-row .seg button { font-size: 14.5px; padding: 8px 12px; }
+.overlay.menu.is-subview .set-preview b { font-size: 17px; }
+.overlay.menu.is-subview .set-preview p { font-size: 14.5px; }
+
+/* 3. Ticker Bình luận viên Broadcast nhỏ gọn sát mép trên (không che sân đấu) */
+.comm-ticker {
+  position: fixed;
+  top: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 16;
+  pointer-events: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: min(500px, calc(100vw - 490px));
+  padding: 6px 14px;
+  border-radius: 99px;
+  background: rgba(5, 13, 24, 0.80);
+  border: 1px solid rgba(83, 242, 163, 0.45);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.42);
+  color: #e2e8f0;
+  font-size: 13.5px;
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  transition: opacity .25s ease;
+}
+.comm-ticker.hot { border-color: rgba(251, 146, 60, 0.78); color: #fef3c7; }
+.comm-dot {
+  width: 8px; height: 8px; border-radius: 50%; flex: none;
+  background: #53f2a3; box-shadow: 0 0 8px #53f2a3;
+  animation: blink 1.1s infinite;
+}
+.comm-ticker.hot .comm-dot { background: #fb923c; box-shadow: 0 0 8px #fb923c; }
+body:has(#fpsBadge:not(.hidden)) .comm-ticker { top: 50px; }
+
+/* 4. Mobile Landscape 844×390: gọn gàng không tràn */
+@media (max-height: 520px), (max-width: 920px) and (orientation: landscape) {
+  .overlay.menu.is-subview .subview-head h2 { font-size: 18px; }
+  .overlay.menu.is-subview .top-back-btn { font-size: 12.5px; padding: 5px 11px; }
+  .overlay.menu.is-subview .coin-pill { font-size: 12px; padding: 4px 10px; }
+  .overlay.menu.is-subview .bot-card { padding: 7px 10px; gap: 3px; }
+  .overlay.menu.is-subview .bot-name { font-size: 13px; }
+  .overlay.menu.is-subview .bot-country { font-size: 10.5px; }
+  .overlay.menu.is-subview .bot-group { font-size: 10px; padding: 1px 6px; }
+  .overlay.menu.is-subview .bot-desc { display: none; }
+  .overlay.menu.is-subview .aip-name { font-size: 16px; }
+  .overlay.menu.is-subview .aip-radar-row { grid-template-columns: 122px 1fr; padding: 6px 8px; gap: 8px; }
+  .overlay.menu.is-subview .aip-radar-row svg { width: 116px; }
+  .overlay.menu.is-subview .aip-gear-img { width: 34px; height: 34px; }
+  .overlay.menu.is-subview .ai-match-opts .seg button { font-size: 11.5px; padding: 5px 6px; }
+  .overlay.menu.is-subview .ai-match-opts .cta-lg { font-size: 13.5px !important; padding: 8px 12px !important; }
+  .overlay.menu.is-subview .insp-stage { flex: 0 0 108px; height: 108px; }
+  .overlay.menu.is-subview .insp-name { font-size: 15px; }
+  .overlay.menu.is-subview .shop-name { font-size: 13px; }
+  .overlay.menu.is-subview .shop-price { font-size: 12px; }
+  .overlay.menu.is-subview .shop-btn { font-size: 11.5px; padding: 4px 8px; }
+  .overlay.menu.is-subview .le-photo { width: 62px; height: 62px; }
+  .overlay.menu.is-subview .loadout-radar svg { width: 132px; }
+  .overlay.menu.is-subview .set-tab { font-size: 12px; padding: 6px 8px; }
+  .overlay.menu.is-subview .set-row-lbl { font-size: 12.5px; }
+  .overlay.menu.is-subview .set-row .seg button { font-size: 11.5px; padding: 5px 7px; }
+  .comm-ticker {
+    top: auto; bottom: 8px; left: 50%; max-width: 360px; font-size: 11px; padding: 4px 10px;
+  }
+}
