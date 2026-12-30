@@ -12,11 +12,11 @@ import {
   stepShuttle3D,
   simulate3D,
   solveShot3D,
-} from './physics.js?v=23';
-import { Player3D, KITS, SW } from './player.js?v=23';
-import { AIController3D, BOT_ROSTER, DIFF_TIERS } from './ai.js?v=23';
-import { Sound } from './audio.js?v=23';
-import { computePlayerMods, normalizeStats, STAT_PRESETS } from './stats.js?v=23';
+} from './physics.js?v=24';
+import { Player3D, KITS, SW } from './player.js?v=24';
+import { AIController3D, BOT_ROSTER, DIFF_TIERS } from './ai.js?v=24';
+import { Sound } from './audio.js?v=24';
+import { computePlayerMods, normalizeStats, STAT_PRESETS } from './stats.js?v=24';
 
 export const TRAIN_DRILLS = [
   { id: 'smash', name: 'Đập cầu & Nhảy đập', icon: '⚡', desc: 'HLV nâng cầu cao để bạn căn nhảy đập & gồng % lực xuống 2 góc sân.' },
@@ -43,8 +43,8 @@ export const SHOTS = {
   drive:      { angles: [3, 6, 0, 10, 14, 18],    v: 49, clear: 0.055, wear: 1.45, label: 'Tạt cầu' },
   push:       { angles: [6, 11, 2, 16, 22, 28],   v: 33, clear: 0.07, wear: 0.90, label: 'Đẩy cầu' },
   drop:       { angles: [2, 8, -4, 14, 20, 26],   v: 26, clear: 0.075, wear: 0.75, label: 'Bỏ nhỏ' },
-  net:        { angles: [44, 34, 54, 24, 64, 72], v: 13.5, clear: 0.035, wear: 0.65, label: 'Bỏ lưới' },
-  netCross:   { angles: [36, 28, 44, 22, 52],     v: 15, clear: 0.025, wear: 0.85, label: 'Kéo lưới' },
+  net:        { angles: [44, 34, 54, 24, 64, 72], v: 16.5, clear: 0.05, wear: 0.65, label: 'Bỏ lưới' },
+  netCross:   { angles: [36, 28, 44, 22, 52, 60], v: 18.5, clear: 0.045, wear: 0.85, label: 'Kéo lưới' },
   smash:      { speed: 53, clear: 0.07,           wear: 2.65, label: 'Đập cầu' },
   kill:       { speed: 40, clear: 0.05,           wear: 2.00, label: 'Chặn lưới' },
   serveHigh:  { angles: [60, 56, 64, 52],         v: 68, clear: 0.65, wear: 0.70, label: 'Giao cao' },
@@ -1385,14 +1385,21 @@ export class Game3D {
     const sh = this.shuttle;
     const fam = sw.fam;
     const intent = sw.intent;
-    const timingQ = clamp((sw.tc - 0.05) / 0.1, 0, 1);
+    const timingQ = clamp(1 - Math.abs(sw.t - sw.tc) / 0.095, 0.25, 1);
     const q = clamp(1 - d / 1.25, 0, 1) * 0.65 + timingQ * 0.35;
     const human = this.isHuman(p);
-    const sigma = human
-      ? Math.max(0.02, 0.035 + (1 - q) * 0.16 + (p.controlSigma || 0))
-      : this.ai[p.side].lv.sigma * (1.12 - q * 0.32);
-    const H = sh.y;
     const distNet = Math.abs(sh.z);
+    let sigma;
+    if (human) {
+      sigma = Math.max(0.02, 0.035 + (1 - q) * 0.16 + (p.controlSigma || 0));
+    } else {
+      const aiCtrl = this.ai[p.side];
+      const shortSigMul = distNet < 3.0
+        ? (aiCtrl.level === 'hard' ? 0.35 : aiCtrl.level === 'normal' ? 0.58 : aiCtrl.level === 'easy' ? 0.85 : 1.0)
+        : 1.0;
+      sigma = aiCtrl.lv.sigma * (1.12 - q * 0.32) * shortSigMul;
+    }
+    const H = sh.y;
 
     let key;
     if (intent === 'netCross') {
@@ -1541,15 +1548,24 @@ export class Game3D {
 
   launch(p, key, x0, y0, z0, tx, tz, q, sigma, jump, charge = 0.65) {
     const spec = SHOTS[key];
-    const jitterX = randn() * sigma * 0.42;
-    const jitterZ = randn() * sigma * 0.58;
-    const aimX = clamp(tx + jitterX, -3.2, 3.2);
-    const aimZ = p.side === 0 ? clamp(tz + jitterZ, -7.25, -0.52) : clamp(tz + jitterZ, 0.52, 7.25);
+    const isAiNetPro = !this.isHuman(p) && (key === 'net' || key === 'netCross') &&
+      (this.ai[p.side].level === 'hard' || this.ai[p.side].level === 'normal');
+    const aiLevel = this.ai[p.side].level;
+    const jitScale = isAiNetPro ? (aiLevel === 'hard' ? 0.35 : 0.65) : 1.0;
+    const jitterX = randn() * sigma * 0.42 * jitScale;
+    const jitterZ = randn() * sigma * 0.58 * jitScale;
+    let aimX = clamp(tx + jitterX, -3.2, 3.2);
+    if (isAiNetPro && Math.abs(tx) <= PH.SINGLES_HALF_W) {
+      aimX = clamp(aimX, -PH.SINGLES_HALF_W + 0.08, PH.SINGLES_HALF_W - 0.08);
+    }
+    const minNetZ = isAiNetPro ? 0.68 : 0.52;
+    const aimZ = p.side === 0 ? clamp(tz + jitterZ, -7.25, -minNetZ) : clamp(tz + jitterZ, minNetZ, 7.25);
 
     const qPower = clamp(q * (p.powerMul || 1.0), 0.25, 1.15);
     const sol = solveShot3D(x0, y0, z0, aimX, aimZ, spec, this.wearMul, qPower, jump, charge);
     const err = 1 - q;
-    const sc = 1 + randn() * err * 0.02;
+    let sc = 1 + randn() * err * (isAiNetPro ? (aiLevel === 'hard' ? 0.004 : 0.010) : 0.02);
+    if (isAiNetPro && sol.clear < 0.08) sc = Math.max(0.996, sc);
     const vx = sol.vx * sc;
     const vy = sol.vy * sc;
     const vz = sol.vz * sc;
@@ -1566,7 +1582,7 @@ export class Game3D {
     this.lastShot = key;
     this.recomputePath();
     this.other(p).triggerSplitStep();
-    this.ai.forEach((a) => a.onHit(a.p === p));
+    this.ai.forEach((a) => a.onHit(a.p === p, this));
     if (Math.floor(prevWear) !== Math.floor(this.shuttleWear)) {
       this.ui.onShuttle && this.ui.onShuttle(this, false, 'wear');
     }
