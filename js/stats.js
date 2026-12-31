@@ -55,6 +55,10 @@ export const COUNTRIES = [
     code: 'FR', code3: 'FRA', name: 'Pháp',
     flag: '<svg viewBox="0 0 30 20"><rect width="10" height="20" fill="#002395"/><rect x="10" width="10" height="20" fill="#fff"/><rect x="20" width="10" height="20" fill="#ed2939"/></svg>',
   },
+  {
+    code: 'SG', code3: 'SGP', name: 'Singapore',
+    flag: '<svg viewBox="0 0 30 20"><rect width="30" height="10" fill="#ef3340"/><rect y="10" width="30" height="10" fill="#fff"/><circle cx="7.2" cy="5.2" r="3.1" fill="#fff"/><circle cx="8.5" cy="5.2" r="2.7" fill="#ef3340"/><circle cx="9.6" cy="3.8" r="0.65" fill="#fff"/><circle cx="11.1" cy="5" r="0.65" fill="#fff"/><circle cx="10.5" cy="6.6" r="0.65" fill="#fff"/><circle cx="8.9" cy="6.6" r="0.65" fill="#fff"/><circle cx="8.3" cy="5" r="0.65" fill="#fff"/></svg>',
+  },
 ];
 
 export const COUNTRY_MAP = Object.fromEntries(COUNTRIES.map((c) => [c.code, c]));

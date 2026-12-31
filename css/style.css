@@ -2549,3 +2549,276 @@ body:has(#fpsBadge:not(.hidden)) .comm-ticker { top: 50px; }
   .sa-tips { padding: 8px 10px; gap: 4px; }
   .sa-tip-item { font-size: 11px; }
 }
+
+/* ============================================================
+   v33 FINAL EDITION: PRO ATHLETE CARDS, 3-COLUMN BRACKET TREE,
+   DRILL MEDALLIONS, BRAND FILTERS & MID-MATCH RACKET SWAP
+   ============================================================ */
+
+/* 1. Đấu với Máy: 22 Athlete Cards + Filter Pills + Extra Fold Clearance */
+.bot-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  justify-content: flex-end;
+}
+.bf-pill {
+  padding: 6px 12px;
+  border-radius: 99px;
+  font-size: 12.5px;
+  font-weight: 800;
+  color: #cbd5e1;
+  background: rgba(15, 23, 42, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  white-space: nowrap;
+  transition: .14s ease;
+}
+.bf-pill:hover { color: #f8fafc; border-color: #38bdf8; }
+.bf-pill.on {
+  color: #052e16;
+  background: linear-gradient(135deg, #6ef7b2, #38bdf8);
+  border-color: transparent;
+  box-shadow: 0 3px 12px rgba(83, 242, 163, 0.30);
+}
+
+.overlay.menu.is-subview #botGrid.bot-grid.pro-roster {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  grid-auto-rows: minmax(98px, auto);
+  gap: 9px;
+  max-height: calc(100dvh - 180px);
+  overflow-y: auto;
+  padding-right: 6px;
+}
+.overlay.menu.is-subview .bot-card.pro-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 11px 13px 10px 16px;
+  border-radius: 14px;
+  background: linear-gradient(145deg, rgba(15, 25, 46, 0.90), rgba(7, 13, 26, 0.94));
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  overflow: hidden;
+  transition: transform .13s ease, border-color .15s ease, box-shadow .15s ease;
+}
+.bot-card.pro-card::before {
+  content: '';
+  position: absolute;
+  left: 0; top: 0; bottom: 0; width: 4px;
+  background: var(--accent, #53f2a3);
+}
+.bot-card.pro-card:hover { transform: translateY(-2px); border-color: rgba(125, 211, 252, 0.55); }
+.bot-card.pro-card.on {
+  border-color: #53f2a3;
+  box-shadow: 0 0 0 1px rgba(83, 242, 163, 0.45), 0 10px 24px rgba(16, 185, 129, 0.18);
+  background: linear-gradient(145deg, rgba(6, 78, 59, 0.42), rgba(7, 15, 28, 0.95));
+}
+.bc-pro-top {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+}
+.bc-pro-id { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.bc-pro-id .flag { width: 26px; height: 17px; flex: none; }
+.bc-pro-names { display: flex; flex-direction: column; min-width: 0; }
+.bc-pro-names b { font-size: 16px; color: #f8fafc; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bc-pro-names small { font-size: 11px; color: #94a3b8; font-weight: 700; }
+.bc-ovr {
+  flex: none;
+  padding: 2px 8px;
+  border-radius: 8px;
+  background: rgba(250, 204, 21, 0.14);
+  border: 1px solid rgba(250, 204, 21, 0.45);
+  color: #fde047;
+  font-size: 13px;
+  font-weight: 900;
+  font-variant-numeric: tabular-nums;
+}
+.bc-mini-stats {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+}
+.bms { display: flex; flex-direction: column; gap: 2px; }
+.bms span { font-size: 9.5px; font-weight: 800; color: #94a3b8; display: flex; justify-content: space-between; }
+.bms span em { font-style: normal; color: #e2e8f0; }
+.bms i { display: block; height: 4px; border-radius: 99px; background: rgba(255, 255, 255, 0.10); overflow: hidden; }
+.bms i u { display: block; height: 100%; border-radius: 99px; text-decoration: none; }
+
+/* Thu gọn nhẹ inspector để nút "Vào trận ▶" nằm thoải mái phía trên đáy màn 1280×800 */
+.overlay.menu.is-subview .ai-right {
+  gap: 10px;
+  padding: 13px 16px;
+  justify-content: space-between;
+}
+.overlay.menu.is-subview .aip-name { font-size: 22px; }
+.overlay.menu.is-subview .aip-radar-row { grid-template-columns: 186px 1fr; gap: 12px; padding: 8px 10px; }
+.overlay.menu.is-subview .aip-radar-row svg { width: 180px; }
+.overlay.menu.is-subview .aip-gear-img { width: 46px; height: 46px; }
+.overlay.menu.is-subview .ai-match-opts { gap: 7px; }
+.overlay.menu.is-subview .ai-match-opts .seg button { font-size: 13.5px; padding: 7px 8px; }
+.overlay.menu.is-subview .ai-match-opts .cta-lg { font-size: 17px !important; padding: 12px 18px !important; }
+
+/* 2. Cửa hàng: Brand Filter Stack */
+.shop-filter-stack { display: flex; flex-direction: column; gap: 5px; align-items: flex-end; }
+.shop-brand-pill {
+  padding: 4px 10px; border-radius: 99px; font-size: 11.5px; font-weight: 800;
+  color: #cbd5e1; background: rgba(15, 23, 42, 0.72); border: 1px solid rgba(255, 255, 255, 0.14);
+}
+.shop-brand-pill.on { color: #052e16; background: #fde047; border-color: transparent; }
+
+/* 3. Giải đấu: 3-Column Connected Bracket Tree */
+.bracket-grid {
+  display: grid;
+  grid-template-columns: 1.15fr 1fr 0.95fr;
+  gap: 14px;
+  height: 100%;
+  min-height: 0;
+  align-items: stretch;
+}
+.br-col {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+.br-col-head {
+  font-size: 11.5px; font-weight: 900; letter-spacing: .1em; text-transform: uppercase;
+  color: #7dd3fc; text-align: center; padding: 6px 8px; border-radius: 8px;
+  background: rgba(14, 116, 144, 0.22); border: 1px solid rgba(56, 189, 248, 0.30);
+}
+.br-col.final .br-col-head {
+  color: #fde047; background: rgba(161, 98, 7, 0.28); border-color: rgba(250, 204, 21, 0.45);
+}
+.br-col-list {
+  flex: 1; display: flex; flex-direction: column; justify-content: space-around; gap: 10px;
+}
+.br-match {
+  border-radius: 11px;
+  background: rgba(15, 23, 42, 0.88);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  overflow: hidden;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.32);
+}
+.br-match.mine { border-color: #53f2a3; box-shadow: 0 0 0 1px rgba(83, 242, 163, 0.38); }
+.br-match.final-card { border-color: rgba(250, 204, 21, 0.65); }
+.br-row {
+  display: grid; grid-template-columns: 20px 1fr auto; align-items: center; gap: 6px;
+  padding: 7px 9px; font-size: 12.5px; font-weight: 700; color: #cbd5e1;
+}
+.br-row + .br-row { border-top: 1px solid rgba(255, 255, 255, 0.08); }
+.br-row .flag { width: 18px; height: 12px; }
+.br-row.win { background: rgba(16, 185, 129, 0.14); color: #f8fafc; }
+.br-row.me span.nm { color: #53f2a3; }
+.br-row span.nm { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.br-sc {
+  font-size: 11px; font-weight: 900; padding: 2px 6px; border-radius: 5px;
+  background: rgba(2, 6, 23, 0.6); color: #fde68a; font-variant-numeric: tabular-nums;
+}
+.br-trophy-box {
+  display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 12px;
+  border-radius: 12px; background: linear-gradient(135deg, rgba(161, 98, 7, 0.25), rgba(15, 23, 42, 0.85));
+  border: 1px solid rgba(250, 204, 21, 0.45); text-align: center;
+}
+.br-trophy-box span { font-size: 32px; line-height: 1; }
+.br-trophy-box b { font-size: 13px; color: #fde047; letter-spacing: .04em; }
+
+/* 4. Luyện tập: Medallion Drill Cards + Coach Hero + Keycaps */
+.overlay.menu.is-subview #drillGrid.drill-grid.pro-drills {
+  display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; max-height: calc(100dvh - 190px);
+}
+.drill-card.pro-drill {
+  display: flex; flex-direction: column; justify-content: space-between; gap: 10px;
+  padding: 16px 18px; border-radius: 16px;
+  background: linear-gradient(145deg, rgba(15, 25, 46, 0.90), rgba(7, 13, 26, 0.94));
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  transition: transform .13s ease, border-color .15s ease;
+}
+.drill-card.pro-drill:hover { transform: translateY(-2px); border-color: rgba(250, 204, 21, 0.55); }
+.drill-card.pro-drill.on {
+  border-color: #facc15;
+  background: linear-gradient(145deg, rgba(113, 63, 18, 0.38), rgba(10, 18, 34, 0.94));
+  box-shadow: 0 0 0 1px rgba(250, 204, 21, 0.42);
+}
+.dp-head { display: flex; align-items: center; gap: 12px; }
+.dp-medal {
+  width: 48px; height: 48px; border-radius: 14px; flex: none;
+  display: grid; place-items: center; font-size: 24px;
+  background: rgba(250, 204, 21, 0.14); border: 1px solid rgba(250, 204, 21, 0.38);
+}
+.dp-meta { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.dp-meta b { font-size: 17px; color: #f8fafc; }
+.dp-stars { font-size: 11px; color: #fde047; letter-spacing: .08em; }
+.dp-short { font-size: 13px; color: #cbd5e1; line-height: 1.3; }
+.dp-foot { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.dp-kpi {
+  font-size: 11px; font-weight: 800; padding: 3px 9px; border-radius: 99px;
+  background: rgba(56, 189, 248, 0.16); color: #7dd3fc; border: 1px solid rgba(56, 189, 248, 0.32);
+}
+.coach-hero { display: flex; align-items: center; gap: 14px; }
+.coach-avatar {
+  width: 58px; height: 58px; border-radius: 16px; display: grid; place-items: center; font-size: 30px;
+  background: linear-gradient(135deg, rgba(250, 204, 21, 0.22), rgba(249, 115, 22, 0.18));
+  border: 1.5px solid rgba(250, 204, 21, 0.45);
+}
+.coach-tag { font-size: 10px; font-weight: 900; letter-spacing: .12em; color: #fde047; }
+.coach-hero b { font-size: 20px; color: #f8fafc; }
+.coach-kpis { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.ck-item {
+  padding: 10px 6px; border-radius: 11px; text-align: center;
+  background: rgba(2, 6, 23, 0.56); border: 1px solid rgba(255, 255, 255, 0.10);
+}
+.ck-item b { display: block; font-size: 17px; color: #53f2a3; }
+.ck-item small { font-size: 10.5px; color: #94a3b8; font-weight: 700; }
+.keycap-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.kc-card {
+  display: flex; align-items: center; gap: 8px; padding: 9px 10px; border-radius: 11px;
+  background: rgba(15, 23, 42, 0.80); border: 1px solid rgba(255, 255, 255, 0.12);
+  font-size: 12.5px; font-weight: 700; color: #e2e8f0;
+}
+
+/* 5. Mid-Match Interval Racket Swap Modal */
+.interval-panel { width: min(680px, 94vw); display: flex; flex-direction: column; gap: 12px; padding: 20px 24px; }
+.interval-head { display: flex; justify-content: space-between; align-items: center; gap: 16px; }
+.interval-badge {
+  display: inline-block; font-size: 10.5px; font-weight: 900; letter-spacing: .12em;
+  padding: 3px 10px; border-radius: 99px; background: #fde047; color: #1c1917; margin-bottom: 4px;
+}
+.interval-score {
+  font-size: 32px; font-weight: 900; color: #53f2a3; font-variant-numeric: tabular-nums;
+  padding: 10px 18px; border-radius: 14px; background: rgba(2, 6, 23, 0.65); border: 1px solid rgba(83, 242, 163, 0.40);
+}
+.interval-rackets {
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 9px; max-height: 290px; overflow-y: auto; padding-right: 4px;
+}
+.ir-card {
+  display: flex; flex-direction: column; align-items: center; gap: 5px; padding: 10px;
+  border-radius: 13px; background: rgba(15, 23, 42, 0.86); border: 1.5px solid rgba(255, 255, 255, 0.14);
+  text-align: center; transition: .14s;
+}
+.ir-card:hover { border-color: #38bdf8; }
+.ir-card.on { border-color: #53f2a3; background: rgba(6, 78, 59, 0.45); }
+.ir-card img { width: 64px; height: 64px; object-fit: contain; border-radius: 9px; background: #0a1220; }
+.ir-card b { font-size: 12.5px; color: #f8fafc; line-height: 1.2; }
+.ir-deltas { display: flex; flex-wrap: wrap; justify-content: center; gap: 3px; }
+.ir-deltas span { font-size: 10px; font-weight: 800; padding: 1px 5px; border-radius: 5px; }
+.ir-deltas .pos { background: rgba(34, 197, 94, 0.18); color: #86efac; }
+.ir-deltas .neg { background: rgba(239, 68, 68, 0.18); color: #fca5a5; }
+
+/* Mobile Landscape 844×390 tweaks */
+@media (max-height: 520px), (max-width: 920px) and (orientation: landscape) {
+  .overlay.menu.is-subview #botGrid.bot-grid.pro-roster { grid-template-columns: repeat(2, 1fr); gap: 6px; max-height: calc(100dvh - 115px); }
+  .overlay.menu.is-subview .bot-card.pro-card { padding: 7px 9px 7px 12px; gap: 4px; }
+  .bc-mini-stats { display: none; }
+  .bf-pill { font-size: 10.5px; padding: 4px 8px; }
+  .bracket-grid { grid-template-columns: 1fr 1fr 1fr; gap: 6px; }
+  .br-row { font-size: 10.5px; padding: 5px 6px; }
+  .overlay.menu.is-subview #drillGrid.drill-grid.pro-drills { gap: 7px; max-height: calc(100dvh - 110px); }
+  .drill-card.pro-drill { padding: 9px 10px; gap: 5px; }
+  .dp-medal { width: 34px; height: 34px; font-size: 17px; }
+  .dp-short { display: none; }
+  .coach-kpis, .keycap-grid { gap: 5px; }
+  .interval-panel { padding: 12px 14px; max-height: 92dvh; overflow-y: auto; }
+  .interval-score { font-size: 22px; padding: 6px 12px; }
+}

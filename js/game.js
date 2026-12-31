@@ -12,12 +12,12 @@ import {
   stepShuttle3D,
   simulate3D,
   solveShot3D,
-} from './physics.js?v=32';
-import { Player3D, KITS, SW } from './player.js?v=32';
-import { AIController3D, BOT_ROSTER, DIFF_TIERS } from './ai.js?v=32';
-import { Sound } from './audio.js?v=32';
-import { computePlayerMods, computeEffectiveStats, normalizeStats, STAT_PRESETS } from './stats.js?v=32';
-import { getRacket, getShoe, BOT_LOADOUTS, STARTER_COINS, STARTER_OWNED_RACKETS, STARTER_OWNED_SHOES } from './equipment.js?v=32';
+} from './physics.js?v=33';
+import { Player3D, KITS, SW } from './player.js?v=33';
+import { AIController3D, BOT_ROSTER, DIFF_TIERS } from './ai.js?v=33';
+import { Sound } from './audio.js?v=33';
+import { computePlayerMods, computeEffectiveStats, normalizeStats, STAT_PRESETS } from './stats.js?v=33';
+import { getRacket, getShoe, BOT_LOADOUTS, STARTER_COINS, STARTER_OWNED_RACKETS, STARTER_OWNED_SHOES } from './equipment.js?v=33';
 
 export const TRAIN_DRILLS = [
   { id: 'smash', name: 'Đập cầu & Nhảy đập', icon: '⚡', desc: 'HLV nâng cầu cao để bạn căn nhảy đập & gồng % lực xuống 2 góc sân.' },
@@ -628,6 +628,9 @@ export class Game3D {
     this.rallyEffort = 0;
     this.lastEffortZone = { x: 0, z: 1.8 };
     this.pendingMop = false;
+    this.intervalUsed = false;
+    this.intervalActive = false;
+    this.intervalReason = '';
     this.fx.crowd = { energy: 0.08, timer: 0, mode: 'idle', bpm: 132, phase: 0 };
     this.ui.onCutscene && this.ui.onCutscene(this, null);
     this.applyProfile();
@@ -2135,10 +2138,55 @@ export class Game3D {
       this.score = [0, 0];
       this.irs = [2, 2];
       this.gameNo++;
+      this.intervalUsed = false;
       this.players[0].stamina = 100;
       this.players[1].stamina = 100;
+      this.setupServe();
+      this.openInterval('between_games');
+      return;
     }
     this.setupServe();
+    const halfPt = T === 21 ? 11 : 6;
+    if (!this.demo && !this.online.active && !this.training.active &&
+      this.settings.games === 1 && !this.intervalUsed &&
+      Math.max(this.score[0], this.score[1]) >= halfPt) {
+      this.openInterval('midgame');
+    }
+  }
+
+  openInterval(reason = 'midgame') {
+    if (this.demo || this.online.active || this.training.active || this.intervalActive) return false;
+    this.intervalActive = true;
+    this.intervalReason = reason;
+    if (reason === 'midgame') this.intervalUsed = true;
+    this.cutscene = null;
+    this.paused = true;
+    if (reason === 'between_games') {
+      this.players[0].stamina = 100;
+      this.players[1].stamina = 100;
+    } else {
+      this.players[0].recoverBetweenPoints(18);
+      this.players[1].recoverBetweenPoints(18);
+    }
+    this.ui.onCutscene && this.ui.onCutscene(this, null);
+    this.ui.onInterval && this.ui.onInterval(this, true, reason);
+    return true;
+  }
+
+  resumeFromInterval() {
+    if (!this.intervalActive) return false;
+    this.intervalActive = false;
+    this.intervalReason = '';
+    this.paused = false;
+    this.ui.onInterval && this.ui.onInterval(this, false, '');
+    return true;
+  }
+
+  swapRacketMidMatch(racketId) {
+    const ok = this.equipEquipment('racket', racketId);
+    if (!ok) return false;
+    this.ui.onGearSwap && this.ui.onGearSwap(this, racketId);
+    return true;
   }
 
   isGamePoint(side) {

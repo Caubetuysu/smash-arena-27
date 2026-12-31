@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/style.css?v=32">
+  <link rel="stylesheet" href="css/style.css?v=33">
 </head>
 <body>
   <canvas id="game" aria-label="Sân cầu lông 3D"></canvas>
@@ -21,7 +21,7 @@
     <div class="intro-streak" aria-hidden="true"></div>
     <div class="intro-burst" aria-hidden="true"></div>
     <div class="intro-logo-wrap" id="introLogoWrap">
-      <img src="assets/logo-smash-arena-27.jpg?v=32" alt="Smash Arena 27" class="intro-logo-img">
+      <img src="assets/logo-smash-arena-27.jpg?v=33" alt="Smash Arena 27" class="intro-logo-img">
       <div class="intro-tag">PHUOC THANH OPEN 2027 · PT NEX CHAMPIONSHIP COURT</div>
     </div>
     <div class="intro-skip">Chạm hoặc bấm <kbd>Space</kbd> để vào sảnh</div>
@@ -454,7 +454,7 @@
           </button>
           <div class="brand">
             <div class="logo-img-wrap">
-              <img src="assets/logo-smash-arena-27.jpg?v=32" alt="Smash Arena 27" class="logo-img">
+              <img src="assets/logo-smash-arena-27.jpg?v=33" alt="Smash Arena 27" class="logo-img">
             </div>
             <div class="brand-meta">
               <div class="brand-title-row">
@@ -497,7 +497,7 @@
         <nav class="b27-nav" aria-label="Menu chính">
           <button type="button" class="b27-item active" id="btnHubAI">
             <span class="b27-lbl">Thi đấu</span>
-            <small class="b27-sub">Đấu với Máy · 8 huyền thoại</small>
+            <small class="b27-sub">Đấu với Máy · 22 tuyển thủ (4 VN)</small>
           </button>
           <button type="button" class="b27-item" id="btnHubOnline">
             <span class="b27-lbl">Nhiều người chơi</span>
@@ -513,7 +513,7 @@
           </button>
           <button type="button" class="b27-item" data-qnav="shop">
             <span class="b27-lbl">Cửa hàng</span>
-            <small class="b27-sub">10 vợt &amp; 10 giày thật (+/-)</small>
+            <small class="b27-sub">20 vợt &amp; 20 giày thật (+/-)</small>
           </button>
           <button type="button" class="b27-item" data-qnav="loadout">
             <span class="b27-lbl">Tủ đồ &amp; Chỉ số</span>
@@ -626,10 +626,13 @@
             <h2>🛍️ Cửa hàng Trang bị</h2>
           </div>
           <div class="shop-controls">
-            <div class="shop-filters" id="shopFilters"></div>
+            <div class="shop-filter-stack">
+              <div class="shop-filters" id="shopBrandFilters"></div>
+              <div class="shop-filters" id="shopFilters"></div>
+            </div>
             <div class="shop-tabs" role="tablist">
-              <button type="button" class="shop-tab on" data-shop-tab="racket">Vợt (10)</button>
-              <button type="button" class="shop-tab" data-shop-tab="shoe">Giày (10)</button>
+              <button type="button" class="shop-tab on" data-shop-tab="racket">Vợt (20)</button>
+              <button type="button" class="shop-tab" data-shop-tab="shoe">Giày (20)</button>
             </div>
           </div>
         </div>
@@ -679,21 +682,20 @@
       <div id="menuViewAI" class="menu-view hidden">
         <div class="subview-head">
           <div>
-            <div class="subview-kicker">EXHIBITION MATCH · VS AI</div>
+            <div class="subview-kicker">EXHIBITION MATCH · 22 ATHLETES</div>
             <h2>🏆 Đấu với Máy</h2>
           </div>
-          <div class="subview-sub-note">Chọn 1 trong 8 huyền thoại cầu lông &amp; so sánh chỉ số trực tiếp</div>
+          <div class="bot-filters" id="botFilters"></div>
         </div>
         <div class="ai-split">
           <div class="ai-left">
-            <label class="sec-label">Danh sách tay vợt (8 phong cách thi đấu)</label>
-            <div id="botGrid" class="bot-grid"></div>
+            <div id="botGrid" class="bot-grid pro-roster"></div>
           </div>
           <aside class="ai-right glass-pane">
             <div id="aiPreviewCard" class="ai-preview" aria-live="polite"></div>
             <div class="ai-match-opts">
               <div class="field">
-                <label>Độ khó (cân bằng thể lực &amp; lỗi tự nhiên)</label>
+                <label>Độ khó</label>
                 <div class="seg" data-key="diff">
                   <button data-v="beginner">Tập</button>
                   <button data-v="easy" class="on">Dễ</button>
@@ -703,7 +705,7 @@
               </div>
               <div class="field two">
                 <div>
-                  <label>Điểm mỗi ván</label>
+                  <label>Điểm / ván</label>
                   <div class="seg" data-key="points"><button data-v="11">11</button><button data-v="21" class="on">21</button></div>
                 </div>
                 <div>
@@ -712,12 +714,12 @@
                 </div>
               </div>
               <div class="field">
-                <label>Sân thi đấu (4 đấu trường BWF)</label>
+                <label>Đấu trường</label>
                 <div class="seg arena-seg" data-key="arena">
                   <button type="button" data-v="ptnex" class="on">PT NEX</button>
-                  <button type="button" data-v="allengland">All England</button>
-                  <button type="button" data-v="tokyo">Tokyo Wood</button>
-                  <button type="button" data-v="wtf">WTF Black</button>
+                  <button type="button" data-v="allengland">England</button>
+                  <button type="button" data-v="tokyo">Tokyo</button>
+                  <button type="button" data-v="wtf">WTF</button>
                 </div>
               </div>
               <button class="btn primary shimmer cta-lg" id="btnPlay">Vào trận <span>▶</span></button>
@@ -733,23 +735,28 @@
             <div class="subview-kicker">TRAINING ACADEMY</div>
             <h2>🎯 Luyện tập kỹ năng</h2>
           </div>
-          <div class="subview-sub-note">HLV Quốc Gia mớm cầu theo từng kỹ năng, đo % lực &amp; chuỗi đánh</div>
+          <div class="subview-sub-note">6 bài tập chuẩn HLV Quốc Gia</div>
         </div>
         <div class="train-split">
-          <div id="drillGrid" class="drill-grid"></div>
+          <div id="drillGrid" class="drill-grid pro-drills"></div>
           <aside class="train-side glass-pane">
-            <div class="coach-banner">
-              <span>👨‍🏫</span>
+            <div class="coach-hero">
+              <div class="coach-avatar">👨‍🏫</div>
               <div>
-                <b>HLV Quốc Gia (Bot chuyên luyện tập)</b>
-                <small>Hiển thị vùng mục tiêu 3D trên sân, tự động đo tốc độ km/h &amp; % lực tích khi đè giữ phím.</small>
+                <div class="coach-tag">COACH BOT</div>
+                <b>HLV Quốc Gia</b>
               </div>
             </div>
-            <div class="train-tips">
-              <div><kbd>K</kbd> Đập / Chặn lưới · đè giữ để tăng lực</div>
-              <div><kbd>J</kbd> Tạt cầu / Nâng cầu</div>
-              <div><kbd>L</kbd> Bỏ nhỏ / Kéo lưới xoáy</div>
-              <div><kbd>Shift</kbd> Bật nhảy đập cầu</div>
+            <div class="coach-kpis">
+              <div class="ck-item"><b>3D</b><small>Vùng đích</small></div>
+              <div class="ck-item"><b>km/h</b><small>Đo tốc độ</small></div>
+              <div class="ck-item"><b>%</b><small>Tích lực</small></div>
+            </div>
+            <div class="keycap-grid">
+              <div class="kc-card"><kbd>K</kbd><span>Đập / Chặn</span></div>
+              <div class="kc-card"><kbd>J</kbd><span>Tạt / Nâng</span></div>
+              <div class="kc-card"><kbd>L</kbd><span>Bỏ / Kéo lưới</span></div>
+              <div class="kc-card"><kbd>Shift</kbd><span>Nhảy đập</span></div>
             </div>
             <button class="btn primary shimmer cta-lg" id="btnStartTrain">Bắt đầu luyện tập <span>▶</span></button>
           </aside>
@@ -921,7 +928,7 @@
                 </div>
               </div>
               <div class="set-row">
-                <div class="set-row-lbl">Phiên bản Smash Arena 27<small>Lưu tự động trên trình duyệt (v32)</small></div>
+                <div class="set-row-lbl">Phiên bản Smash Arena 27<small>Lưu tự động trên trình duyệt (v33)</small></div>
                 <button type="button" class="mini-btn" id="btnResetSettings">Mặc định</button>
               </div>
             </div>
@@ -980,6 +987,23 @@
     </div>
   </section>
 
+  <!-- ===== NGHỈ GIỮA HIỆP / GIỮA VÁN & ĐỔI VỢT ===== -->
+  <section id="intervalModal" class="overlay hidden" role="dialog" aria-label="Nghỉ giữa hiệp đổi vợt">
+    <div class="panel interval-panel glass-surface">
+      <div class="interval-head">
+        <div>
+          <span class="interval-badge" id="intervalBadge">GIỮA HIỆP</span>
+          <h2 id="intervalTitle">Đổi vợt &amp; Hồi sức</h2>
+          <p class="hl-sub" id="intervalSub">Hồi +18 thể lực · Chọn nhanh cây vợt đang sở hữu</p>
+        </div>
+        <div class="interval-score" id="intervalScore">11 – 8</div>
+      </div>
+      <div class="owned-head" style="margin-top:4px">VỢT TRONG TÚI ĐỒ (BẤM ĐỂ ĐỔI NGAY LẬP TỨC)</div>
+      <div id="intervalRackets" class="interval-rackets"></div>
+      <button type="button" class="btn primary shimmer cta-lg" id="btnIntervalResume">Tiếp tục thi đấu <span>▶</span></button>
+    </div>
+  </section>
+
   <!-- ===== KẾT THÚC ===== -->
   <section id="over" class="overlay hidden">
     <div class="panel glass-surface">
@@ -995,6 +1019,6 @@
     </div>
   </section>
 
-  <script type="module" src="js/main.js?v=32"></script>
+  <script type="module" src="js/main.js?v=33"></script>
 </body>
 </html>

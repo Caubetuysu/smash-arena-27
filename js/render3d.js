@@ -1,8 +1,8 @@
 'use strict';
 import * as THREE from '../vendor/three/three.module.js';
-import { PH, clamp, lerp } from './physics.js?v=32';
-import { getCountryCode3 } from './stats.js?v=32';
-import { getRacket, getShoe } from './equipment.js?v=32';
+import { PH, clamp, lerp } from './physics.js?v=33';
+import { getCountryCode3 } from './stats.js?v=33';
+import { getRacket, getShoe } from './equipment.js?v=33';
 
 /* ============================================================
    Bộ dựng 3D Three.js: Nhà thi đấu chuẩn BWF — PHUOC THANH OPEN / PT NEX
@@ -507,24 +507,40 @@ function createRacketRig(kit) {
   });
   const strMat = new THREE.MeshBasicMaterial({ map: strTex, transparent: true, opacity: 0.85, side: THREE.DoubleSide });
 
-  const grip = new THREE.Mesh(new THREE.CylinderGeometry(0.017, 0.019, 0.18, 10), gripMat);
+  const grip = new THREE.Mesh(new THREE.CylinderGeometry(0.017, 0.019, 0.18, 12), gripMat);
   grip.position.y = 0.05;
-  const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.010, 0.29, 8), shaftMat);
-  shaft.position.y = 0.28;
-  const tJoint = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.012, 0.042, 8), tJointMat);
+  // Vòng quấn cán vợt (overgrip ridges) + nắp chuôi cán
+  const capMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.4, metalness: 0.5 });
+  const buttCap = new THREE.Mesh(new THREE.CylinderGeometry(0.020, 0.022, 0.022, 10), capMat);
+  buttCap.position.y = -0.042;
+  const coneCap = new THREE.Mesh(new THREE.CylinderGeometry(0.011, 0.019, 0.036, 10), tJointMat);
+  coneCap.position.y = 0.155;
+  const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.0075, 0.0095, 0.27, 10), shaftMat);
+  shaft.position.y = 0.295;
+  const tJoint = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.012, 0.042, 10), tJointMat);
   tJoint.position.y = 0.415;
-  // Khung vợt 2 nửa độc lập để thể hiện rõ phối màu đặc trưng (VD: Halbertec 8000 xanh neon / hồng, AxForce 100 đen / vàng kim)
+  // Khung vợt aero-box isometric 2 nửa độc lập + đường viền kim loại mảnh sắc nét
   const headGrp = new THREE.Group();
   headGrp.position.y = 0.54;
   headGrp.scale.set(0.88, 1.19, 0.78);
-  const headL = new THREE.Mesh(new THREE.TorusGeometry(0.116, 0.015, 8, 16, Math.PI), frameMatL);
+  const headL = new THREE.Mesh(new THREE.TorusGeometry(0.116, 0.015, 10, 22, Math.PI), frameMatL);
   headL.rotation.z = Math.PI / 2;
-  const headR = new THREE.Mesh(new THREE.TorusGeometry(0.116, 0.015, 8, 16, Math.PI), frameMatR);
+  const headR = new THREE.Mesh(new THREE.TorusGeometry(0.116, 0.015, 10, 22, Math.PI), frameMatR);
   headR.rotation.z = -Math.PI / 2;
-  const strings = new THREE.Mesh(new THREE.CircleGeometry(0.109, 20), strMat);
-  headGrp.add(headL, headR, strings);
+  const rimStripe = new THREE.Mesh(
+    new THREE.TorusGeometry(0.104, 0.004, 6, 28),
+    new THREE.MeshStandardMaterial({ color: 0xf8fafc, metalness: 0.85, roughness: 0.22 })
+  );
+  const strings = new THREE.Mesh(new THREE.CircleGeometry(0.109, 22), strMat);
+  headGrp.add(headL, headR, rimStripe, strings);
 
-  g.add(grip, shaft, tJoint, headGrp);
+  g.add(buttCap, grip, coneCap, shaft, tJoint, headGrp);
+  for (let i = 0; i < 4; i++) {
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.0185, 0.0022, 4, 10), capMat);
+    ring.rotation.x = Math.PI / 2 + 0.14;
+    ring.position.y = -0.01 + i * 0.036;
+    g.add(ring);
+  }
   g.userData = { head: headL, headL, headR, mats: { gripMat, shaftMat, tJointMat, frameMatL, frameMatR } };
   return g;
 }
@@ -587,7 +603,23 @@ function makeFaceTexture(skinHex) {
   return tex;
 }
 
-function makeJerseyTexture(shirtHex, accentHex, code3 = 'VIE') {
+export const NATIONAL_KITS = {
+  VN: { shirt: 0xda251d, accent: 0xfacc15, shorts: 0x7f1d1d, band: 0xfacc15, pattern: 'chevron' },
+  CN: { shirt: 0xc8102e, accent: 0xfbbf24, shorts: 0x111827, band: 0xfbbf24, pattern: 'diag' },
+  MY: { shirt: 0x111827, accent: 0xfacc15, shorts: 0x0f172a, band: 0xfacc15, pattern: 'stripe' },
+  ID: { shirt: 0xb91c1c, accent: 0xf8fafc, shorts: 0xf8fafc, band: 0xef4444, pattern: 'split' },
+  JP: { shirt: 0xf8fafc, accent: 0xdc2626, shorts: 0x0f172a, band: 0xdc2626, pattern: 'sakura' },
+  DK: { shirt: 0xc60c30, accent: 0xffffff, shorts: 0x111827, band: 0xffffff, pattern: 'cross' },
+  KR: { shirt: 0x0f172a, accent: 0x38bdf8, shorts: 0x0f172a, band: 0xef4444, pattern: 'diag' },
+  TW: { shirt: 0x1d4ed8, accent: 0xf8fafc, shorts: 0x0f172a, band: 0xef4444, pattern: 'chevron' },
+  TH: { shirt: 0x1e3a8a, accent: 0xef4444, shorts: 0x0f172a, band: 0xf8fafc, pattern: 'band' },
+  IN: { shirt: 0x0284c7, accent: 0xf97316, shorts: 0x0f172a, band: 0x22c55e, pattern: 'stripe' },
+  GB: { shirt: 0x1e3a8a, accent: 0xef4444, shorts: 0x0f172a, band: 0xffffff, pattern: 'cross' },
+  FR: { shirt: 0x002395, accent: 0xed2939, shorts: 0x0f172a, band: 0xffffff, pattern: 'split' },
+  SG: { shirt: 0xef3340, accent: 0xf8fafc, shorts: 0x1e293b, band: 0xf8fafc, pattern: 'band' },
+};
+
+function makeJerseyTexture(shirtHex, accentHex, code3 = 'VIE', countryCode = 'VN', pattern = 'diag') {
   const base = hexToCss(shirtHex);
   const acc = hexToCss(accentHex);
   const { tex } = makeCanvasTex(256, 256, (ctx, W, H) => {
@@ -595,10 +627,10 @@ function makeJerseyTexture(shirtHex, accentHex, code3 = 'VIE') {
     ctx.fillRect(0, 0, W, H);
     // Đổ bóng cơ ngực / vai / lưng giúp áo có khối vải thật dưới đèn nhà thi đấu
     const drape = ctx.createLinearGradient(0, 0, 0, H);
-    drape.addColorStop(0, 'rgba(255,255,255,0.12)');
+    drape.addColorStop(0, 'rgba(255,255,255,0.14)');
     drape.addColorStop(0.28, 'rgba(255,255,255,0.03)');
     drape.addColorStop(0.75, 'rgba(2,6,23,0.10)');
-    drape.addColorStop(1, 'rgba(2,6,23,0.22)');
+    drape.addColorStop(1, 'rgba(2,6,23,0.24)');
     ctx.fillStyle = drape;
     ctx.fillRect(0, 0, W, H);
 
@@ -614,17 +646,49 @@ function makeJerseyTexture(shirtHex, accentHex, code3 = 'VIE') {
       ctx.stroke();
     }
 
-    // Dải họa tiết chéo hiện đại (sublimation)
+    // Họa tiết áo đội tuyển quốc gia riêng biệt (chevron / diag / stripe / split / cross / band / sakura)
     ctx.fillStyle = acc;
-    ctx.globalAlpha = 0.86;
-    ctx.beginPath();
-    ctx.moveTo(0, H * 0.42); ctx.lineTo(W * 0.35, H * 0.25); ctx.lineTo(W * 0.35, H * 0.35); ctx.lineTo(0, H * 0.54);
-    ctx.closePath(); ctx.fill();
-    ctx.beginPath();
-    ctx.moveTo(W, H * 0.42); ctx.lineTo(W * 0.65, H * 0.25); ctx.lineTo(W * 0.65, H * 0.35); ctx.lineTo(W, H * 0.54);
-    ctx.closePath(); ctx.fill();
+    ctx.globalAlpha = 0.88;
+    if (pattern === 'chevron') {
+      ctx.beginPath();
+      ctx.moveTo(0, H * 0.34); ctx.lineTo(W * 0.25, H * 0.44); ctx.lineTo(W * 0.5, H * 0.34);
+      ctx.lineTo(W * 0.75, H * 0.44); ctx.lineTo(W, H * 0.34); ctx.lineTo(W, H * 0.43);
+      ctx.lineTo(W * 0.75, H * 0.53); ctx.lineTo(W * 0.5, H * 0.43); ctx.lineTo(W * 0.25, H * 0.53); ctx.lineTo(0, H * 0.43);
+      ctx.closePath(); ctx.fill();
+    } else if (pattern === 'stripe') {
+      ctx.fillRect(W * 0.36, 0, W * 0.06, H);
+      ctx.fillRect(W * 0.58, 0, W * 0.06, H);
+      ctx.fillRect(W * 0.02, 0, W * 0.05, H);
+      ctx.fillRect(W * 0.93, 0, W * 0.05, H);
+    } else if (pattern === 'split') {
+      ctx.fillRect(0, H * 0.52, W, H * 0.48);
+    } else if (pattern === 'cross') {
+      ctx.fillRect(0, H * 0.40, W, H * 0.09);
+      ctx.fillRect(W * 0.84, 0, W * 0.07, H);
+      ctx.fillRect(W * 0.46, 0, W * 0.08, H * 0.85);
+    } else if (pattern === 'band') {
+      ctx.fillRect(0, H * 0.36, W, H * 0.14);
+      ctx.fillStyle = '#f8fafc';
+      ctx.fillRect(0, H * 0.34, W, H * 0.03);
+      ctx.fillRect(0, H * 0.49, W, H * 0.03);
+    } else if (pattern === 'sakura') {
+      ctx.beginPath();
+      ctx.moveTo(0, H * 0.30); ctx.lineTo(W * 0.42, H * 0.48); ctx.lineTo(W * 0.34, H * 0.56); ctx.lineTo(0, H * 0.42);
+      ctx.closePath(); ctx.fill();
+      ctx.beginPath();
+      ctx.moveTo(W, H * 0.30); ctx.lineTo(W * 0.58, H * 0.48); ctx.lineTo(W * 0.66, H * 0.56); ctx.lineTo(W, H * 0.42);
+      ctx.closePath(); ctx.fill();
+    } else {
+      ctx.beginPath();
+      ctx.moveTo(0, H * 0.42); ctx.lineTo(W * 0.35, H * 0.25); ctx.lineTo(W * 0.35, H * 0.35); ctx.lineTo(0, H * 0.54);
+      ctx.closePath(); ctx.fill();
+      ctx.beginPath();
+      ctx.moveTo(W, H * 0.42); ctx.lineTo(W * 0.65, H * 0.25); ctx.lineTo(W * 0.65, H * 0.35); ctx.lineTo(W, H * 0.54);
+      ctx.closePath(); ctx.fill();
+    }
     ctx.globalAlpha = 0.44;
-    ctx.fillRect(0, H * 0.72, W, H * 0.075);
+    ctx.fillStyle = acc;
+    ctx.fillRect(0, H * 0.74, W, H * 0.065);
     ctx.globalAlpha = 1;
 
     // Đường phối lưới thoáng khí ở hai bên hông tạo dáng V-taper
@@ -644,36 +708,34 @@ function makeJerseyTexture(shirtHex, accentHex, code3 = 'VIE') {
     ctx.fillStyle = spine;
     ctx.fillRect(W * 0.38, H * 0.08, W * 0.24, H * 0.8);
 
-    // Điểm nhấn sáng bả vai & viền cổ sắc nét
-    ctx.fillStyle = 'rgba(255,255,255,0.03)';
-    for (let y = 12; y < H; y += 8) {
-      for (let x = (y % 16 === 0 ? 4 : 8); x < W; x += 8) ctx.fillRect(x, y, 2, 2);
-    }
+    // Viền cổ áo thể thao V-neck + cầu vai
     ctx.fillStyle = acc;
     ctx.fillRect(0, 0, W, H * 0.06);
 
-    // Mã quốc gia phía sau lưng áo (u = 0.5 tương ứng -Z trên LatheGeometry)
+    // Mã quốc gia & dải quốc kỳ sắc nét phía sau lưng áo (u = 0.5 tương ứng -Z trên LatheGeometry)
     const label = String(code3 || '').toUpperCase().slice(0, 3);
     if (label) {
       ctx.save();
-      ctx.font = '900 30px "Be Vietnam Pro", system-ui, sans-serif';
+      ctx.font = '900 32px "Be Vietnam Pro", system-ui, sans-serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.lineWidth = 4;
-      ctx.strokeStyle = 'rgba(2, 6, 23, 0.55)';
-      ctx.strokeText(label, W * 0.5, H * 0.26);
-      ctx.fillStyle = '#f8fafc';
-      ctx.fillText(label, W * 0.5, H * 0.26);
-      ctx.fillStyle = acc;
-      ctx.fillRect(W * 0.41, H * 0.36, W * 0.18, 4);
+      ctx.lineWidth = 5;
+      ctx.strokeStyle = 'rgba(2, 6, 23, 0.72)';
+      ctx.strokeText(label, W * 0.5, H * 0.25);
+      ctx.fillStyle = (shirtHex === 0xf8fafc || shirtHex === 0xffffff) ? '#0f172a' : '#f8fafc';
+      ctx.fillText(label, W * 0.5, H * 0.25);
+      drawFlagCanvas(ctx, countryCode, W * 0.5 - 16, H * 0.35, 32, 20);
+      ctx.strokeStyle = 'rgba(255,255,255,0.6)';
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(W * 0.5 - 16, H * 0.35, 32, 20);
       ctx.restore();
     }
 
-    // Logo giải PT nhỏ trên ngực trái (gần u = 0 / u = 1 tức mặt trước +Z)
-    ctx.fillStyle = '#fde68a';
-    ctx.font = '900 16px "Be Vietnam Pro", system-ui, sans-serif';
-    ctx.textAlign = 'center';
-    ctx.fillText('PT', W * 0.92, H * 0.26);
+    // Quốc kỳ trên ngực trái (mặt trước +Z)
+    drawFlagCanvas(ctx, countryCode, W * 0.86, H * 0.21, 26, 17);
+    ctx.strokeStyle = 'rgba(255,255,255,0.65)';
+    ctx.lineWidth = 1.2;
+    ctx.strokeRect(W * 0.86, H * 0.21, 26, 17);
   });
   return tex;
 }
@@ -958,27 +1020,42 @@ function makeSculptedPelvisGeo() {
 
 function makeSculptedShoeGroup(shoeMat, accentMat, soleMat) {
   const g = new THREE.Group();
-  // Đế cao su chống trượt cong nhẹ (mặt đáy nằm tại y = -0.072)
-  const sole = new THREE.Mesh(new THREE.CapsuleGeometry(0.044, 0.13, 6, 10), soleMat);
-  sole.rotation.x = Math.PI / 2;
-  sole.scale.set(1.06, 1.0, 0.34);
-  sole.position.set(0, -0.056, 0.048);
-  sole.castShadow = true;
+  // Đế cao su non-marking (gum outsole) cong nhẹ, mặt đáy nằm tại y = -0.072
+  const gumMat = new THREE.MeshStandardMaterial({ color: 0xb45309, roughness: 0.78, metalness: 0.04 });
+  const outsole = new THREE.Mesh(new THREE.CapsuleGeometry(0.045, 0.132, 6, 12), gumMat);
+  outsole.rotation.x = Math.PI / 2;
+  outsole.scale.set(1.07, 1.0, 0.22);
+  outsole.position.set(0, -0.063, 0.048);
+  outsole.castShadow = true;
+
+  // Đệm midsole (Power Cushion / NitroLite)
+  const midsole = new THREE.Mesh(new THREE.CapsuleGeometry(0.044, 0.128, 6, 10), soleMat);
+  midsole.rotation.x = Math.PI / 2;
+  midsole.scale.set(1.05, 1.0, 0.30);
+  midsole.position.set(0, -0.050, 0.047);
 
   // Thân giày bo tròn phần mũi và cổ chân
-  const upper = new THREE.Mesh(new THREE.CapsuleGeometry(0.042, 0.118, 6, 10), shoeMat);
+  const upper = new THREE.Mesh(new THREE.CapsuleGeometry(0.042, 0.118, 6, 12), shoeMat);
   upper.rotation.x = Math.PI / 2;
   upper.scale.set(1.0, 1.02, 0.68);
-  upper.position.set(0, -0.035, 0.045);
+  upper.position.set(0, -0.032, 0.045);
   upper.castShadow = true;
 
-  // Gót giày & lưỡi gà thể thao
+  // Gót giày, kẹp ổn định gót (heel clip), mũi chống mài (toe-drag bumper) & dải dây giày nổi
   const heel = new THREE.Mesh(new THREE.SphereGeometry(0.046, 10, 8), shoeMat);
   heel.scale.set(0.96, 0.92, 1.0);
   heel.position.set(0, -0.028, -0.016);
-  const accent = new THREE.Mesh(new THREE.BoxGeometry(0.092, 0.016, 0.11), accentMat);
-  accent.position.set(0, -0.038, 0.048);
-  g.add(sole, upper, heel, accent);
+  const heelClip = new THREE.Mesh(new THREE.BoxGeometry(0.092, 0.026, 0.042), accentMat);
+  heelClip.position.set(0, -0.040, -0.034);
+  const toeBumper = new THREE.Mesh(new THREE.SphereGeometry(0.039, 8, 8), soleMat);
+  toeBumper.scale.set(1.02, 0.56, 0.85);
+  toeBumper.position.set(0, -0.046, 0.116);
+  const accent = new THREE.Mesh(new THREE.BoxGeometry(0.094, 0.016, 0.105), accentMat);
+  accent.position.set(0, -0.036, 0.044);
+  const lace = new THREE.Mesh(new THREE.BoxGeometry(0.046, 0.014, 0.072), accentMat);
+  lace.position.set(0, -0.012, 0.056);
+  lace.rotation.x = 0.24;
+  g.add(outsole, midsole, upper, heel, heelClip, toeBumper, accent, lace);
   return g;
 }
 
@@ -1091,12 +1168,16 @@ function createPlayerRig(kit, countryCode = 'VN') {
   torsoMesh.castShadow = true;
   torso.add(torsoMesh);
 
-  // Cơ cầu vai (trapezius collar) nối cổ xuống vai mượt mà tự nhiên
+  // Cơ cầu vai (trapezius collar) + cổ áo V-neck đội tuyển
   const trapGeo = new THREE.CylinderGeometry(0.056, 0.148, 0.085, 16);
   trapGeo.scale(1.18, 1.0, 0.74);
   const trapMesh = new THREE.Mesh(trapGeo, shirtMat);
   trapMesh.position.y = 0.468;
-  torso.add(trapMesh);
+  const collarTrim = new THREE.Mesh(new THREE.TorusGeometry(0.062, 0.0085, 6, 16), accentMat);
+  collarTrim.rotation.x = Math.PI / 2;
+  collarTrim.scale.set(1.16, 0.90, 1.0);
+  collarTrim.position.y = 0.494;
+  torso.add(trapMesh, collarTrim);
 
   // Cổ, đầu, khuôn mặt, tai & tóc tạo hình người thật
   const headGrp = makeSculptedHeadGroup(skinMat, faceMat, hairMat, bandMat, { headband: true });
@@ -1311,6 +1392,11 @@ function drawFlagCanvas(ctx, code, x, y, w, h) {
     ctx.fillStyle = '#002395'; ctx.fillRect(x, y, w / 3, h);
     ctx.fillStyle = '#ffffff'; ctx.fillRect(x + w / 3, y, w / 3, h);
     ctx.fillStyle = '#ed2939'; ctx.fillRect(x + (w * 2) / 3, y, w / 3, h);
+  } else if (c === 'SG') {
+    ctx.fillStyle = '#ef3340'; ctx.fillRect(x, y, w, h * 0.5);
+    ctx.fillStyle = '#ffffff'; ctx.fillRect(x, y + h * 0.5, w, h * 0.5);
+    ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.arc(x + w * 0.24, y + h * 0.25, h * 0.16, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#ef3340'; ctx.beginPath(); ctx.arc(x + w * 0.29, y + h * 0.25, h * 0.14, 0, Math.PI * 2); ctx.fill();
   } else {
     ctx.fillStyle = '#334155'; ctx.fillRect(x, y, w, h);
   }
@@ -2120,8 +2206,54 @@ export class Renderer3D {
     const umpireRig = createUmpireRig({ isMain: true, skinHex: 0xe6bc98, hairHex: 0x1e293b, poloHex: 0x1e293b });
     umpireRig.position.set(0, 1.79, -0.02);
     this.umpireHead = umpireRig.userData.headGrp;
-    chair.add(plat, seat, back, footrest, umpireRig);
+    // Bảng số sân "1" lớn phía trước tháp trọng tài (giống giải đấu quốc tế BWF)
+    const courtNumTex = makeCanvasTex(256, 384, (ctx, W, H) => {
+      const g = ctx.createLinearGradient(0, 0, 0, H);
+      g.addColorStop(0, '#dc2626');
+      g.addColorStop(1, '#7f1d1d');
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, W, H);
+      ctx.strokeStyle = 'rgba(255,255,255,0.28)';
+      ctx.lineWidth = 10;
+      ctx.strokeRect(12, 12, W - 24, H - 24);
+      ctx.fillStyle = '#fde68a';
+      ctx.font = '800 38px "Be Vietnam Pro", system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('COURT', W / 2, 74);
+      ctx.fillStyle = '#ffffff';
+      ctx.font = '900 220px "Be Vietnam Pro", system-ui, sans-serif';
+      ctx.fillText('1', W / 2, 232);
+    }).tex;
+    const courtPanel = new THREE.Mesh(
+      new THREE.BoxGeometry(0.68, 1.06, 0.08),
+      new THREE.MeshStandardMaterial({ map: courtNumTex, roughness: 0.36, emissiveMap: courtNumTex, emissive: 0xffffff, emissiveIntensity: 0.14 })
+    );
+    courtPanel.position.set(0, 0.78, 0.36);
+    const sideNumPanel = new THREE.Mesh(
+      new THREE.BoxGeometry(0.08, 1.06, 0.68),
+      new THREE.MeshStandardMaterial({ map: courtNumTex, roughness: 0.36, emissiveMap: courtNumTex, emissive: 0xffffff, emissiveIntensity: 0.14 })
+    );
+    sideNumPanel.position.set(-0.36, 0.78, 0);
+    chair.add(plat, seat, back, footrest, courtPanel, sideNumPanel, umpireRig);
     this.scene.add(chair);
+
+    // 3 Trọng tài biên (Line Judges) ngồi góc sân chuẩn giải đấu quốc tế như ảnh mẫu
+    for (const [ljx, ljz, ljYaw] of [[4.25, -5.8, -Math.PI / 2], [4.25, 5.75, -Math.PI / 2], [-4.25, -5.8, Math.PI / 2]]) {
+      const lj = new THREE.Group();
+      lj.position.set(ljx, 0, ljz);
+      lj.rotation.y = ljYaw;
+      const lBase = new THREE.Mesh(new THREE.BoxGeometry(0.50, 0.38, 0.46), blueMat);
+      lBase.position.y = 0.19;
+      lBase.castShadow = true;
+      const lBack = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.38, 0.06), blueMat);
+      lBack.position.set(0, 0.54, -0.20);
+      const lRig = createUmpireRig({ isMain: false, skinHex: 0xe6bc98, hairHex: 0x0f172a, poloHex: 0x1e3a8a });
+      lRig.scale.setScalar(0.92);
+      lRig.position.set(0, 0.38, -0.02);
+      lj.add(lBase, lBack, lRig);
+      this.scene.add(lj);
+    }
 
     // Ghế trọng tài giao cầu (bên trái sân x = -4.45) tạo hình người thật
     const sj = new THREE.Group();
@@ -2608,21 +2740,29 @@ export class Renderer3D {
   }
 
   applyKit(idx, kit, countryCode = 'VN') {
-    const code3 = getCountryCode3(countryCode);
-    const cacheKey = `${kit.shirt}-${kit.accent}-${kit.shorts}-${kit.skin}-${code3}`;
+    const cc = String(countryCode || 'VN').toUpperCase();
+    const code3 = getCountryCode3(cc);
+    const nat = NATIONAL_KITS[cc] || NATIONAL_KITS.VN;
+    if (idx === 0) this._player0Country = cc;
+    const isSameCountryAway = idx === 1 && this._player0Country === cc;
+    const shirtHex = isSameCountryAway ? 0xf8fafc : nat.shirt;
+    const accentHex = isSameCountryAway ? nat.shirt : nat.accent;
+    const shortsHex = isSameCountryAway ? nat.shorts : nat.shorts;
+    const bandHex = isSameCountryAway ? nat.shirt : (nat.band || nat.accent);
+    const cacheKey = `${shirtHex}-${accentHex}-${shortsHex}-${kit.skin}-${code3}-${cc}-${nat.pattern}`;
     if (this._lastKits[idx] === cacheKey) return;
     this._lastKits[idx] = cacheKey;
     const m = this.playerRigs[idx].userData.mats;
-    m.shirtMat.color.setHex(kit.shirt);
-    m.accentMat.color.setHex(kit.accent);
+    m.shirtMat.color.setHex(shirtHex);
+    m.accentMat.color.setHex(accentHex);
     m.shortMat.color.setHex(0xffffff);
     m.hairMat.color.setHex(kit.hair);
-    m.bandMat.color.setHex(kit.band);
+    m.bandMat.color.setHex(bandHex);
     if (m.shortMat) {
-      const sk = `${kit.shorts}-${kit.accent}`;
+      const sk = `${shortsHex}-${accentHex}`;
       let st = this._shortsCache.get(sk);
       if (!st) {
-        st = makeShortsTexture(kit.shorts, kit.accent);
+        st = makeShortsTexture(shortsHex, accentHex);
         this._shortsCache.set(sk, st);
       }
       m.shortMat.map = st;
@@ -2639,10 +2779,10 @@ export class Renderer3D {
       m.skinMat.needsUpdate = true;
     }
     if (m.jerseyMat) {
-      const jk = `${kit.shirt}-${kit.accent}-${code3}`;
+      const jk = `${shirtHex}-${accentHex}-${code3}-${cc}-${nat.pattern}`;
       let jt = this._jerseyCache.get(jk);
       if (!jt) {
-        jt = makeJerseyTexture(kit.shirt, kit.accent, code3);
+        jt = makeJerseyTexture(shirtHex, accentHex, code3, cc, nat.pattern);
         this._jerseyCache.set(jk, jt);
       }
       m.jerseyMat.map = jt;

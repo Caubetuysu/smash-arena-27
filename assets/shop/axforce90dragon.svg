@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400" width="400" height="400">
+  <defs>
+    <radialGradient id="bg" cx="50%" cy="44%" r="62%">
+      <stop offset="0%" stop-color="#f97316" stop-opacity="0.30"/>
+      <stop offset="56%" stop-color="#0f172a"/>
+      <stop offset="100%" stop-color="#05080f"/>
+    </radialGradient>
+    <linearGradient id="rimL" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#111827"/><stop offset="100%" stop-color="#f87171"/></linearGradient>
+    <linearGradient id="rimR" x1="1" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#dc2626"/><stop offset="100%" stop-color="#f87171"/></linearGradient>
+    <linearGradient id="str" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#ffffff" stop-opacity="0.22"/><stop offset="100%" stop-color="#f97316" stop-opacity="0.08"/></linearGradient>
+    <filter id="shd" x="-20%" y="-20%" width="140%" height="140%"><feDropShadow dx="0" dy="14" stdDeviation="12" flood-color="#000" flood-opacity="0.68"/></filter>
+  </defs>
+  <rect width="400" height="400" fill="url(#bg)"/>
+  <ellipse cx="200" cy="364" rx="112" ry="14" fill="#000" opacity="0.46"/>
+  <g transform="translate(200 198) rotate(-32)" filter="url(#shd)">
+    <rect x="-11" y="72" width="22" height="114" rx="6" fill="#09090b" stroke="#020617" stroke-width="2"/>
+    <path d="M-11 94 L11 84 M-11 114 L11 104 M-11 134 L11 124 M-11 154 L11 144 M-11 174 L11 164" stroke="rgba(148,163,184,0.42)" stroke-width="2"/>
+    <rect x="-13" y="182" width="26" height="10" rx="3" fill="#f87171"/>
+    <polygon points="-11,72 11,72 6,46 -6,46" fill="#f87171"/>
+    <rect x="-4.5" y="-12" width="9" height="62" rx="4" fill="#09090b"/>
+    <rect x="-1.5" y="-8" width="3" height="54" fill="#ffffff" opacity="0.34"/>
+    <polygon points="-10,-12 10,-12 15,-22 -15,-22" fill="#f87171"/>
+    <ellipse cx="0" cy="-94" rx="66" ry="86" fill="url(#str)"/>
+    <g stroke="rgba(248,250,252,0.58)" stroke-width="1.35"><line x1="-44" y1="-150.4" x2="-44" y2="-37.6"/><line x1="-33" y1="-161.7" x2="-33" y2="-26.3"/><line x1="-22" y1="-168.8" x2="-22" y2="-19.2"/><line x1="-11" y1="-172.7" x2="-11" y2="-15.3"/><line x1="0" y1="-174.0" x2="0" y2="-14.0"/><line x1="11" y1="-172.7" x2="11" y2="-15.3"/><line x1="22" y1="-168.8" x2="22" y2="-19.2"/><line x1="33" y1="-161.7" x2="33" y2="-26.3"/><line x1="44" y1="-150.4" x2="44" y2="-37.6"/><line x1="-40.6" y1="-156" x2="40.6" y2="-156"/><line x1="-50.3" y1="-142" x2="50.3" y2="-142"/><line x1="-56.4" y1="-128" x2="56.4" y2="-128"/><line x1="-60.1" y1="-114" x2="60.1" y2="-114"/><line x1="-61.8" y1="-100" x2="61.8" y2="-100"/><line x1="-61.7" y1="-86" x2="61.7" y2="-86"/><line x1="-59.7" y1="-72" x2="59.7" y2="-72"/><line x1="-55.7" y1="-58" x2="55.7" y2="-58"/><line x1="-49.1" y1="-44" x2="49.1" y2="-44"/><line x1="-38.8" y1="-30" x2="38.8" y2="-30"/></g>
+    <path d="M-24 -76 L0 -122 L24 -76" fill="none" stroke="#f87171" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" opacity="0.90"/>
+    <path d="M0 -180 A66 86 0 0 0 0 -8" fill="none" stroke="url(#rimL)" stroke-width="13" stroke-linecap="round"/>
+    <path d="M0 -180 A66 86 0 0 1 0 -8" fill="none" stroke="url(#rimR)" stroke-width="13" stroke-linecap="round"/>
+    <path d="M0 -180 A66 86 0 0 0 -58 -124" fill="none" stroke="#ffffff" stroke-width="2.5" opacity="0.56" stroke-linecap="round"/>
+    <ellipse cx="0" cy="-94" rx="58" ry="78" fill="none" stroke="#020617" stroke-width="2" opacity="0.45"/>
+  </g>
+  <rect x="18" y="18" width="102" height="26" rx="13" fill="rgba(15,23,42,0.82)" stroke="#f97316" stroke-opacity="0.6"/>
+  <text x="69" y="35" text-anchor="middle" fill="#f8fafc" font-family="system-ui,sans-serif" font-size="11" font-weight="800" letter-spacing="1">LI-NING</text>
+  <rect x="304" y="18" width="78" height="24" rx="12" fill="#f97316" fill-opacity="0.22" stroke="#f97316" stroke-opacity="0.65"/>
+  <text x="343" y="34" text-anchor="middle" fill="#f97316" font-family="system-ui,sans-serif" font-size="10" font-weight="900" letter-spacing="0.8">NEW 26</text>
+</svg>

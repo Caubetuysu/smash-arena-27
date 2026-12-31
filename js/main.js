@@ -1,11 +1,11 @@
 'use strict';
-import { PH, clamp } from './physics.js?v=32';
-import { Game3D, SPEEDS, getContextualShots, TRAIN_DRILLS, TRAIN_DRILL_MAP } from './game.js?v=32';
-import { Renderer3D, ARENA_THEMES } from './render3d.js?v=32';
-import { Sound } from './audio.js?v=32';
-import { Commentary } from './commentary.js?v=32';
-import { BOT_LIST, BOT_ROSTER, DIFF_TIERS } from './ai.js?v=32';
-import { OnlineClient, defaultWsUrl, isStaticHost } from './net.js?v=32';
+import { PH, clamp } from './physics.js?v=33';
+import { Game3D, SPEEDS, getContextualShots, TRAIN_DRILLS, TRAIN_DRILL_MAP } from './game.js?v=33';
+import { Renderer3D, ARENA_THEMES } from './render3d.js?v=33';
+import { Sound } from './audio.js?v=33';
+import { Commentary } from './commentary.js?v=33';
+import { BOT_LIST, BOT_ROSTER, DIFF_TIERS } from './ai.js?v=33';
+import { OnlineClient, defaultWsUrl, isStaticHost } from './net.js?v=33';
 import {
   COUNTRIES,
   getCountryInfo,
@@ -24,7 +24,7 @@ import {
   summarizeProfile,
   computeRealisticMetrics,
   renderRadarSVG,
-} from './stats.js?v=32';
+} from './stats.js?v=33';
 import {
   RACKETS,
   SHOES,
@@ -35,19 +35,19 @@ import {
   getRacket,
   getShoe,
   hexIntToCss,
-} from './equipment.js?v=32';
+} from './equipment.js?v=33';
 import {
   TOURNAMENT_MODES,
   createTournament,
   getNextPlayerMatch,
   recordPlayerMatchResult,
   getTournamentSummary,
-} from './tournament.js?v=32';
+} from './tournament.js?v=33';
 import {
   SHOT_CAT_META,
   analyzeOpponentStyle,
   renderShotMapSVG,
-} from './analysis.js?v=32';
+} from './analysis.js?v=33';
 
 /* ============================================================
    Smash Arena 27 — Controller tối ưu FPS (dirty-checked HUD)
@@ -276,7 +276,16 @@ const dom = {
   menuViewLoadout: $('menuViewLoadout'),
   shopGrid: $('shopGrid'),
   shopFilters: $('shopFilters'),
+  shopBrandFilters: $('shopBrandFilters'),
   shopInspector: $('shopInspector'),
+  botFilters: $('botFilters'),
+  intervalModal: $('intervalModal'),
+  intervalBadge: $('intervalBadge'),
+  intervalTitle: $('intervalTitle'),
+  intervalScore: $('intervalScore'),
+  intervalSub: $('intervalSub'),
+  intervalRackets: $('intervalRackets'),
+  btnIntervalResume: $('btnIntervalResume'),
   aiPreviewCard: $('aiPreviewCard'),
   loadoutEquip: $('loadoutEquip'),
   loadoutOwnedRackets: $('loadoutOwnedRackets'),
@@ -343,6 +352,8 @@ let lastInputPushAt = 0;
 let selectedDrillId = 'smash';
 let shopTab = 'racket';
 let shopFilter = 'all';
+let shopBrand = 'all';
+let botFilter = 'all';
 let selectedShopId = null;
 let introDone = false;
 let introTimers = [];
@@ -518,7 +529,7 @@ function renderAIPreview(botId) {
   const yEff = computeEffectiveStats(normalizeStats(game.settings.playerStats || STAT_PRESETS[0].stats), yrk, ysh);
   const bEff = computeEffectiveStats(normalizeStats(b.stats || STAT_PRESETS[0].stats), brk, bsh);
   const radar = renderRadarSVG(yEff.total, bEff.total, {
-    size: 218,
+    size: 184,
     colorA: '#53f2a3',
     fillA: 'rgba(83,242,163,0.28)',
     colorB: '#fb923c',
@@ -553,19 +564,72 @@ function renderAIPreview(botId) {
     </div>`;
 }
 
+const BOT_FILTERS = [
+  { id: 'all', lbl: `Tất cả (${BOT_LIST.length})` },
+  { id: 'VN', lbl: '🇻🇳 VN (4)' },
+  { id: 'attack', lbl: '⚡ Tấn công' },
+  { id: 'control', lbl: '◎ Kiểm soát' },
+  { id: 'defense', lbl: '🛡 Thủ' },
+  { id: 'speed', lbl: '💨 Tốc độ' },
+];
+
+function botGroupKey(group = '') {
+  if (/Tấn công/i.test(group)) return 'attack';
+  if (/Kiểm soát/i.test(group)) return 'control';
+  if (/Phòng thủ/i.test(group)) return 'defense';
+  return 'speed';
+}
+
+function botAccent(group = '') {
+  const k = botGroupKey(group);
+  return k === 'attack' ? '#fb923c' : k === 'control' ? '#53f2a3' : k === 'defense' ? '#38bdf8' : '#facc15';
+}
+
+function calcOvr(stats) {
+  const vals = STAT_KEYS.map((k) => Number(stats?.[k]) || 75);
+  return Math.round(vals.reduce((a, b) => a + b, 0) / vals.length);
+}
+
 function renderBotGrid() {
   const curId = game ? game.settings.botId : 'lindan';
-  dom.botGrid.innerHTML = BOT_LIST.map((b) => {
+  if (dom.botFilters) {
+    dom.botFilters.innerHTML = BOT_FILTERS.map((f) => `<button type="button" class="bf-pill${botFilter === f.id ? ' on' : ''}" data-bfilter="${f.id}">${f.lbl}</button>`).join('');
+    dom.botFilters.querySelectorAll('[data-bfilter]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        Sound.init(); Sound.play('click');
+        botFilter = btn.dataset.bfilter || 'all';
+        renderBotGrid();
+      });
+    });
+  }
+  const filtered = BOT_LIST.filter((b) => {
+    if (botFilter === 'all') return true;
+    if (botFilter === 'VN') return b.country === 'VN';
+    return botGroupKey(b.group) === botFilter;
+  });
+  dom.botGrid.innerHTML = filtered.map((b) => {
     const c = getCountryInfo(b.country);
+    const s = b.stats || {};
+    const ovr = calcOvr(s);
+    const acc = botAccent(b.group);
+    const bar = (lbl, v, col) => `<div class="bms"><span>${lbl}<em>${v}</em></span><i><u style="width:${clamp(v - 50, 12, 100) * 2}%;background:${col}"></u></i></div>`;
     return `
-    <button type="button" class="bot-card${b.id === curId ? ' on' : ''}" data-bot="${b.id}" title="${b.name} — ${c.name} (${c.code3})">
-      <div class="bot-top">
-        <span class="flag">${c.flag}</span>
-        <span class="bot-name">${b.name}</span>
+    <button type="button" class="bot-card pro-card${b.id === curId ? ' on' : ''}" data-bot="${b.id}" style="--accent:${acc}" title="${b.name} — ${c.name} (${c.code3})">
+      <div class="bc-pro-top">
+        <div class="bc-pro-id">
+          <span class="flag">${c.flag}</span>
+          <div class="bc-pro-names">
+            <b>${b.name}</b>
+            <small>${c.code3} · ${b.group.split(' / ')[0].split(' – ')[0]}</small>
+          </div>
+        </div>
+        <span class="bc-ovr">${ovr}</span>
       </div>
-      <div class="bot-country">${c.name} · ${c.code3}</div>
-      <div class="bot-group">${b.group}</div>
-      <div class="bot-desc">${b.desc}</div>
+      <div class="bc-mini-stats">
+        ${bar('SMH', s.power || 75, '#fb923c')}
+        ${bar('SPD', s.speed || 75, '#38bdf8')}
+        ${bar('CTL', s.control || 75, '#53f2a3')}
+      </div>
     </button>`;
   }).join('');
 
@@ -584,16 +648,32 @@ function renderBotGrid() {
   renderAIPreview(curId);
 }
 
+const DRILL_META = {
+  smash:   { stars: '★★★', kpi: 'SMASH · KM/H', short: 'Nhảy đập & gồng lực góc sâu' },
+  net:     { stars: '★★☆', kpi: 'NET · XOÁY',   short: 'Bỏ nhỏ & kéo lưới sát mép' },
+  drive:   { stars: '★★☆', kpi: 'DRIVE · TỐC',  short: 'Phản tạt phẳng ngang người' },
+  clear:   { stars: '★☆☆', kpi: 'CLEAR · SÂU',  short: 'Phông bổng sát vạch cuối sân' },
+  serve:   { stars: '★☆☆', kpi: 'BWF < 1.15m',  short: 'Giao ngắn, nhanh & cao chuẩn ô' },
+  defense: { stars: '★★★', kpi: 'DEF · BỀN',    short: 'Đỡ smash sát thân & kê lưới' },
+};
+
 function renderDrillGrid() {
   if (dom.drillGrid) {
-    dom.drillGrid.innerHTML = TRAIN_DRILLS.map((d) => `
-      <button type="button" class="drill-card${d.id === selectedDrillId ? ' on' : ''}" data-drill="${d.id}">
-        <div class="drill-top">
-          <span class="drill-ico">${d.icon}</span>
-          <span class="drill-name">${d.name}</span>
+    dom.drillGrid.innerHTML = TRAIN_DRILLS.map((d) => {
+      const m = DRILL_META[d.id] || { stars: '★★☆', kpi: 'PRO DRILL', short: d.desc };
+      return `
+      <button type="button" class="drill-card pro-drill${d.id === selectedDrillId ? ' on' : ''}" data-drill="${d.id}">
+        <div class="dp-head">
+          <div class="dp-medal">${d.icon}</div>
+          <div class="dp-meta">
+            <b>${d.name}</b>
+            <span class="dp-stars">${m.stars}</span>
+          </div>
         </div>
-        <div class="drill-desc">${d.desc}</div>
-      </button>`).join('');
+        <div class="dp-short">${m.short}</div>
+        <div class="dp-foot"><span class="dp-kpi">${m.kpi}</span></div>
+      </button>`;
+    }).join('');
     dom.drillGrid.querySelectorAll('.drill-card').forEach((card) => {
       card.addEventListener('click', () => {
         Sound.init();
@@ -972,6 +1052,19 @@ const ui = {
     if (game && game.online.active && !game.online.isHost) online.sendInput({ action });
   },
 
+  onInterval(g, active, reason) {
+    if (active) openIntervalModal(g, reason);
+    else closeIntervalModal();
+  },
+
+  onGearSwap(g, racketId) {
+    const rk = getRacket(racketId);
+    updateGearUI();
+    renderLoadout();
+    saveSettings();
+    showToast(`Đã đổi vợt: ${shortGearName(rk.name)}`, `${rk.style} · Cập nhật ngay trên 3D`, 'good', 1500);
+  },
+
   onMatchOver(g) {
     dom.hud.classList.add('hidden');
     dom.pause.classList.add('hidden');
@@ -1197,7 +1290,7 @@ function renderSetPreview(tab = activeSetTab) {
       <svg viewBox="0 0 180 112" width="176" height="110" fill="none">
         <circle cx="90" cy="48" r="28" fill="rgba(83,242,163,.12)" stroke="#53f2a3" stroke-width="2"/>
         <path d="M78 48l8 8 18-18" stroke="#53f2a3" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>
-        <text x="90" y="96" text-anchor="middle" fill="#7dd3fc" font-size="11" font-weight="800">SMASH ARENA 27 · v32</text>
+        <text x="90" y="96" text-anchor="middle" fill="#7dd3fc" font-size="11" font-weight="800">SMASH ARENA 27 · v33</text>
       </svg>
       <b>HỒ SƠ &amp; LƯU TRỮ</b>
       <p>Cài đặt, sân thi đấu, Vợt/Giày, PT Coin và tiến độ Giải đấu được lưu tự động.</p>`;
@@ -1263,36 +1356,53 @@ function renderTournamentView(forceCreate = false) {
     <span class="tourn-pill ${pillCls}">${pillTxt}</span>`;
 
   if (t.mode === 'knockout') {
-    dom.tournBoard.innerHTML = t.rounds.map((rd) => {
-      if (!rd.matches.length) return `<div class="tr-round-lbl">${rd.name}</div><div class="tr-match"><span>Chờ xác định cặp đấu</span></div>`;
-      return `<div class="tr-round-lbl">${rd.name}</div>` + rd.matches.map((m) => {
-        const mine = m.a.isPlayer || m.b.isPlayer;
-        const aW = m.winnerId === m.a.id;
-        const bW = m.winnerId === m.b.id;
-        return `<div class="tr-match${mine ? ' mine' : ''}">
-          <span><span class="${aW ? 'w' : ''}">${m.a.name}</span> vs <span class="${bW ? 'w' : ''}">${m.b.name}</span></span>
-          <span class="sc">${m.scoreStr || '—'}</span>
+    const renderCard = (m, isFinal = false) => {
+      if (!m) {
+        return `<div class="br-match${isFinal ? ' final-card' : ''}">
+          <div class="br-row"><span class="flag" style="opacity:.25"></span><span class="nm" style="color:#64748b">TBD</span><span class="br-sc">—</span></div>
+          <div class="br-row"><span class="flag" style="opacity:.25"></span><span class="nm" style="color:#64748b">TBD</span><span class="br-sc">—</span></div>
         </div>`;
-      }).join('');
-    }).join('');
+      }
+      const mine = m.a.isPlayer || m.b.isPlayer;
+      const aW = m.winnerId === m.a.id;
+      const bW = m.winnerId === m.b.id;
+      const ca = getCountryInfo(m.a.country);
+      const cb = getCountryInfo(m.b.country);
+      const scParts = m.scoreStr ? m.scoreStr.split('·')[0].split('–').map((s) => s.trim()) : ['', ''];
+      return `<div class="br-match${mine ? ' mine' : ''}${isFinal ? ' final-card' : ''}">
+        <div class="br-row${aW ? ' win' : ''}${m.a.isPlayer ? ' me' : ''}"><span class="flag">${ca.flag}</span><span class="nm">${m.a.name}</span><span class="br-sc">${scParts[0] || (aW ? 'W' : '—')}</span></div>
+        <div class="br-row${bW ? ' win' : ''}${m.b.isPlayer ? ' me' : ''}"><span class="flag">${cb.flag}</span><span class="nm">${m.b.name}</span><span class="br-sc">${scParts[1] || (bW ? 'W' : '—')}</span></div>
+      </div>`;
+    };
+    const qf = t.rounds[0]?.matches || [];
+    const sf = t.rounds[1]?.matches || [];
+    const fn = t.rounds[2]?.matches?.[0] || null;
+    const champName = t.status === 'champion' ? t.player.name : (t.status === 'eliminated' && t.championId ? (BOT_ROSTER[t.championId]?.name || '') : '');
+    dom.tournBoard.innerHTML = `
+      <div class="bracket-grid">
+        <div class="br-col"><div class="br-col-head">Tứ kết (8)</div><div class="br-col-list">${[0,1,2,3].map((i) => renderCard(qf[i])).join('')}</div></div>
+        <div class="br-col"><div class="br-col-head">Bán kết (4)</div><div class="br-col-list">${[0,1].map((i) => renderCard(sf[i])).join('')}</div></div>
+        <div class="br-col final"><div class="br-col-head">Chung kết</div><div class="br-col-list">${renderCard(fn, true)}<div class="br-trophy-box"><span>🏆</span><b>${champName || 'NHÀ VÔ ĐỊCH'}</b></div></div></div>
+      </div>`;
   } else if (t.mode === 'worldtour') {
     const tbl = `<table class="tr-table"><thead><tr><th>Tay vợt</th><th>T</th><th>W-L</th><th>HS</th><th>Đ</th></tr></thead><tbody>` +
-      t.standings.map((s) => `<tr class="${s.isPlayer ? 'me' : ''}"><td>${s.name}</td><td>${s.played}</td><td>${s.won}-${s.lost}</td><td>${s.diff >= 0 ? `+${s.diff}` : s.diff}</td><td><b>${s.pts}</b></td></tr>`).join('') +
+      t.standings.map((s) => `<tr class="${s.isPlayer ? 'me' : ''}"><td><span class="flag" style="width:18px;height:12px;vertical-align:middle;margin-right:6px">${getCountryInfo(s.country).flag}</span>${s.name}</td><td>${s.played}</td><td>${s.won}-${s.lost}</td><td>${s.diff >= 0 ? `+${s.diff}` : s.diff}</td><td><b>${s.pts}</b></td></tr>`).join('') +
       `</tbody></table>`;
     const fin = t.finalMatch
       ? `<div class="tr-round-lbl">Chung kết World Tour</div><div class="tr-match mine"><span>${t.finalMatch.a.name} vs ${t.finalMatch.b.name}</span><span class="sc">${t.finalMatch.scoreStr || 'Sắp đấu'}</span></div>`
       : '';
     const nextFix = t.fixtures.filter((f) => f.a.isPlayer || f.b.isPlayer).map((f) => {
       const opp = f.a.isPlayer ? f.b : f.a;
-      return `<div class="tr-match mine"><span>Lượt ${f.round}: vs ${opp.name}</span><span class="sc">${f.scoreStr || 'Chưa đấu'}</span></div>`;
+      return `<div class="tr-match mine"><span>Lượt ${f.round}: <span class="flag" style="width:18px;height:12px;vertical-align:middle;margin:0 4px">${getCountryInfo(opp.country).flag}</span>${opp.name}</span><span class="sc">${f.scoreStr || 'Chưa đấu'}</span></div>`;
     }).join('');
     dom.tournBoard.innerHTML = tbl + fin + `<div class="tr-round-lbl">Lịch của bạn</div>` + nextFix;
   } else {
     dom.tournBoard.innerHTML = `<div class="tr-ladder">` + t.stages.map((st, idx) => {
       const cls = st.cleared ? 'ok' : (t.status === 'active' && idx === t.stageIdx ? 'cur' : '');
+      const bc = getCountryInfo(st.bot.country);
       return `<div class="tr-stage ${cls}">
         <span class="tr-stage-num">${st.title}</span>
-        <span>${st.bot.name} <small style="color:#94a3b8">(${st.diff})</small></span>
+        <span><span class="flag" style="width:18px;height:12px;vertical-align:middle;margin-right:6px">${bc.flag}</span>${st.bot.name} <small style="color:#94a3b8">(${st.diff})</small></span>
         <span class="tr-stage-rw">+${st.reward}</span>
         <span class="sc">${st.cleared ? '✓' : (st.scoreStr || '—')}</span>
       </div>`;
@@ -1463,12 +1573,21 @@ function renderShopInspector(item, type) {
   }
 }
 
-function renderShop(tab = shopTab, filter = shopFilter) {
+const SHOP_BRANDS = [
+  { id: 'all', lbl: 'Mọi hãng' },
+  { id: 'Yonex', lbl: 'Yonex' },
+  { id: 'Victor', lbl: 'Victor' },
+  { id: 'Li-Ning', lbl: 'Li-Ning' },
+];
+
+function renderShop(tab = shopTab, filter = shopFilter, brand = shopBrand) {
   if (tab !== shopTab) {
     shopFilter = 'all';
+    shopBrand = 'all';
     selectedShopId = null;
   } else {
     shopFilter = filter || 'all';
+    shopBrand = brand || 'all';
   }
   shopTab = tab === 'shoe' ? 'shoe' : 'racket';
   document.querySelectorAll('.shop-tab').forEach((b) => b.classList.toggle('on', b.dataset.shopTab === shopTab));
@@ -1480,13 +1599,27 @@ function renderShop(tab = shopTab, filter = shopFilter) {
     dom.shopFilters.querySelectorAll('[data-sfilter]').forEach((b) => {
       b.addEventListener('click', () => {
         Sound.init(); Sound.play('click');
-        renderShop(shopTab, b.dataset.sfilter || 'all');
+        renderShop(shopTab, b.dataset.sfilter || 'all', shopBrand);
+      });
+    });
+  }
+
+  if (dom.shopBrandFilters) {
+    dom.shopBrandFilters.innerHTML = SHOP_BRANDS.map((br) => `<button type="button" class="shop-filter${shopBrand === br.id ? ' on' : ''}" data-sbrand="${br.id}">${br.lbl}</button>`).join('');
+    dom.shopBrandFilters.querySelectorAll('[data-sbrand]').forEach((b) => {
+      b.addEventListener('click', () => {
+        Sound.init(); Sound.play('click');
+        renderShop(shopTab, shopFilter, b.dataset.sbrand || 'all');
       });
     });
   }
 
   const fullList = shopTab === 'shoe' ? SHOES : RACKETS;
-  const list = shopFilter === 'all' ? fullList : fullList.filter((it) => it.vfx === shopFilter);
+  const list = fullList.filter((it) => {
+    const okVfx = shopFilter === 'all' || it.vfx === shopFilter;
+    const okBrand = shopBrand === 'all' || String(it.brand || '').toLowerCase() === shopBrand.toLowerCase();
+    return okVfx && okBrand;
+  });
   const ownedList = shopTab === 'shoe' ? (game.settings.ownedShoes || STARTER_OWNED_SHOES) : (game.settings.ownedRackets || STARTER_OWNED_RACKETS);
   const equippedId = shopTab === 'shoe' ? game.settings.shoeId : game.settings.racketId;
   if (!selectedShopId || !list.some((it) => it.id === selectedShopId)) {
@@ -2163,6 +2296,57 @@ function clearInput() {
   hudCache.powerVis = false;
 }
 
+function renderIntervalModal(g, reason = g?.intervalReason || 'midgame') {
+  if (!dom.intervalModal || !g) return;
+  const isBetween = reason === 'between_games';
+  if (dom.intervalBadge) dom.intervalBadge.textContent = isBetween ? `HẾT VÁN ${Math.max(1, g.gameNo - 1)}` : 'GIỮA HIỆP';
+  if (dom.intervalTitle) dom.intervalTitle.textContent = isBetween ? 'Nghỉ giữa ván & Đổi vợt' : 'Đổi vợt & Hồi sức';
+  if (dom.intervalSub) {
+    dom.intervalSub.textContent = isBetween
+      ? `Hồi 100% thể lực · Tỉ số ván ${g.games[0]} – ${g.games[1]} · Đổi nhanh vợt cho ván ${g.gameNo}`
+      : 'Hồi +18 thể lực · Chọn nhanh cây vợt đang sở hữu (giữ nguyên tỉ số)';
+  }
+  if (dom.intervalScore) {
+    dom.intervalScore.textContent = isBetween ? `${g.games[0]} – ${g.games[1]}` : `${g.score[0]} – ${g.score[1]}`;
+  }
+  if (!dom.intervalRackets) return;
+  const owned = g.settings.ownedRackets || STARTER_OWNED_RACKETS;
+  const eqId = g.players[0]?.racketId || g.settings.racketId;
+  const rackets = RACKETS.filter((r) => owned.includes(r.id));
+  dom.intervalRackets.innerHTML = rackets.map((r) => {
+    const on = r.id === eqId;
+    const deltas = Object.entries(r.stats || {}).map(([k, v]) => {
+      const sign = v >= 0 ? '+' : '';
+      return `<span class="delta-chip ${v >= 0 ? 'pos' : 'neg'}">${sign}${v} ${STAT_SHORT_LABEL[k] || k}</span>`;
+    }).join('');
+    return `
+      <button type="button" class="ir-card${on ? ' on' : ''}" data-ir-racket="${r.id}">
+        <img src="${r.img}" alt="${shortGearName(r.name)}">
+        <b>${shortGearName(r.name)}</b>
+        <div class="shop-deltas">${deltas}</div>
+        <small style="color:${on ? '#53f2a3' : '#94a3b8'};font-weight:800;font-size:10.5px">${on ? 'Đang cầm ✓' : 'Bấm để đổi'}</small>
+      </button>`;
+  }).join('');
+  dom.intervalRackets.querySelectorAll('[data-ir-racket]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      Sound.init(); Sound.play('click');
+      const id = btn.dataset.irRacket;
+      if (g.swapRacketMidMatch(id)) renderIntervalModal(g, reason);
+    });
+  });
+}
+
+function openIntervalModal(g, reason) {
+  if (!dom.intervalModal) return;
+  clearInput();
+  renderIntervalModal(g, reason);
+  dom.intervalModal.classList.remove('hidden');
+}
+
+function closeIntervalModal() {
+  if (dom.intervalModal) dom.intervalModal.classList.add('hidden');
+}
+
 function startMatch() {
   Sound.init();
   Sound.play('click');
@@ -2170,6 +2354,7 @@ function startMatch() {
   Commentary.stop();
   hideToast();
   clearInput();
+  closeIntervalModal();
   if (game.online.active) online.leaveRoom();
   game.settings.playerName = dom.inpName.value.trim() || 'Trần Minh Khoa';
   saveSettings();
@@ -2202,6 +2387,7 @@ function startTrainingMatch(drillId = selectedDrillId) {
   hideToast();
   hideScoutCard();
   clearInput();
+  closeIntervalModal();
   if (game.online.active) online.leaveRoom();
   selectedDrillId = TRAIN_DRILL_MAP[drillId] ? drillId : 'smash';
   game.settings.playerName = dom.inpName.value.trim() || 'Trần Minh Khoa';
@@ -2234,6 +2420,7 @@ function startOnlineGame(msg) {
   Sound.play('whistle');
   hideToast();
   clearInput();
+  closeIntervalModal();
   lastScores = [0, 0];
   game.paused = false;
   resetShotSpeedWidget();
@@ -2275,6 +2462,7 @@ function goMenu() {
   hideScoutCard();
   hideVsBanner();
   closeStatsModal();
+  closeIntervalModal();
   clearInput();
   if (game.online.active) online.leaveRoom();
   inTournamentMatch = false;
@@ -2410,6 +2598,12 @@ dom.btnAgain.addEventListener('click', () => {
 });
 dom.btnPause.addEventListener('click', togglePause);
 dom.btnResume.addEventListener('click', togglePause);
+if (dom.btnIntervalResume) {
+  dom.btnIntervalResume.addEventListener('click', () => {
+    Sound.init(); Sound.play('click');
+    game.resumeFromInterval();
+  });
+}
 dom.btnMenu.addEventListener('click', goMenu);
 dom.btnOverMenu.addEventListener('click', goMenu);
 dom.btnCamera.addEventListener('click', cycleCamera);
@@ -2634,6 +2828,7 @@ window.addEventListener('keydown', (e) => {
 
   if (e.code === 'KeyP' || e.code === 'Escape') {
     if (!introDone) finishIntro();
+    else if (game.intervalActive) game.resumeFromInterval();
     else if (dom.vsBanner && !dom.vsBanner.classList.contains('hidden')) hideVsBanner();
     else if (!dom.statsModal.classList.contains('hidden')) closeStatsModal();
     else if (!dom.scoutCard.classList.contains('hidden')) hideScoutCard();
@@ -2645,6 +2840,7 @@ window.addEventListener('keydown', (e) => {
     return;
   }
   if (!introDone && e.code === 'Space') { finishIntro(); return; }
+  if (game.intervalActive && e.code === 'Space') { Sound.init(); Sound.play('click'); game.resumeFromInterval(); return; }
   if (dom.vsBanner && !dom.vsBanner.classList.contains('hidden') && e.code === 'Space') { hideVsBanner(); return; }
   if (game.replaying && e.code === 'Space') { game.stopReplay(); return; }
   if (game.cutscene && e.code === 'Space') { game.skipCutscene(); return; }
