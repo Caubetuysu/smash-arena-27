@@ -1,11 +1,11 @@
 'use strict';
-import { PH, clamp } from './physics.js?v=33';
-import { Game3D, SPEEDS, getContextualShots, TRAIN_DRILLS, TRAIN_DRILL_MAP } from './game.js?v=33';
-import { Renderer3D, ARENA_THEMES } from './render3d.js?v=33';
-import { Sound } from './audio.js?v=33';
-import { Commentary } from './commentary.js?v=33';
-import { BOT_LIST, BOT_ROSTER, DIFF_TIERS } from './ai.js?v=33';
-import { OnlineClient, defaultWsUrl, isStaticHost } from './net.js?v=33';
+import { PH, clamp } from './physics.js?v=34';
+import { Game3D, SPEEDS, getContextualShots, TRAIN_DRILLS, TRAIN_DRILL_MAP } from './game.js?v=34';
+import { Renderer3D, ARENA_THEMES } from './render3d.js?v=34';
+import { Sound } from './audio.js?v=34';
+import { Commentary } from './commentary.js?v=34';
+import { BOT_LIST, BOT_ROSTER, DIFF_TIERS } from './ai.js?v=34';
+import { OnlineClient, defaultWsUrl, isStaticHost } from './net.js?v=34';
 import {
   COUNTRIES,
   getCountryInfo,
@@ -24,7 +24,7 @@ import {
   summarizeProfile,
   computeRealisticMetrics,
   renderRadarSVG,
-} from './stats.js?v=33';
+} from './stats.js?v=34';
 import {
   RACKETS,
   SHOES,
@@ -35,19 +35,19 @@ import {
   getRacket,
   getShoe,
   hexIntToCss,
-} from './equipment.js?v=33';
+} from './equipment.js?v=34';
 import {
   TOURNAMENT_MODES,
   createTournament,
   getNextPlayerMatch,
   recordPlayerMatchResult,
   getTournamentSummary,
-} from './tournament.js?v=33';
+} from './tournament.js?v=34';
 import {
   SHOT_CAT_META,
   analyzeOpponentStyle,
   renderShotMapSVG,
-} from './analysis.js?v=33';
+} from './analysis.js?v=34';
 
 /* ============================================================
    Smash Arena 27 — Controller tối ưu FPS (dirty-checked HUD)
@@ -361,6 +361,7 @@ let vsTimer = null;
 const TOURN_STORAGE_KEY = 'smash_arena_27_tournament_v1';
 let activeTourn = null;
 let tournDraftMode = 'knockout';
+let wtGroupTab = 'A';
 let tournDraftDiff = 'normal';
 let tournDraftPoints = 11;
 let tournDraftGames = 1;
@@ -1290,7 +1291,7 @@ function renderSetPreview(tab = activeSetTab) {
       <svg viewBox="0 0 180 112" width="176" height="110" fill="none">
         <circle cx="90" cy="48" r="28" fill="rgba(83,242,163,.12)" stroke="#53f2a3" stroke-width="2"/>
         <path d="M78 48l8 8 18-18" stroke="#53f2a3" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>
-        <text x="90" y="96" text-anchor="middle" fill="#7dd3fc" font-size="11" font-weight="800">SMASH ARENA 27 · v33</text>
+        <text x="90" y="96" text-anchor="middle" fill="#7dd3fc" font-size="11" font-weight="800">SMASH ARENA 27 · v34</text>
       </svg>
       <b>HỒ SƠ &amp; LƯU TRỮ</b>
       <p>Cài đặt, sân thi đấu, Vợt/Giày, PT Coin và tiến độ Giải đấu được lưu tự động.</p>`;
@@ -1374,30 +1375,72 @@ function renderTournamentView(forceCreate = false) {
         <div class="br-row${bW ? ' win' : ''}${m.b.isPlayer ? ' me' : ''}"><span class="flag">${cb.flag}</span><span class="nm">${m.b.name}</span><span class="br-sc">${scParts[1] || (bW ? 'W' : '—')}</span></div>
       </div>`;
     };
-    const qf = t.rounds[0]?.matches || [];
-    const sf = t.rounds[1]?.matches || [];
-    const fn = t.rounds[2]?.matches?.[0] || null;
+    const rounds = Array.isArray(t.rounds) ? t.rounds : [];
+    const totalRds = rounds.length;
+    const isFour = totalRds >= 4;
     const champName = t.status === 'champion' ? t.player.name : (t.status === 'eliminated' && t.championId ? (BOT_ROSTER[t.championId]?.name || '') : '');
-    dom.tournBoard.innerHTML = `
-      <div class="bracket-grid">
-        <div class="br-col"><div class="br-col-head">Tứ kết (8)</div><div class="br-col-list">${[0,1,2,3].map((i) => renderCard(qf[i])).join('')}</div></div>
-        <div class="br-col"><div class="br-col-head">Bán kết (4)</div><div class="br-col-list">${[0,1].map((i) => renderCard(sf[i])).join('')}</div></div>
-        <div class="br-col final"><div class="br-col-head">Chung kết</div><div class="br-col-list">${renderCard(fn, true)}<div class="br-trophy-box"><span>🏆</span><b>${champName || 'NHÀ VÔ ĐỊCH'}</b></div></div></div>
-      </div>`;
+    const colsHtml = rounds.map((rd, rIdx) => {
+      const isFinal = rIdx === totalRds - 1;
+      const expected = 1 << (totalRds - 1 - rIdx);
+      const list = rd.matches || [];
+      const label = isFinal ? 'Chung kết' : `${rd.name} (${expected * 2})`;
+      const cards = Array.from({ length: expected }, (_, i) => renderCard(list[i], isFinal)).join('');
+      const trophy = isFinal ? `<div class="br-trophy-box"><span>🏆</span><b>${champName || 'NHÀ VÔ ĐỊCH'}</b></div>` : '';
+      return `<div class="br-col${isFinal ? ' final' : ''}"><div class="br-col-head">${label}</div><div class="br-col-list">${cards}${trophy}</div></div>`;
+    }).join('');
+    dom.tournBoard.innerHTML = `<div class="bracket-grid${isFour ? ' cols-4' : ''}">${colsHtml}</div>`;
   } else if (t.mode === 'worldtour') {
-    const tbl = `<table class="tr-table"><thead><tr><th>Tay vợt</th><th>T</th><th>W-L</th><th>HS</th><th>Đ</th></tr></thead><tbody>` +
-      t.standings.map((s) => `<tr class="${s.isPlayer ? 'me' : ''}"><td><span class="flag" style="width:18px;height:12px;vertical-align:middle;margin-right:6px">${getCountryInfo(s.country).flag}</span>${s.name}</td><td>${s.played}</td><td>${s.won}-${s.lost}</td><td>${s.diff >= 0 ? `+${s.diff}` : s.diff}</td><td><b>${s.pts}</b></td></tr>`).join('') +
-      `</tbody></table>`;
-    const fin = t.finalMatch
-      ? `<div class="tr-round-lbl">Chung kết World Tour</div><div class="tr-match mine"><span>${t.finalMatch.a.name} vs ${t.finalMatch.b.name}</span><span class="sc">${t.finalMatch.scoreStr || 'Sắp đấu'}</span></div>`
+    const hasB = Array.isArray(t.standingsB) && Array.isArray(t.fixturesB);
+    const activeTab = hasB ? wtGroupTab : 'A';
+    const tabsHtml = hasB
+      ? `<div class="wt-tabs">
+          <button type="button" class="wt-tab${activeTab === 'A' ? ' on' : ''}" data-wt-tab="A">Bảng A (Bạn)</button>
+          <button type="button" class="wt-tab${activeTab === 'B' ? ' on' : ''}" data-wt-tab="B">Bảng B</button>
+        </div>`
       : '';
-    const nextFix = t.fixtures.filter((f) => f.a.isPlayer || f.b.isPlayer).map((f) => {
+    const rows = activeTab === 'B' && hasB ? t.standingsB : t.standings;
+    const tbl = `<table class="tr-table"><thead><tr><th>Tay vợt</th><th>T</th><th>W-L</th><th>HS</th><th>Đ</th></tr></thead><tbody>` +
+      rows.map((s, idx) => {
+        const q = idx < 2 ? '<span class="tr-q-badge">Q</span>' : '';
+        return `<tr class="${s.isPlayer ? 'me' : ''}"><td><span class="flag" style="width:18px;height:12px;vertical-align:middle;margin-right:6px">${getCountryInfo(s.country).flag}</span>${s.name}${q}</td><td>${s.played}</td><td>${s.won}-${s.lost}</td><td>${s.diff >= 0 ? `+${s.diff}` : s.diff}</td><td><b>${s.pts}</b></td></tr>`;
+      }).join('') +
+      `</tbody></table>`;
+
+    let koHtml = '';
+    if (Array.isArray(t.semiMatches) && t.semiMatches.length) {
+      koHtml += `<div class="tr-round-lbl">Bán kết World Tour (Top 2 mỗi bảng)</div><div class="wt-ko-grid">` +
+        t.semiMatches.map((m) => {
+          const mine = m.a.isPlayer || m.b.isPlayer;
+          return `<div class="tr-match${mine ? ' mine' : ''}"><span>${m.a.name} vs ${m.b.name}</span><span class="sc">${m.scoreStr || 'Sắp đấu'}</span></div>`;
+        }).join('') + `</div>`;
+    }
+    if (t.finalMatch) {
+      koHtml += `<div class="tr-round-lbl">Chung kết World Tour</div><div class="tr-match mine"><span>${t.finalMatch.a.name} vs ${t.finalMatch.b.name}</span><span class="sc">${t.finalMatch.scoreStr || 'Sắp đấu'}</span></div>`;
+    }
+
+    const fixList = activeTab === 'B' && hasB
+      ? t.fixturesB
+      : t.fixtures.filter((f) => f.a.isPlayer || f.b.isPlayer);
+    const fixHead = activeTab === 'B' && hasB ? 'Lịch đấu Bảng B' : 'Lịch của bạn';
+    const nextFix = fixList.map((f) => {
+      if (activeTab === 'B' && hasB) {
+        return `<div class="tr-match"><span>Lượt ${f.round}: <span class="flag" style="width:16px;height:11px;vertical-align:middle;margin:0 4px">${getCountryInfo(f.a.country).flag}</span>${f.a.name} vs ${f.b.name}</span><span class="sc">${f.scoreStr || 'Chờ lượt'}</span></div>`;
+      }
       const opp = f.a.isPlayer ? f.b : f.a;
       return `<div class="tr-match mine"><span>Lượt ${f.round}: <span class="flag" style="width:18px;height:12px;vertical-align:middle;margin:0 4px">${getCountryInfo(opp.country).flag}</span>${opp.name}</span><span class="sc">${f.scoreStr || 'Chưa đấu'}</span></div>`;
     }).join('');
-    dom.tournBoard.innerHTML = tbl + fin + `<div class="tr-round-lbl">Lịch của bạn</div>` + nextFix;
+    dom.tournBoard.innerHTML = tabsHtml + tbl + koHtml + `<div class="tr-round-lbl">${fixHead}</div>` + nextFix;
+    dom.tournBoard.querySelectorAll('[data-wt-tab]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        Sound.init(); Sound.play('click');
+        wtGroupTab = btn.dataset.wtTab || 'A';
+        renderTournamentView(false);
+      });
+    });
   } else {
-    dom.tournBoard.innerHTML = `<div class="tr-ladder">` + t.stages.map((st, idx) => {
+    const clearedCnt = t.stages.filter((s) => s.cleared).length;
+    const head = `<div class="tr-ladder-head"><span>LEO THÁP GRAND SLAM</span><b>Tiến độ: ${clearedCnt}/${t.stages.length} tầng</b></div>`;
+    dom.tournBoard.innerHTML = head + `<div class="tr-ladder">` + t.stages.map((st, idx) => {
       const cls = st.cleared ? 'ok' : (t.status === 'active' && idx === t.stageIdx ? 'cur' : '');
       const bc = getCountryInfo(st.bot.country);
       return `<div class="tr-stage ${cls}">
