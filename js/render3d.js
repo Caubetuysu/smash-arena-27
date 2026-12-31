@@ -1,8 +1,8 @@
 'use strict';
 import * as THREE from '../vendor/three/three.module.js';
-import { PH, clamp, lerp } from './physics.js?v=34';
-import { getCountryCode3 } from './stats.js?v=34';
-import { getRacket, getShoe } from './equipment.js?v=34';
+import { PH, clamp, lerp } from './physics.js?v=35';
+import { getCountryCode3 } from './stats.js?v=35';
+import { getRacket, getShoe } from './equipment.js?v=35';
 
 /* ============================================================
    Bộ dựng 3D Three.js: Nhà thi đấu chuẩn BWF — PHUOC THANH OPEN / PT NEX
@@ -199,9 +199,183 @@ export const ARENA_THEMES = {
     sbTitle: 'WORLD TOUR FINALS',
     sbTag: 'FINALS',
   },
+  regional: {
+    id: 'regional',
+    name: 'Regional Open',
+    sub: 'Giải Khu vực · Cobalt Blue',
+    titleTop: 'REGIONAL CHAMPIONSHIPS 2027',
+    titleMain: 'REGIONAL OPEN',
+    titleSub: 'CONTINENTAL TOUR · SUPER 300',
+    apronMain: '#134e70',
+    apronSide: '#0f3d59',
+    courtTop: '#16618a',
+    courtMid: '#1f7ba8',
+    courtSideTop: '#124e70',
+    courtSideMid: '#19668c',
+    spotGlow: 'rgba(125, 211, 252, 0.16)',
+    endLogo: 'REGIONAL OPEN',
+    endSide: 'TOUR 2027',
+    floorBase: '#0b2238',
+    floorGlow: 'rgba(14, 165, 233, 0.28)',
+    floorMid: 'rgba(12, 74, 110, 0.22)',
+    floorEdge: 'rgba(4, 12, 24, 0.72)',
+    woodFloor: false,
+    bgHex: 0x071524,
+    fogHex: 0x091a2d,
+    hallBackHex: 0x0d2238,
+    tierHex: 0x132033,
+    backdropTop: '#0b2747',
+    backdropMid: '#134e7c',
+    backdropBot: '#071b30',
+    accentCss: '#7dd3fc',
+    accentHex: 0x38bdf8,
+    hemiSky: 0xf0f9ff,
+    hemiGnd: 0x0f2940,
+    keyHex: 0xffffff,
+    fillHex: 0xbae6fd,
+    rimHex: 0x53f2a3,
+    lampHex: 0xf0f9ff,
+    coneHex: 0x7dd3fc,
+    sbHeader: '#0c3554',
+    sbTitle: 'REGIONAL OPEN 2027',
+    sbTag: 'REG',
+  },
+  seagames: {
+    id: 'seagames',
+    name: 'SEA Games',
+    sub: 'Đông Nam Á · Crimson/Gold',
+    titleTop: '34TH SOUTHEAST ASIAN GAMES',
+    titleMain: 'SEA GAMES 2027',
+    titleSub: 'ASEAN CHAMPIONS · GOLD MEDAL COURT',
+    apronMain: '#0a5e48',
+    apronSide: '#084b3a',
+    courtTop: '#0c7358',
+    courtMid: '#11916f',
+    courtSideTop: '#0a5c46',
+    courtSideMid: '#0e7459',
+    spotGlow: 'rgba(253, 224, 71, 0.16)',
+    endLogo: 'SEA GAMES',
+    endSide: 'ASEAN 2027',
+    floorBase: '#6b111c',
+    floorGlow: 'rgba(234, 179, 8, 0.30)',
+    floorMid: 'rgba(153, 27, 27, 0.24)',
+    floorEdge: 'rgba(30, 4, 10, 0.72)',
+    woodFloor: false,
+    bgHex: 0x17080d,
+    fogHex: 0x1b0910,
+    hallBackHex: 0x240c14,
+    tierHex: 0x1f1722,
+    backdropTop: '#570d16',
+    backdropMid: '#991b1b',
+    backdropBot: '#38070d',
+    accentCss: '#fde047',
+    accentHex: 0xfacc15,
+    hemiSky: 0xfffbeb,
+    hemiGnd: 0x450a14,
+    keyHex: 0xfffef5,
+    fillHex: 0xfef08a,
+    rimHex: 0xfb7185,
+    lampHex: 0xfffbeb,
+    coneHex: 0xfde047,
+    sbHeader: '#4c1019',
+    sbTitle: 'SEA GAMES 2027',
+    sbTag: 'SEA',
+  },
+  olympic: {
+    id: 'olympic',
+    name: 'Olympic Games',
+    sub: 'Royal Purple · Gold Medal',
+    titleTop: 'SUMMER OLYMPIC GAMES',
+    titleMain: 'OLYMPIC 2027',
+    titleSub: 'GOLD MEDAL CHAMPIONSHIP COURT',
+    apronMain: '#0d6b66',
+    apronSide: '#0a5450',
+    courtTop: '#10827c',
+    courtMid: '#159c95',
+    courtSideTop: '#0b6661',
+    courtSideMid: '#0e7d77',
+    spotGlow: 'rgba(216, 180, 254, 0.16)',
+    endLogo: 'OLYMPIC 2027',
+    endSide: 'GOLD MEDAL',
+    floorBase: '#2e1652',
+    floorGlow: 'rgba(168, 85, 247, 0.34)',
+    floorMid: 'rgba(88, 28, 135, 0.24)',
+    floorEdge: 'rgba(18, 6, 36, 0.78)',
+    woodFloor: false,
+    olympicRings: true,
+    bgHex: 0x0e081a,
+    fogHex: 0x120a21,
+    hallBackHex: 0x180e2b,
+    tierHex: 0x1b162e,
+    backdropTop: '#240f4a',
+    backdropMid: '#4c1d95',
+    backdropBot: '#180933',
+    accentCss: '#fde047',
+    accentHex: 0xfacc15,
+    hemiSky: 0xf5f3ff,
+    hemiGnd: 0x2e1065,
+    keyHex: 0xffffff,
+    fillHex: 0xe9d5ff,
+    rimHex: 0xfde047,
+    lampHex: 0xfaf5ff,
+    coneHex: 0xd8b4fe,
+    sbHeader: '#2e1065',
+    sbTitle: 'OLYMPIC GAMES',
+    sbTag: 'OLY',
+  },
+  worlds: {
+    id: 'worlds',
+    name: 'World Champs',
+    sub: 'Vô địch Thế giới · Burgundy',
+    titleTop: 'BWF WORLD CHAMPIONSHIPS',
+    titleMain: 'WORLDS 2027',
+    titleSub: 'SUPREME CROWN · GOLD ARENA',
+    apronMain: '#0b5c4d',
+    apronSide: '#08473b',
+    courtTop: '#0d705e',
+    courtMid: '#138c76',
+    courtSideTop: '#095547',
+    courtSideMid: '#0d6b5a',
+    spotGlow: 'rgba(251, 191, 36, 0.16)',
+    endLogo: 'WORLD CHAMPS',
+    endSide: 'BWF 2027',
+    floorBase: '#330b14',
+    floorGlow: 'rgba(190, 18, 60, 0.30)',
+    floorMid: 'rgba(82, 16, 30, 0.24)',
+    floorEdge: 'rgba(8, 2, 6, 0.85)',
+    woodFloor: false,
+    bgHex: 0x0c0508,
+    fogHex: 0x10060a,
+    hallBackHex: 0x18090f,
+    tierHex: 0x171217,
+    backdropTop: '#1c060c',
+    backdropMid: '#4c0d1f',
+    backdropBot: '#120408',
+    accentCss: '#fbbf24',
+    accentHex: 0xfbbf24,
+    hemiSky: 0xfff8f0,
+    hemiGnd: 0x2a0810,
+    keyHex: 0xfffbeb,
+    fillHex: 0xfecdd3,
+    rimHex: 0xfbbf24,
+    lampHex: 0xfffbeb,
+    coneHex: 0xfde68a,
+    sbHeader: '#3b0a18',
+    sbTitle: 'WORLD CHAMPS 2027',
+    sbTag: 'WC27',
+  },
 };
 
-export const ARENA_LIST = [ARENA_THEMES.ptnex, ARENA_THEMES.allengland, ARENA_THEMES.tokyo, ARENA_THEMES.wtf];
+export const ARENA_LIST = [
+  ARENA_THEMES.ptnex,
+  ARENA_THEMES.allengland,
+  ARENA_THEMES.tokyo,
+  ARENA_THEMES.wtf,
+  ARENA_THEMES.regional,
+  ARENA_THEMES.seagames,
+  ARENA_THEMES.olympic,
+  ARENA_THEMES.worlds,
+];
 
 function drawArenaFloor(ctx, W, H, theme = ARENA_THEMES.ptnex) {
   if (theme.woodFloor) {
@@ -440,6 +614,28 @@ function drawBackdrop(ctx, W, H, theme = ARENA_THEMES.ptnex) {
   }
   ctx.fillStyle = theme.accentCss;
   ctx.fillRect(W * 0.36, H * 0.15, W * 0.28, H * 0.015);
+  if (theme.olympicRings) {
+    const cx = W / 2;
+    const cy = H * 0.215;
+    const r = Math.round(H * 0.048);
+    const gap = Math.round(r * 2.25);
+    const rings = [
+      [-gap, -r * 0.2, '#3b82f6'],
+      [0, -r * 0.2, '#f8fafc'],
+      [gap, -r * 0.2, '#ef4444'],
+      [-gap * 0.5, r * 0.72, '#facc15'],
+      [gap * 0.5, r * 0.72, '#22c55e'],
+    ];
+    ctx.save();
+    ctx.lineWidth = Math.max(3, Math.round(r * 0.22));
+    for (const [dx, dy, col] of rings) {
+      ctx.beginPath();
+      ctx.arc(cx + dx, cy + dy, r, 0, Math.PI * 2);
+      ctx.strokeStyle = col;
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
   ctx.fillStyle = 'rgba(255,255,255,0.92)';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';

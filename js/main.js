@@ -1,11 +1,11 @@
 'use strict';
-import { PH, clamp } from './physics.js?v=34';
-import { Game3D, SPEEDS, getContextualShots, TRAIN_DRILLS, TRAIN_DRILL_MAP } from './game.js?v=34';
-import { Renderer3D, ARENA_THEMES } from './render3d.js?v=34';
-import { Sound } from './audio.js?v=34';
-import { Commentary } from './commentary.js?v=34';
-import { BOT_LIST, BOT_ROSTER, DIFF_TIERS } from './ai.js?v=34';
-import { OnlineClient, defaultWsUrl, isStaticHost } from './net.js?v=34';
+import { PH, clamp } from './physics.js?v=35';
+import { Game3D, SPEEDS, getContextualShots, TRAIN_DRILLS, TRAIN_DRILL_MAP } from './game.js?v=35';
+import { Renderer3D, ARENA_THEMES } from './render3d.js?v=35';
+import { Sound } from './audio.js?v=35';
+import { Commentary } from './commentary.js?v=35';
+import { BOT_LIST, BOT_ROSTER, DIFF_TIERS } from './ai.js?v=35';
+import { OnlineClient, defaultWsUrl, isStaticHost } from './net.js?v=35';
 import {
   COUNTRIES,
   getCountryInfo,
@@ -24,7 +24,7 @@ import {
   summarizeProfile,
   computeRealisticMetrics,
   renderRadarSVG,
-} from './stats.js?v=34';
+} from './stats.js?v=35';
 import {
   RACKETS,
   SHOES,
@@ -35,19 +35,34 @@ import {
   getRacket,
   getShoe,
   hexIntToCss,
-} from './equipment.js?v=34';
+} from './equipment.js?v=35';
 import {
   TOURNAMENT_MODES,
+  TOURNAMENT_MODE_MAP,
+  REGIONS,
   createTournament,
   getNextPlayerMatch,
   recordPlayerMatchResult,
   getTournamentSummary,
-} from './tournament.js?v=34';
+} from './tournament.js?v=35';
 import {
   SHOT_CAT_META,
   analyzeOpponentStyle,
   renderShotMapSVG,
-} from './analysis.js?v=34';
+} from './analysis.js?v=35';
+import {
+  loadCareer,
+  saveCareer,
+  getRankTier,
+  recordBotMatch,
+  recordOnlineMatch,
+  recordTournamentAward,
+  buildGlobalLeaderboard,
+  buildOnlineLeaderboard,
+  exportCareerCode,
+  importCareerCode,
+} from './ranking.js?v=35';
+import { LockerRoom3D, PodiumScene3D } from './locker3d.js?v=35';
 
 /* ============================================================
    Smash Arena 27 — Controller tối ưu FPS (dirty-checked HUD)
@@ -305,6 +320,25 @@ const dom = {
   tournDiff: $('tournDiff'),
   tournPoints: $('tournPoints'),
   tournGames: $('tournGames'),
+  tournRegionWrap: $('tournRegionWrap'),
+  tournRegion: $('tournRegion'),
+  lockerCanvas: $('lockerCanvas'),
+  lockerCamBar: $('lockerCamBar'),
+  trophyVaultStrip: $('trophyVaultStrip'),
+  trophyCount: $('trophyCount'),
+  menuViewRanking: $('menuViewRanking'),
+  rankingTabs: $('rankingTabs'),
+  rankingHero: $('rankingHero'),
+  rankingBody: $('rankingBody'),
+  ceremonyModal: $('ceremonyModal'),
+  ceremonyBadge: $('ceremonyBadge'),
+  ceremonyTitle: $('ceremonyTitle'),
+  ceremonySub: $('ceremonySub'),
+  ceremonyPts: $('ceremonyPts'),
+  podiumCanvas: $('podiumCanvas'),
+  ceremonyPodiumBadges: $('ceremonyPodiumBadges'),
+  btnCeremonyVault: $('btnCeremonyVault'),
+  btnCeremonyClose: $('btnCeremonyClose'),
   btnCreateTourn: $('btnCreateTourn'),
   btnNewTourn: $('btnNewTourn'),
   btnResetTourn: $('btnResetTourn'),
@@ -361,7 +395,16 @@ let vsTimer = null;
 const TOURN_STORAGE_KEY = 'smash_arena_27_tournament_v1';
 let activeTourn = null;
 let tournDraftMode = 'knockout';
+let tournDraftRegion = 'SEA';
 let wtGroupTab = 'A';
+let career = null;
+let onlineRankList = [];
+let rankingTab = 'global';
+let lockerRoom = null;
+let podiumScene = null;
+let pendingCeremony = null;
+let pendingCeremonyPts = 0;
+let savedArenaBeforeTourn = null;
 let tournDraftDiff = 'normal';
 let tournDraftPoints = 11;
 let tournDraftGames = 1;
@@ -770,6 +813,7 @@ const online = new OnlineClient({
           : 'Đã kết nối máy chủ';
       dom.netStatus.textContent = regionLabel;
       dom.onlineError.textContent = '';
+      syncCareerToServer();
     } else if (state === 'connecting') {
       dom.netDot.classList.add('wait');
       dom.netStatus.textContent = info && info.includes('.onrender.com')
@@ -811,6 +855,10 @@ const online = new OnlineClient({
     dom.roomCodeText.textContent = 'QUEUE';
   },
   onLeft() { showLobbyIdle(); },
+  onLeaderboard(list) {
+    onlineRankList = Array.isArray(list) ? list : [];
+    if (dom.menuViewRanking && !dom.menuViewRanking.classList.contains('hidden')) renderRankingView();
+  },
   onMatchStart(msg) {
     lastOnlineMatchMeta = msg;
     startOnlineGame(msg);
@@ -1080,11 +1128,33 @@ const ui = {
     dom.overScores.textContent = g.gameScores.map((s) => `${s[0]} – ${s[1]}`).join(' · ');
     let tournBonus = 0;
     let tournNote = '';
+    let rankNote = '';
+    pendingCeremony = null;
+    pendingCeremonyPts = 0;
+    if (!career) career = loadCareer(g.settings.playerName, g.settings.playerCountry);
+    career.name = g.settings.playerName || career.name;
+    career.country = g.settings.playerCountry || career.country;
+
     if (inTournamentMatch && activeTourn && !g.online.active) {
       inTournamentMatch = false;
       const tr = recordPlayerMatchResult(activeTourn, youWon, dom.overScores.textContent);
       tournBonus = tr.bonusCoins || 0;
       if (tournBonus > 0) g.settings.coins = (g.settings.coins || 0) + tournBonus;
+      const mr = recordBotMatch(career, {
+        won: youWon,
+        diff: g.settings.diff,
+        botId: g.settings.botId,
+        botName: g.players[1]?.name || '',
+        scoreStr: dom.overScores.textContent,
+      });
+      let awardPts = 0;
+      if (tr.ceremony) {
+        const aw = recordTournamentAward(career, tr.ceremony);
+        awardPts = aw.ptsDelta || 0;
+        pendingCeremony = tr.ceremony;
+        pendingCeremonyPts = awardPts;
+      }
+      rankNote = ` · +${(mr.ptsDelta + awardPts).toLocaleString('en-US')} BWF`;
       if (tr.event === 'champion') {
         dom.overIcon.textContent = '👑';
         dom.overTitle.textContent = `Vô địch ${activeTourn.name}!`;
@@ -1096,13 +1166,34 @@ const ui = {
       }
       saveTournament();
       if (dom.btnOverTournament) dom.btnOverTournament.classList.remove('hidden');
+    } else if (g.online.active) {
+      const oppName = g.players[1 - localSide]?.name || 'Đối thủ Online';
+      const mr = recordOnlineMatch(career, { won: youWon, oppName, oppElo: 1000, scoreStr: dom.overScores.textContent });
+      const eSign = mr.eloDelta >= 0 ? `+${mr.eloDelta}` : String(mr.eloDelta);
+      rankNote = ` · +${mr.ptsDelta} BWF (${eSign} ELO)`;
+      if (dom.btnOverTournament) dom.btnOverTournament.classList.add('hidden');
+    } else if (!g.training?.active && !g.demo) {
+      const mr = recordBotMatch(career, {
+        won: youWon,
+        diff: g.settings.diff,
+        botId: g.settings.botId,
+        botName: g.players[1]?.name || '',
+        scoreStr: dom.overScores.textContent,
+      });
+      rankNote = ` · +${mr.ptsDelta} BWF${mr.capped ? ' (chống farm)' : ''}`;
+      if (dom.btnOverTournament) dom.btnOverTournament.classList.add('hidden');
     } else if (dom.btnOverTournament) {
       dom.btnOverTournament.classList.add('hidden');
     }
+    saveCareer(career);
+    syncCareerToServer();
     if (dom.overReward) {
       const rw = (g.lastMatchReward || 0) + tournBonus;
-      dom.overReward.textContent = `+${rw.toLocaleString('en-US')} PT Coin${tournNote} · Tổng: ${(g.settings.coins || 0).toLocaleString('en-US')}`;
-      dom.overReward.classList.toggle('hidden', rw <= 0);
+      dom.overReward.textContent = `+${rw.toLocaleString('en-US')} PT Coin${tournNote}${rankNote} · Tổng: ${(g.settings.coins || 0).toLocaleString('en-US')}`;
+      dom.overReward.classList.toggle('hidden', rw <= 0 && !rankNote);
+    }
+    if (pendingCeremony) {
+      setTimeout(() => { if (pendingCeremony) openCeremonyModal(pendingCeremony, pendingCeremonyPts); }, 650);
     }
     updateCoinUI();
     saveSettings();
@@ -1291,7 +1382,7 @@ function renderSetPreview(tab = activeSetTab) {
       <svg viewBox="0 0 180 112" width="176" height="110" fill="none">
         <circle cx="90" cy="48" r="28" fill="rgba(83,242,163,.12)" stroke="#53f2a3" stroke-width="2"/>
         <path d="M78 48l8 8 18-18" stroke="#53f2a3" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>
-        <text x="90" y="96" text-anchor="middle" fill="#7dd3fc" font-size="11" font-weight="800">SMASH ARENA 27 · v34</text>
+        <text x="90" y="96" text-anchor="middle" fill="#7dd3fc" font-size="11" font-weight="800">SMASH ARENA 27 · v35</text>
       </svg>
       <b>HỒ SƠ &amp; LƯU TRỮ</b>
       <p>Cài đặt, sân thi đấu, Vợt/Giày, PT Coin và tiến độ Giải đấu được lưu tự động.</p>`;
@@ -1329,11 +1420,21 @@ function renderTournModeGrid() {
       <span class="tm-ico">${m.icon}</span>
       <span class="tm-name">${m.short}</span>
       <span class="tm-desc">${m.desc}</span>
+      <span class="tm-tier">${m.tierTag || 'BWF'} · ${m.awardType === 'medal' ? 'HUY CHƯƠNG' : m.awardType === 'cup_and_medal' ? 'CÚP & HCV' : 'CÚP'}</span>
     </button>`).join('');
+  if (dom.tournRegionWrap) dom.tournRegionWrap.classList.toggle('hidden', tournDraftMode !== 'regional');
   dom.tournModeGrid.querySelectorAll('[data-tmode]').forEach((btn) => {
     btn.addEventListener('click', () => {
       Sound.init(); Sound.play('click');
       tournDraftMode = btn.dataset.tmode;
+      const modeDef = TOURNAMENT_MODE_MAP[tournDraftMode];
+      if (dom.inpTournName && modeDef) {
+        if (tournDraftMode === 'seagames') dom.inpTournName.value = 'SEA GAMES 2027 · ASEAN';
+        else if (tournDraftMode === 'olympic') dom.inpTournName.value = 'OLYMPIC GAMES 2027';
+        else if (tournDraftMode === 'worlds') dom.inpTournName.value = 'BWF WORLD CHAMPS 2027';
+        else if (tournDraftMode === 'regional') dom.inpTournName.value = `KHU VỰC ${REGIONS[tournDraftRegion]?.label?.toUpperCase() || 'ĐNÁ'}`;
+        else dom.inpTournName.value = 'PHUOC THANH OPEN 2027';
+      }
       renderTournModeGrid();
     });
   });
@@ -1356,7 +1457,7 @@ function renderTournamentView(forceCreate = false) {
     <div><b>${t.name}</b><small>${sum.modeLabel} · ${sum.nextLabel}</small></div>
     <span class="tourn-pill ${pillCls}">${pillTxt}</span>`;
 
-  if (t.mode === 'knockout') {
+  if (Array.isArray(t.rounds)) {
     const renderCard = (m, isFinal = false) => {
       if (!m) {
         return `<div class="br-match${isFinal ? ' final-card' : ''}">
@@ -1463,6 +1564,10 @@ function startTournamentMatch() {
   game.settings.diff = nxt.diff;
   game.settings.points = nxt.points;
   game.settings.games = nxt.games;
+  if (nxt.arena && ARENA_THEMES[nxt.arena]) {
+    if (savedArenaBeforeTourn === null) savedArenaBeforeTourn = game.settings.arena;
+    renderer.setArena(nxt.arena);
+  }
   inTournamentMatch = true;
   startMatch();
 }
@@ -1771,13 +1876,26 @@ function renderLoadout() {
 
   if (dom.loadoutRadar) {
     dom.loadoutRadar.innerHTML = renderRadarSVG(eff.total, base, {
-      size: 252,
+      size: 148,
       colorA: '#53f2a3',
       fillA: 'rgba(83,242,163,0.30)',
       colorB: '#38bdf8',
       fillB: 'rgba(56,189,248,0.14)',
     });
   }
+  const trophies = (career && Array.isArray(career.trophies)) ? career.trophies : [];
+  if (dom.trophyCount) dom.trophyCount.textContent = String(trophies.length);
+  if (dom.trophyVaultStrip) {
+    dom.trophyVaultStrip.innerHTML = trophies.length
+      ? trophies.slice(0, 18).map((aw) => {
+          const ico = aw.awardKind === 'medal'
+            ? (aw.tier === 'gold' ? '🥇' : aw.tier === 'silver' ? '🥈' : '🥉')
+            : (aw.tier === 'gold' ? '🏆' : aw.tier === 'silver' ? '🥈' : '🥉');
+          return `<span class="tv-chip ${aw.tier || 'gold'}" title="${aw.eventName}">${ico} ${aw.title} · ${aw.eventName}</span>`;
+        }).join('')
+      : '<span class="tv-empty">Chưa có danh hiệu. Vô địch hoặc lọt Top 3 Giải đấu để trưng bày Cúp / Huy chương tại tủ kính 3D!</span>';
+  }
+  syncLockerRoom();
   if (dom.loadoutBars) {
     dom.loadoutBars.innerHTML = STAT_KEYS.map((k) => {
       const b = base[k];
@@ -1805,6 +1923,177 @@ function renderLoadout() {
         </div>`;
     }).join('');
   }
+}
+
+// ---------------- v35: Sự nghiệp bền vững, Phòng 3D, BXH & Trao giải ----------------
+function syncCareerToServer() {
+  if (!career || !online.connected) return;
+  online.syncRank({
+    playerId: career.playerId,
+    name: career.name,
+    country: career.country,
+    rankPts: career.rankPts,
+    elo: career.elo,
+    trophies: (career.trophies || []).length,
+    wins: (career.botWins || 0) + (career.onlineWins || 0),
+    losses: (career.botLosses || 0) + (career.onlineLosses || 0),
+    onlineWins: career.onlineWins || 0,
+    onlineLosses: career.onlineLosses || 0,
+  });
+}
+
+async function fetchServerLeaderboard() {
+  try {
+    const wsUrl = (dom.inpWsUrl?.value?.trim() || defaultWsUrl());
+    const httpBase = wsUrl.replace(/^wss:/i, 'https:').replace(/^ws:/i, 'http:').replace(/\/ws\/?$/i, '');
+    const res = await fetch(`${httpBase}/api/leaderboard`, { cache: 'no-store' });
+    if (!res.ok) return;
+    const data = await res.json();
+    if (data && Array.isArray(data.list)) {
+      onlineRankList = data.list;
+      if (dom.menuViewRanking && !dom.menuViewRanking.classList.contains('hidden')) renderRankingView();
+    }
+  } catch (e) {}
+}
+
+function ensureLockerRoom() {
+  if (lockerRoom || !dom.lockerCanvas) return lockerRoom;
+  lockerRoom = new LockerRoom3D(dom.lockerCanvas);
+  return lockerRoom;
+}
+
+function syncLockerRoom() {
+  if (!lockerRoom || !lockerRoom.ok || !game) return;
+  lockerRoom.setData({
+    ownedRackets: game.settings.ownedRackets || STARTER_OWNED_RACKETS,
+    ownedShoes: game.settings.ownedShoes || STARTER_OWNED_SHOES,
+    racketId: game.settings.racketId,
+    shoeId: game.settings.shoeId,
+    trophies: (career && Array.isArray(career.trophies)) ? career.trophies : [],
+  });
+}
+
+function openCeremonyModal(ceremony, ptsDelta = 0) {
+  if (!dom.ceremonyModal || !ceremony) return;
+  const isMedal = ceremony.awardKind === 'medal';
+  if (dom.ceremonyBadge) dom.ceremonyBadge.textContent = isMedal ? 'TRAO HUY CHƯƠNG · BỤC VINH QUANG' : 'TRAO CÚP VÔ ĐỊCH · BỤC VINH QUANG';
+  if (dom.ceremonyTitle) dom.ceremonyTitle.textContent = ceremony.title || 'Vô địch';
+  if (dom.ceremonySub) dom.ceremonySub.textContent = ceremony.eventName || 'PHUOC THANH OPEN 2027';
+  if (dom.ceremonyPts) dom.ceremonyPts.textContent = `+${(ptsDelta || 0).toLocaleString('en-US')} BWF`;
+  if (dom.ceremonyPodiumBadges && Array.isArray(ceremony.podium)) {
+    const p1 = ceremony.podium[0] || { name: '—', country: 'VN' };
+    const p2 = ceremony.podium[1] || { name: '—', country: 'CN' };
+    const p3 = ceremony.podium[2] || { name: '—', country: 'JP' };
+    const card = (cls, medal, p) => {
+      const c = getCountryInfo(p.country);
+      return `<div class="pb-card ${cls}"><small>${medal}</small><b><span class="flag" style="width:16px;height:11px;vertical-align:middle;margin-right:4px">${c.flag}</span>${p.name}</b></div>`;
+    };
+    dom.ceremonyPodiumBadges.innerHTML = card('p2', '🥈 HẠNG 2', p2) + card('p1', '🥇 HẠNG 1', p1) + card('p3', '🥉 HẠNG 3', p3);
+  }
+  dom.ceremonyModal.classList.remove('hidden');
+  if (dom.podiumCanvas) {
+    if (!podiumScene) podiumScene = new PodiumScene3D(dom.podiumCanvas);
+    podiumScene.show(ceremony);
+  }
+}
+
+function closeCeremonyModal() {
+  if (dom.ceremonyModal) dom.ceremonyModal.classList.add('hidden');
+  if (podiumScene) podiumScene.stop();
+}
+
+function renderRankingView() {
+  if (!dom.rankingHero || !dom.rankingBody) return;
+  if (!career) career = loadCareer(game?.settings?.playerName, game?.settings?.playerCountry);
+  career.name = game?.settings?.playerName || career.name;
+  career.country = game?.settings?.playerCountry || career.country;
+
+  const globalRows = buildGlobalLeaderboard(career, onlineRankList);
+  const myGlobal = globalRows.find((r) => r.isMe) || { rank: globalRows.length, tier: getRankTier(career.rankPts) };
+  const myFlag = getCountryInfo(career.country).flag;
+  const totalW = (career.botWins || 0) + (career.onlineWins || 0);
+  const totalL = (career.botLosses || 0) + (career.onlineLosses || 0);
+
+  dom.rankingHero.innerHTML = `
+    <div class="rk-rank-num"><small>HẠNG TG</small>#${myGlobal.rank}</div>
+    <div class="rk-hero-meta">
+      <b><span class="flag" style="width:20px;height:13px;vertical-align:middle;margin-right:6px">${myFlag}</span>${career.name}</b>
+      <small style="color:${myGlobal.tier.color}">${myGlobal.tier.name} · Hồ sơ vĩnh viễn (không mất khi update)</small>
+    </div>
+    <div class="rk-hero-kpis">
+      <div class="rk-kpi"><small>Điểm BWF</small><b>${career.rankPts.toLocaleString('en-US')}</b></div>
+      <div class="rk-kpi"><small>ELO Online</small><b>${career.elo}</b></div>
+      <div class="rk-kpi"><small>W – L</small><b>${totalW} – ${totalL}</b></div>
+      <div class="rk-kpi"><small>Cúp/HC</small><b>${(career.trophies || []).length}</b></div>
+    </div>`;
+
+  if (dom.rankingTabs) {
+    dom.rankingTabs.querySelectorAll('[data-rktab]').forEach((b) => {
+      b.classList.toggle('on', b.dataset.rktab === rankingTab);
+    });
+  }
+
+  if (rankingTab === 'career') {
+    const code = exportCareerCode(career);
+    const histHtml = (career.history || []).length
+      ? career.history.slice(0, 12).map((h) => `
+          <tr>
+            <td>${h.kind === 'online' ? '🌐 Online' : h.kind === 'tourn' ? '🏆 Giải đấu' : '🤖 Bot'}</td>
+            <td>${h.opp || '—'}</td>
+            <td>${h.won ? '<b style="color:#53f2a3">Thắng</b>' : '<span style="color:#f87171">Thua</span>'}</td>
+            <td>${h.scoreStr || '—'}</td>
+            <td>+${h.ptsDelta || 0} BWF${h.eloDelta ? ` (${h.eloDelta > 0 ? '+' : ''}${h.eloDelta} ELO)` : ''}</td>
+          </tr>`).join('')
+      : '<tr><td colspan="5" style="text-align:center;color:#94a3b8;padding:18px">Chưa có trận đấu nào được ghi nhận.</td></tr>';
+    dom.rankingBody.innerHTML = `
+      <div class="career-backup-box">
+        <div class="owned-head">SAO LƯU &amp; KHÔI PHỤC HỒ SƠ (CHUYỂN MÁY / GIỮ VĨNH VIỄN)</div>
+        <textarea id="inpCareerCode" class="career-code-input" spellcheck="false">${code}</textarea>
+        <div style="display:flex;gap:8px;flex-wrap:wrap">
+          <button type="button" class="mini-btn" id="btnCopyCareer">📋 Sao chép mã sao lưu</button>
+          <button type="button" class="mini-btn" id="btnImportCareer">📥 Khôi phục từ mã</button>
+        </div>
+      </div>
+      <div class="owned-head" style="margin:6px 0">LỊCH SỬ GẦN ĐÂY</div>
+      <table class="rank-table"><thead><tr><th>Chế độ</th><th>Đối thủ / Giải</th><th>KQ</th><th>Tỉ số</th><th>Điểm</th></tr></thead><tbody>${histHtml}</tbody></table>`;
+    const btnCopy = document.getElementById('btnCopyCareer');
+    const btnImp = document.getElementById('btnImportCareer');
+    const inp = document.getElementById('inpCareerCode');
+    if (btnCopy && inp) {
+      btnCopy.addEventListener('click', () => {
+        navigator.clipboard?.writeText(inp.value).catch(() => {});
+        showToast('Đã sao chép mã hồ sơ!', 'Lưu giữ mã này để khôi phục điểm BWF & Cúp mọi lúc', 'good', 1800);
+      });
+    }
+    if (btnImp && inp) {
+      btnImp.addEventListener('click', () => {
+        const parsed = importCareerCode(inp.value);
+        if (!parsed) { showToast('Mã sao lưu không hợp lệ!', 'Mã phải bắt đầu bằng SA27:', 'bad', 1600); return; }
+        career = parsed;
+        saveCareer(career);
+        syncCareerToServer();
+        renderRankingView();
+        renderLoadout();
+        showToast('Khôi phục hồ sơ thành công!', `${career.rankPts.toLocaleString('en-US')} BWF · ${(career.trophies || []).length} danh hiệu`, 'gold', 1900);
+      });
+    }
+    return;
+  }
+
+  const list = rankingTab === 'online' ? buildOnlineLeaderboard(career, onlineRankList) : globalRows;
+  const bodyHtml = list.map((r) => {
+    const fl = getCountryInfo(r.country).flag;
+    const tag = r.isBot ? '<span class="rk-tag-bot">BWF PRO</span>' : (r.isMe ? '<span class="rk-tag-live">BẠN</span>' : '<span class="rk-tag-live">ONLINE</span>');
+    return `<tr class="${r.isMe ? 'me' : ''}">
+      <td><b>#${r.rank}</b></td>
+      <td><span class="flag" style="width:18px;height:12px;vertical-align:middle;margin-right:6px">${fl}</span>${r.name}${tag}</td>
+      <td><span style="color:${r.tier.color};font-weight:700">${r.tier.name}</span></td>
+      <td>${r.wins}-${r.losses}</td>
+      <td>${r.trophies}</td>
+      <td><b>${rankingTab === 'online' ? r.elo : r.rankPts.toLocaleString('en-US')}</b></td>
+    </tr>`;
+  }).join('');
+  dom.rankingBody.innerHTML = `<table class="rank-table"><thead><tr><th>Hạng</th><th>Tay vợt</th><th>Đẳng cấp</th><th>W-L</th><th>Cúp/HC</th><th>${rankingTab === 'online' ? 'ELO' : 'Điểm BWF'}</th></tr></thead><tbody>${bodyHtml}</tbody></table>`;
 }
 
 function hideVsBanner() {
@@ -1872,6 +2161,7 @@ if (dom.selCountry) {
   dom.selCountry.innerHTML = COUNTRIES.map((c) => `<option value="${c.code}">${c.name} (${c.code3})</option>`).join('');
 }
 loadSettings();
+career = loadCareer(game.settings.playerName, game.settings.playerCountry);
 // Đọc tham số URL ?ws=wss://...&room=CODE để chia sẻ link đấu Online 1v1
 let initialMenuView = 'hub';
 try {
@@ -2014,6 +2304,7 @@ const MENU_VIEWS = {
   tournament: 'menuViewTournament',
   shop: 'menuViewShop',
   loadout: 'menuViewLoadout',
+  ranking: 'menuViewRanking',
   ai: 'menuViewAI',
   train: 'menuViewTrain',
   online: 'menuViewOnline',
@@ -2034,7 +2325,18 @@ function showMenuView(view = 'hub') {
   if (target === 'ai') renderAIPreview(game.settings.botId);
   if (target === 'tournament') renderTournamentView();
   if (target === 'shop') renderShop(shopTab, shopFilter);
-  if (target === 'loadout') renderLoadout();
+  if (target === 'loadout') {
+    ensureLockerRoom();
+    renderLoadout();
+    lockerRoom?.start();
+    setTimeout(() => lockerRoom?.resize(), 30);
+  } else {
+    lockerRoom?.stop();
+  }
+  if (target === 'ranking') {
+    renderRankingView();
+    fetchServerLeaderboard();
+  }
   if (target === 'settings') showSetTab(activeSetTab);
   if (target === 'online' && !online.connected && !online.connecting) {
     online.setProfile(game.settings.playerName, game.settings.playerCountry || 'VN');
@@ -2064,10 +2366,17 @@ const bindTournSeg = (el, setter) => {
 bindTournSeg(dom.tournDiff, (v) => { tournDraftDiff = v; });
 bindTournSeg(dom.tournPoints, (v) => { tournDraftPoints = parseInt(v, 10) || 11; });
 bindTournSeg(dom.tournGames, (v) => { tournDraftGames = parseInt(v, 10) || 1; });
+bindTournSeg(dom.tournRegion, (v) => {
+  tournDraftRegion = v;
+  if (tournDraftMode === 'regional' && dom.inpTournName) {
+    dom.inpTournName.value = `KHU VỰC ${REGIONS[v]?.label?.toUpperCase() || 'ĐNÁ'}`;
+  }
+});
 if (dom.btnCreateTourn) dom.btnCreateTourn.addEventListener('click', () => {
   Sound.init(); Sound.play('click');
   activeTourn = createTournament({
     mode: tournDraftMode,
+    region: tournDraftRegion,
     name: dom.inpTournName?.value || 'PHUOC THANH OPEN 2027',
     diff: tournDraftDiff,
     points: tournDraftPoints,
@@ -2079,6 +2388,37 @@ if (dom.btnCreateTourn) dom.btnCreateTourn.addEventListener('click', () => {
   renderTournamentView(false);
   showToast(`Đã tạo giải: ${activeTourn.name}`, 'Sẵn sàng thi đấu vòng đầu!', 'gold', 1500);
 });
+if (dom.lockerCamBar) {
+  dom.lockerCamBar.querySelectorAll('[data-lcam]').forEach((b) => {
+    b.addEventListener('click', () => {
+      Sound.init(); Sound.play('click');
+      dom.lockerCamBar.querySelectorAll('[data-lcam]').forEach((x) => x.classList.toggle('on', x === b));
+      ensureLockerRoom();
+      lockerRoom?.setPreset(b.dataset.lcam || 'overview');
+    });
+  });
+}
+if (dom.rankingTabs) {
+  dom.rankingTabs.querySelectorAll('[data-rktab]').forEach((b) => {
+    b.addEventListener('click', () => {
+      Sound.init(); Sound.play('click');
+      rankingTab = b.dataset.rktab || 'global';
+      renderRankingView();
+    });
+  });
+}
+if (dom.btnCeremonyClose) dom.btnCeremonyClose.addEventListener('click', () => { Sound.init(); Sound.play('click'); closeCeremonyModal(); });
+if (dom.btnCeremonyVault) dom.btnCeremonyVault.addEventListener('click', () => {
+  Sound.init(); Sound.play('click');
+  closeCeremonyModal();
+  goMenu();
+  showMenuView('loadout');
+  if (dom.lockerCamBar) {
+    dom.lockerCamBar.querySelectorAll('[data-lcam]').forEach((x) => x.classList.toggle('on', x.dataset.lcam === 'trophies'));
+  }
+  lockerRoom?.setPreset('trophies');
+});
+window.addEventListener('resize', () => { lockerRoom?.resize(); });
 if (dom.btnNewTourn) dom.btnNewTourn.addEventListener('click', () => { Sound.init(); Sound.play('click'); renderTournamentView(true); });
 if (dom.btnResetTourn) dom.btnResetTourn.addEventListener('click', () => { Sound.init(); Sound.play('click'); renderTournamentView(true); });
 if (dom.btnPlayTournMatch) dom.btnPlayTournMatch.addEventListener('click', startTournamentMatch);
@@ -2398,6 +2738,12 @@ function startMatch() {
   hideToast();
   clearInput();
   closeIntervalModal();
+  closeCeremonyModal();
+  lockerRoom?.stop();
+  if (!inTournamentMatch && savedArenaBeforeTourn !== null) {
+    renderer.setArena(savedArenaBeforeTourn);
+    savedArenaBeforeTourn = null;
+  }
   if (game.online.active) online.leaveRoom();
   game.settings.playerName = dom.inpName.value.trim() || 'Trần Minh Khoa';
   saveSettings();
@@ -2431,6 +2777,8 @@ function startTrainingMatch(drillId = selectedDrillId) {
   hideScoutCard();
   clearInput();
   closeIntervalModal();
+  closeCeremonyModal();
+  lockerRoom?.stop();
   if (game.online.active) online.leaveRoom();
   selectedDrillId = TRAIN_DRILL_MAP[drillId] ? drillId : 'smash';
   game.settings.playerName = dom.inpName.value.trim() || 'Trần Minh Khoa';
@@ -2464,6 +2812,12 @@ function startOnlineGame(msg) {
   hideToast();
   clearInput();
   closeIntervalModal();
+  closeCeremonyModal();
+  lockerRoom?.stop();
+  if (!inTournamentMatch && savedArenaBeforeTourn !== null) {
+    renderer.setArena(savedArenaBeforeTourn);
+    savedArenaBeforeTourn = null;
+  }
   lastScores = [0, 0];
   game.paused = false;
   resetShotSpeedWidget();
@@ -2506,9 +2860,14 @@ function goMenu() {
   hideVsBanner();
   closeStatsModal();
   closeIntervalModal();
+  closeCeremonyModal();
   clearInput();
   if (game.online.active) online.leaveRoom();
   inTournamentMatch = false;
+  if (savedArenaBeforeTourn !== null) {
+    renderer.setArena(savedArenaBeforeTourn);
+    savedArenaBeforeTourn = null;
+  }
   game.stopTraining();
   game.paused = false;
   lastScores = [0, 0];
@@ -2871,6 +3230,7 @@ window.addEventListener('keydown', (e) => {
 
   if (e.code === 'KeyP' || e.code === 'Escape') {
     if (!introDone) finishIntro();
+    else if (dom.ceremonyModal && !dom.ceremonyModal.classList.contains('hidden')) closeCeremonyModal();
     else if (game.intervalActive) game.resumeFromInterval();
     else if (dom.vsBanner && !dom.vsBanner.classList.contains('hidden')) hideVsBanner();
     else if (!dom.statsModal.classList.contains('hidden')) closeStatsModal();
@@ -2883,6 +3243,7 @@ window.addEventListener('keydown', (e) => {
     return;
   }
   if (!introDone && e.code === 'Space') { finishIntro(); return; }
+  if (dom.ceremonyModal && !dom.ceremonyModal.classList.contains('hidden') && e.code === 'Space') { Sound.init(); Sound.play('click'); closeCeremonyModal(); return; }
   if (game.intervalActive && e.code === 'Space') { Sound.init(); Sound.play('click'); game.resumeFromInterval(); return; }
   if (dom.vsBanner && !dom.vsBanner.classList.contains('hidden') && e.code === 'Space') { hideVsBanner(); return; }
   if (game.replaying && e.code === 'Space') { game.stopReplay(); return; }

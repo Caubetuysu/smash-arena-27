@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/style.css?v=34">
+  <link rel="stylesheet" href="css/style.css?v=35">
 </head>
 <body>
   <canvas id="game" aria-label="Sân cầu lông 3D"></canvas>
@@ -21,7 +21,7 @@
     <div class="intro-streak" aria-hidden="true"></div>
     <div class="intro-burst" aria-hidden="true"></div>
     <div class="intro-logo-wrap" id="introLogoWrap">
-      <img src="assets/logo-smash-arena-27.jpg?v=34" alt="Smash Arena 27" class="intro-logo-img">
+      <img src="assets/logo-smash-arena-27.jpg?v=35" alt="Smash Arena 27" class="intro-logo-img">
       <div class="intro-tag">PHUOC THANH OPEN 2027 · PT NEX CHAMPIONSHIP COURT</div>
     </div>
     <div class="intro-skip">Chạm hoặc bấm <kbd>Space</kbd> để vào sảnh</div>
@@ -454,7 +454,7 @@
           </button>
           <div class="brand">
             <div class="logo-img-wrap">
-              <img src="assets/logo-smash-arena-27.jpg?v=34" alt="Smash Arena 27" class="logo-img">
+              <img src="assets/logo-smash-arena-27.jpg?v=35" alt="Smash Arena 27" class="logo-img">
             </div>
             <div class="brand-meta">
               <div class="brand-title-row">
@@ -470,7 +470,8 @@
           <button type="button" class="qnav-btn" data-qnav="ai">Thi đấu</button>
           <button type="button" class="qnav-btn" data-qnav="tournament">Giải đấu</button>
           <button type="button" class="qnav-btn" data-qnav="shop">Cửa hàng</button>
-          <button type="button" class="qnav-btn" data-qnav="loadout">Tủ đồ</button>
+          <button type="button" class="qnav-btn" data-qnav="loadout">Tủ đồ 3D</button>
+          <button type="button" class="qnav-btn" data-qnav="ranking">BXH</button>
           <button type="button" class="qnav-btn" data-qnav="train">Luyện tập</button>
           <button type="button" class="qnav-btn" data-qnav="online">Online</button>
           <button type="button" class="qnav-btn" data-qnav="settings">Cài đặt</button>
@@ -505,7 +506,7 @@
           </button>
           <button type="button" class="b27-item" id="btnHubTournament">
             <span class="b27-lbl">Giải đấu</span>
-            <small class="b27-sub">Knockout 16 · World Tour 8 · Leo tháp 10</small>
+            <small class="b27-sub">7 giải · SEA Games · Olympic · Thế giới</small>
           </button>
           <button type="button" class="b27-item" id="btnHubTrain">
             <span class="b27-lbl">Luyện tập</span>
@@ -516,8 +517,12 @@
             <small class="b27-sub">20 vợt &amp; 20 giày thật (+/-)</small>
           </button>
           <button type="button" class="b27-item" data-qnav="loadout">
-            <span class="b27-lbl">Tủ đồ &amp; Chỉ số</span>
-            <small class="b27-sub">Xem trang bị &amp; mạng nhện</small>
+            <span class="b27-lbl">Tủ đồ 3D &amp; Chỉ số</span>
+            <small class="b27-sub">Phòng vợt, giày &amp; tủ cúp 3D</small>
+          </button>
+          <button type="button" class="b27-item" id="btnHubRanking" data-qnav="ranking">
+            <span class="b27-lbl">Bảng xếp hạng</span>
+            <small class="b27-sub">Top Toàn cầu · ELO Online</small>
           </button>
         </nav>
 
@@ -574,6 +579,14 @@
             <div class="field">
               <label for="inpTournName">Tên giải đấu</label>
               <input id="inpTournName" class="text-input" type="text" maxlength="32" value="PHUOC THANH OPEN 2027" placeholder="Nhập tên giải đấu">
+            </div>
+            <div class="field hidden" id="tournRegionWrap">
+              <label>Khu vực thi đấu</label>
+              <div class="seg" id="tournRegion">
+                <button type="button" data-tv="SEA" class="on">Đông Nam Á</button>
+                <button type="button" data-tv="ASIA">Châu Á</button>
+                <button type="button" data-tv="EUROPE">Châu Âu</button>
+              </div>
             </div>
             <div class="field">
               <label>Độ khó Bot</label>
@@ -644,37 +657,72 @@
         </div>
       </div>
 
-      <!-- MÀN TỦ ĐỒ & CHỈ SỐ TỔNG FULL-SCREEN 2 CỘT -->
+      <!-- MÀN TỦ ĐỒ 3D (DREAM LOCKER ROOM) & CHỈ SỐ TỔNG -->
       <div id="menuViewLoadout" class="menu-view hidden">
         <div class="subview-head">
           <div>
-            <div class="subview-kicker">PLAYER LOADOUT &amp; STATS</div>
-            <h2>🎒 Tủ đồ &amp; Chỉ số tổng</h2>
+            <div class="subview-kicker">3D DREAM LOCKER ROOM &amp; TROPHY VAULT</div>
+            <h2>🎒 Phòng trưng bày 3D &amp; Chỉ số</h2>
           </div>
-          <button type="button" class="mini-btn" id="btnLoadoutTune">⚡ Chỉnh điểm gốc</button>
+          <div style="display:flex;gap:8px;align-items:center">
+            <button type="button" class="mini-btn" id="btnLoadoutTune">⚡ Chỉnh điểm gốc</button>
+            <button type="button" class="mini-btn" id="btnLoadoutToShop">🛍️ Cửa hàng</button>
+          </div>
         </div>
-        <div class="loadout-split">
-          <div class="loadout-left">
+        <div class="locker-layout">
+          <div class="locker-room-pane">
+            <div class="locker-cam-bar" id="lockerCamBar">
+              <button type="button" class="lcam-btn on" data-lcam="overview">Toàn cảnh</button>
+              <button type="button" class="lcam-btn" data-lcam="rackets">Giá vợt</button>
+              <button type="button" class="lcam-btn" data-lcam="shoes">Kệ giày</button>
+              <button type="button" class="lcam-btn" data-lcam="trophies">Tủ cúp</button>
+            </div>
+            <canvas id="lockerCanvas" class="locker-canvas" aria-label="Phòng trưng bày vợt giày và cúp 3D"></canvas>
+            <div class="locker-hint">Kéo chuột / vuốt để xoay góc nhìn 3D</div>
+          </div>
+          <aside class="locker-side">
             <div class="loadout-equip" id="loadoutEquip"></div>
             <div class="glass-pane owned-box">
               <div class="owned-head">Vợt đang sở hữu (bấm để đổi nhanh)</div>
               <div id="loadoutOwnedRackets" class="owned-strip"></div>
-              <div class="owned-head" style="margin-top:10px">Giày đang sở hữu (bấm để đổi nhanh)</div>
+              <div class="owned-head" style="margin-top:8px">Giày đang sở hữu (bấm để đổi nhanh)</div>
               <div id="loadoutOwnedShoes" class="owned-strip"></div>
             </div>
-            <button type="button" class="btn primary shimmer cta-lg" id="btnLoadoutToShop">Mở Cửa hàng nâng cấp 🛍️</button>
-          </div>
-          <div class="loadout-right glass-pane">
-            <div class="loadout-stats-wrap">
-              <div id="loadoutRadar" class="loadout-radar"></div>
-              <div id="loadoutBars" class="loadout-bars"></div>
+            <div class="glass-pane owned-box">
+              <div class="owned-head">🏆 Cúp &amp; Huy chương đã giành được (<span id="trophyCount">0</span>)</div>
+              <div id="trophyVaultStrip" class="trophy-vault-strip"></div>
             </div>
-            <div class="loadout-legend">
-              <span><i class="lg-bar base"></i> Chỉ số gốc</span>
-              <span><i class="lg-bar pos"></i> Cộng trang bị (+)</span>
-              <span><i class="lg-bar neg"></i> Trừ trang bị (-)</span>
+            <div class="glass-pane" style="padding:10px 12px">
+              <div class="loadout-stats-wrap">
+                <div id="loadoutRadar" class="loadout-radar"></div>
+                <div id="loadoutBars" class="loadout-bars"></div>
+              </div>
+              <div class="loadout-legend" style="margin-top:6px">
+                <span><i class="lg-bar base"></i> Gốc</span>
+                <span><i class="lg-bar pos"></i> Cộng (+)</span>
+                <span><i class="lg-bar neg"></i> Trừ (-)</span>
+              </div>
             </div>
+          </aside>
+        </div>
+      </div>
+
+      <!-- MÀN BẢNG XẾP HẠNG TOÀN CẦU & SỰ NGHIỆP BỀN VỮNG -->
+      <div id="menuViewRanking" class="menu-view hidden">
+        <div class="subview-head">
+          <div>
+            <div class="subview-kicker">BWF GLOBAL STANDINGS · PERSISTENT CAREER</div>
+            <h2>🌍 Bảng xếp hạng Toàn cầu</h2>
           </div>
+          <div class="rk-tabs" id="rankingTabs">
+            <button type="button" class="rk-tab on" data-rktab="global">Toàn cầu (BWF)</button>
+            <button type="button" class="rk-tab" data-rktab="online">Online (ELO)</button>
+            <button type="button" class="rk-tab" data-rktab="career">Sự nghiệp &amp; Sao lưu</button>
+          </div>
+        </div>
+        <div class="ranking-shell">
+          <div id="rankingHero" class="ranking-hero glass-pane"></div>
+          <div id="rankingBody" class="rk-table-wrap glass-pane"></div>
         </div>
       </div>
 
@@ -720,6 +768,10 @@
                   <button type="button" data-v="allengland">England</button>
                   <button type="button" data-v="tokyo">Tokyo</button>
                   <button type="button" data-v="wtf">WTF</button>
+                  <button type="button" data-v="regional">Regional</button>
+                  <button type="button" data-v="seagames">SEA Games</button>
+                  <button type="button" data-v="olympic">Olympic</button>
+                  <button type="button" data-v="worlds">Worlds</button>
                 </div>
               </div>
               <button class="btn primary shimmer cta-lg" id="btnPlay">Vào trận <span>▶</span></button>
@@ -861,6 +913,10 @@
                   <button type="button" data-v="allengland">England</button>
                   <button type="button" data-v="tokyo">Tokyo</button>
                   <button type="button" data-v="wtf">WTF</button>
+                  <button type="button" data-v="regional">Regional</button>
+                  <button type="button" data-v="seagames">SEA Games</button>
+                  <button type="button" data-v="olympic">Olympic</button>
+                  <button type="button" data-v="worlds">Worlds</button>
                 </div>
               </div>
               <div class="set-row">
@@ -928,7 +984,7 @@
                 </div>
               </div>
               <div class="set-row">
-                <div class="set-row-lbl">Phiên bản Smash Arena 27<small>Lưu tự động trên trình duyệt (v34)</small></div>
+                <div class="set-row-lbl">Phiên bản Smash Arena 27<small>Lưu tự động trên trình duyệt (v35)</small></div>
                 <button type="button" class="mini-btn" id="btnResetSettings">Mặc định</button>
               </div>
             </div>
@@ -1004,6 +1060,28 @@
     </div>
   </section>
 
+  <!-- ===== BỤC TRAO GIẢI 3D (CÚP / HUY CHƯƠNG) ===== -->
+  <section id="ceremonyModal" class="overlay hidden" role="dialog" aria-label="Lễ trao giải bục vinh quang 3D">
+    <div class="panel ceremony-panel glass-surface">
+      <div class="interval-head">
+        <div>
+          <span class="interval-badge" id="ceremonyBadge">LỄ TRAO GIẢI · BỤC VINH QUANG</span>
+          <h2 id="ceremonyTitle">Cúp Vô địch</h2>
+          <p class="hl-sub" id="ceremonySub">PHUOC THANH OPEN 2027</p>
+        </div>
+        <div class="interval-score" id="ceremonyPts">+5,500 BWF</div>
+      </div>
+      <div class="podium-stage">
+        <canvas id="podiumCanvas" class="podium-canvas" aria-label="Bục trao giải 3D"></canvas>
+      </div>
+      <div id="ceremonyPodiumBadges" class="podium-badges"></div>
+      <div class="ceremony-btns">
+        <button type="button" class="btn ghost" id="btnCeremonyVault">Xem Tủ cúp 3D 🏆</button>
+        <button type="button" class="btn primary shimmer cta-lg" id="btnCeremonyClose">Tiếp tục <span>▶</span></button>
+      </div>
+    </div>
+  </section>
+
   <!-- ===== KẾT THÚC ===== -->
   <section id="over" class="overlay hidden">
     <div class="panel glass-surface">
@@ -1019,6 +1097,6 @@
     </div>
   </section>
 
-  <script type="module" src="js/main.js?v=34"></script>
+  <script type="module" src="js/main.js?v=35"></script>
 </body>
 </html>

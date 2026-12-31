@@ -124,6 +124,9 @@ export class OnlineClient {
         case 'rematch_start':
           this.emit('onRematchStart');
           break;
+        case 'rank_board':
+          this.emit('onLeaderboard', Array.isArray(msg.list) ? msg.list : []);
+          break;
         case 'error':
           this.emit('onError', msg.message || 'Lỗi máy chủ');
           break;
@@ -204,4 +207,5 @@ export class OnlineClient {
   sendState(data) { return this.send({ type: 'state', data }); }
   sendEvent(event, data) { return this.send({ type: 'event', event, data }); }
   requestRematch() { return this.send({ type: 'rematch' }); }
+  syncRank(payload) { return this.send({ type: 'rank_sync', payload }); }
 }

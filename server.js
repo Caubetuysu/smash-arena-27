@@ -38,6 +38,56 @@ const rooms = new Map();   // code -> { code, host, guest, settings, rematch: Se
 const waitingQueue = [];   // ws[]
 let nextClientId = 1;
 
+// Bảng xếp hạng toàn cầu người chơi (lưu bền vững qua data/leaderboard.json)
+const LB_DIR = path.join(ROOT, 'data');
+const LB_FILE = path.join(LB_DIR, 'leaderboard.json');
+const leaderboard = new Map();
+try {
+  if (fs.existsSync(LB_FILE)) {
+    const arr = JSON.parse(fs.readFileSync(LB_FILE, 'utf8'));
+    if (Array.isArray(arr)) {
+      for (const r of arr) {
+        if (r && typeof r.playerId === 'string') leaderboard.set(r.playerId, r);
+      }
+    }
+  }
+} catch {}
+
+function persistLeaderboard() {
+  try {
+    fs.mkdirSync(LB_DIR, { recursive: true });
+    const top = Array.from(leaderboard.values())
+      .sort((a, b) => (b.rankPts || 0) - (a.rankPts || 0) || (b.elo || 1000) - (a.elo || 1000))
+      .slice(0, 200);
+    fs.writeFileSync(LB_FILE, JSON.stringify(top, null, 2), 'utf8');
+  } catch {}
+}
+
+function getTopLeaderboard() {
+  return Array.from(leaderboard.values())
+    .sort((a, b) => (b.rankPts || 0) - (a.rankPts || 0) || (b.elo || 1000) - (a.elo || 1000))
+    .slice(0, 50);
+}
+
+function sanitizeRankEntry(raw = {}) {
+  const playerId = String(raw.playerId || '').trim().replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 48);
+  if (playerId.length < 4) return null;
+  const num = (v, fb = 0, max = 999999) => (Number.isFinite(Number(v)) ? Math.min(max, Math.max(0, Math.round(Number(v)))) : fb);
+  return {
+    playerId,
+    name: cleanName(raw.name),
+    country: cleanCountry(raw.country),
+    rankPts: num(raw.rankPts, 0, 500000),
+    elo: Math.max(100, num(raw.elo, 1000, 4000)),
+    trophies: num(raw.trophies, 0, 500),
+    wins: num(raw.wins, 0, 50000),
+    losses: num(raw.losses, 0, 50000),
+    onlineWins: num(raw.onlineWins, 0, 50000),
+    onlineLosses: num(raw.onlineLosses, 0, 50000),
+    updatedAt: Date.now(),
+  };
+}
+
 function send(ws, payload) {
   if (ws && ws.readyState === WebSocket.OPEN) {
     ws.send(JSON.stringify(payload));
@@ -177,6 +227,15 @@ const server = http.createServer((req, res) => {
       'Cache-Control': 'no-store',
     });
     return res.end(JSON.stringify({ rooms: rooms.size, waiting: waitingQueue.length, open: openRooms }));
+  }
+
+  if (pathname === '/api/leaderboard') {
+    res.writeHead(200, {
+      'Content-Type': 'application/json; charset=utf-8',
+      'Access-Control-Allow-Origin': '*',
+      'Cache-Control': 'no-store',
+    });
+    return res.end(JSON.stringify({ ok: true, list: getTopLeaderboard() }));
   }
 
   const relPath = pathname === '/' ? 'index.html' : pathname.replace(/^\/+/, '');
@@ -331,6 +390,16 @@ wss.on('connection', (ws) => {
         } else {
           send(peer, { type: 'rematch_waiting', name: info.name });
         }
+        break;
+      }
+
+      case 'rank_sync': {
+        const clean = sanitizeRankEntry(msg.payload);
+        if (clean) {
+          leaderboard.set(clean.playerId, clean);
+          persistLeaderboard();
+        }
+        send(ws, { type: 'rank_board', list: getTopLeaderboard() });
         break;
       }
     }
