@@ -1,8 +1,8 @@
 'use strict';
 import * as THREE from '../vendor/three/three.module.js';
-import { PH, clamp, lerp } from './physics.js?v=31';
-import { getCountryCode3 } from './stats.js?v=31';
-import { getRacket, getShoe } from './equipment.js?v=31';
+import { PH, clamp, lerp } from './physics.js?v=32';
+import { getCountryCode3 } from './stats.js?v=32';
+import { getRacket, getShoe } from './equipment.js?v=32';
 
 /* ============================================================
    Bộ dựng 3D Three.js: Nhà thi đấu chuẩn BWF — PHUOC THANH OPEN / PT NEX

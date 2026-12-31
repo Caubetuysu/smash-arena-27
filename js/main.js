@@ -1,11 +1,11 @@
 'use strict';
-import { PH, clamp } from './physics.js?v=31';
-import { Game3D, SPEEDS, getContextualShots, TRAIN_DRILLS, TRAIN_DRILL_MAP } from './game.js?v=31';
-import { Renderer3D, ARENA_THEMES } from './render3d.js?v=31';
-import { Sound } from './audio.js?v=31';
-import { Commentary } from './commentary.js?v=31';
-import { BOT_LIST, BOT_ROSTER, DIFF_TIERS } from './ai.js?v=31';
-import { OnlineClient, defaultWsUrl, isStaticHost } from './net.js?v=31';
+import { PH, clamp } from './physics.js?v=32';
+import { Game3D, SPEEDS, getContextualShots, TRAIN_DRILLS, TRAIN_DRILL_MAP } from './game.js?v=32';
+import { Renderer3D, ARENA_THEMES } from './render3d.js?v=32';
+import { Sound } from './audio.js?v=32';
+import { Commentary } from './commentary.js?v=32';
+import { BOT_LIST, BOT_ROSTER, DIFF_TIERS } from './ai.js?v=32';
+import { OnlineClient, defaultWsUrl, isStaticHost } from './net.js?v=32';
 import {
   COUNTRIES,
   getCountryInfo,
@@ -24,7 +24,7 @@ import {
   summarizeProfile,
   computeRealisticMetrics,
   renderRadarSVG,
-} from './stats.js?v=31';
+} from './stats.js?v=32';
 import {
   RACKETS,
   SHOES,
@@ -35,19 +35,19 @@ import {
   getRacket,
   getShoe,
   hexIntToCss,
-} from './equipment.js?v=31';
+} from './equipment.js?v=32';
 import {
   TOURNAMENT_MODES,
   createTournament,
   getNextPlayerMatch,
   recordPlayerMatchResult,
   getTournamentSummary,
-} from './tournament.js?v=31';
+} from './tournament.js?v=32';
 import {
   SHOT_CAT_META,
   analyzeOpponentStyle,
   renderShotMapSVG,
-} from './analysis.js?v=31';
+} from './analysis.js?v=32';
 
 /* ============================================================
    Smash Arena 27 — Controller tối ưu FPS (dirty-checked HUD)
@@ -1197,7 +1197,7 @@ function renderSetPreview(tab = activeSetTab) {
       <svg viewBox="0 0 180 112" width="176" height="110" fill="none">
         <circle cx="90" cy="48" r="28" fill="rgba(83,242,163,.12)" stroke="#53f2a3" stroke-width="2"/>
         <path d="M78 48l8 8 18-18" stroke="#53f2a3" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>
-        <text x="90" y="96" text-anchor="middle" fill="#7dd3fc" font-size="11" font-weight="800">SMASH ARENA 27 · v31</text>
+        <text x="90" y="96" text-anchor="middle" fill="#7dd3fc" font-size="11" font-weight="800">SMASH ARENA 27 · v32</text>
       </svg>
       <b>HỒ SƠ &amp; LƯU TRỮ</b>
       <p>Cài đặt, sân thi đấu, Vợt/Giày, PT Coin và tiến độ Giải đấu được lưu tự động.</p>`;

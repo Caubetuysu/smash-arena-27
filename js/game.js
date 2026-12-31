@@ -12,12 +12,12 @@ import {
   stepShuttle3D,
   simulate3D,
   solveShot3D,
-} from './physics.js?v=31';
-import { Player3D, KITS, SW } from './player.js?v=31';
-import { AIController3D, BOT_ROSTER, DIFF_TIERS } from './ai.js?v=31';
-import { Sound } from './audio.js?v=31';
-import { computePlayerMods, computeEffectiveStats, normalizeStats, STAT_PRESETS } from './stats.js?v=31';
-import { getRacket, getShoe, BOT_LOADOUTS, STARTER_COINS, STARTER_OWNED_RACKETS, STARTER_OWNED_SHOES } from './equipment.js?v=31';
+} from './physics.js?v=32';
+import { Player3D, KITS, SW } from './player.js?v=32';
+import { AIController3D, BOT_ROSTER, DIFF_TIERS } from './ai.js?v=32';
+import { Sound } from './audio.js?v=32';
+import { computePlayerMods, computeEffectiveStats, normalizeStats, STAT_PRESETS } from './stats.js?v=32';
+import { getRacket, getShoe, BOT_LOADOUTS, STARTER_COINS, STARTER_OWNED_RACKETS, STARTER_OWNED_SHOES } from './equipment.js?v=32';
 
 export const TRAIN_DRILLS = [
   { id: 'smash', name: 'Đập cầu & Nhảy đập', icon: '⚡', desc: 'HLV nâng cầu cao để bạn căn nhảy đập & gồng % lực xuống 2 góc sân.' },
@@ -324,19 +324,21 @@ export class Game3D {
     this.players[0].staminaDrainMul = 0.85 * mods.staminaDrainMul;
 
     const botLoadout = BOT_LOADOUTS[bot.id] || { racketId: 'astrox100zz', shoeId: 'pc65z4' };
+    const botEff = computeEffectiveStats(normalizeStats(bot.stats), getRacket(botLoadout.racketId), getShoe(botLoadout.shoeId));
+    const botMods = this.demo ? null : computePlayerMods(botEff.total);
     this.players[1].name = bot.name;
     this.players[1].country = bot.country;
     this.players[1].kit = bot.kit;
     this.players[1].racketId = botLoadout.racketId;
     this.players[1].shoeId = botLoadout.shoeId;
-    this.players[1].accel = 30;
-    this.players[1].jumpMul = bot.jump ? 1.03 : 0.96;
-    this.players[1].powerMul = 1.0;
-    this.players[1].swingSpeedMul = 1.0;
-    this.players[1].controlSigma = 0.0;
+    this.players[1].accel = botMods ? 30 * botMods.accelMul : 30;
+    this.players[1].jumpMul = (bot.jump ? 1.03 : 0.96) * (botMods ? botMods.jumpMul : 1.0);
+    this.players[1].powerMul = botMods ? botMods.powerMul : 1.0;
+    this.players[1].swingSpeedMul = botMods ? botMods.swingSpeedMul : 1.0;
+    this.players[1].controlSigma = botMods ? botMods.controlSigma : 0.0;
 
-    this.ai[0].setConfig(this.demo ? 'normal' : 'easy', 'lcw');
-    this.ai[1].setConfig(this.demo ? 'normal' : this.settings.diff, this.settings.botId);
+    this.ai[0].setConfig(this.demo ? 'normal' : 'hard', 'lcw', { applyToPlayer: this.demo });
+    this.ai[1].setConfig(this.demo ? 'normal' : this.settings.diff, this.settings.botId, { mods: botMods });
   }
 
   buyEquipment(type, id) {
@@ -902,17 +904,41 @@ export class Game3D {
       inp.chargeActive = false;
       inp.chargePct = 0.65;
     }
-    // Hold-to-Aim + Auto-Approach: khi đang đè giữ nút đánh để chọn hướng & tích lực,
-    // VĐV tự chạy áp sát cầu để tránh bị kéo lệch khỏi cầu khi bấm WASD/kéo la bàn.
-    const autoApproach = !this.online.active && this.state === 'rally' && (
-      !!inp.heldSwing || (this.settings.assist && Math.hypot(inp.moveX, inp.moveZ) < 0.05)
+    // Hold-to-Aim + Smart Assist: khi giữ nút đánh hoặc bật Hỗ trợ lúc không bấm phím -> tự chạy tối ưu.
+    // Khi bật Hỗ trợ và đang bấm hướng thủ công, pha trộn nhẹ 28% theo hướng đón cầu (không chống lại hướng ngược).
+    const moveMag = Math.hypot(inp.moveX, inp.moveZ);
+    const incomingToMe = this.lastHitter !== p && !!this.path;
+    const fullAssist = !this.online.active && this.state === 'rally' && (
+      !!inp.heldSwing || (this.settings.assist && moveMag < 0.05)
     );
-    if (autoApproach) {
-      if (inp.heldSwing && this.lastHitter !== p && this.path) {
+    const blendAssist = !this.online.active && this.state === 'rally' &&
+      !fullAssist && !!this.settings.assist && moveMag >= 0.05 && incomingToMe;
+    if (fullAssist) {
+      if (inp.heldSwing && incomingToMe) {
         this.ai[0].react = 0;
         if (!this.ai[0].plan) this.ai[0].needPlan = true;
       }
       this.ai[0].update(dt, this, true);
+    } else if (blendAssist) {
+      const mx = inp.moveX;
+      const mz = inp.moveZ;
+      this.ai[0].update(dt, this, true);
+      const ax = p.moveX;
+      const az = p.moveZ;
+      const aMag = Math.hypot(ax, az);
+      if (aMag > 0.05) {
+        const dot = (mx / moveMag) * (ax / aMag) + (mz / moveMag) * (az / aMag);
+        if (dot > 0.15) {
+          p.moveX = clamp(mx * 0.72 + ax * 0.28, -1, 1);
+          p.moveZ = clamp(mz * 0.72 + az * 0.28, -1, 1);
+        } else {
+          p.moveX = mx;
+          p.moveZ = mz;
+        }
+      } else {
+        p.moveX = mx;
+        p.moveZ = mz;
+      }
     } else {
       p.moveX = inp.moveX;
       p.moveZ = inp.moveZ;
@@ -1749,11 +1775,13 @@ export class Game3D {
 
   launch(p, key, x0, y0, z0, tx, tz, q, sigma, jump, charge = 0.65) {
     const spec = SHOTS[key];
-    const aiLevel = this.ai[p.side].level;
+    const aiCtrl = this.ai[p.side];
+    const aiLevel = aiCtrl.level;
     const isAiNetPro = !this.isHuman(p) && (key === 'net' || key === 'netCross') &&
       (aiLevel === 'hard' || aiLevel === 'normal');
     const isAiSmashIn = !this.isHuman(p) && (key === 'smash' || key === 'kill') &&
       (aiLevel === 'hard' || aiLevel === 'normal') &&
+      !aiCtrl.stretched && (p.stamina ?? 100) > 50 &&
       Math.abs(tx) <= PH.SINGLES_HALF_W && Math.abs(tz) <= PH.HALF_L;
     const jitScale = isAiNetPro ? (aiLevel === 'hard' ? 0.35 : 0.65)
       : isAiSmashIn ? (aiLevel === 'hard' ? 0.42 : 0.68)
