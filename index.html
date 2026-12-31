@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/style.css?v=38">
+  <link rel="stylesheet" href="css/style.css?v=39">
 </head>
 <body>
   <canvas id="game" aria-label="Sân cầu lông 3D"></canvas>
@@ -21,7 +21,7 @@
     <div class="intro-streak" aria-hidden="true"></div>
     <div class="intro-burst" aria-hidden="true"></div>
     <div class="intro-logo-wrap" id="introLogoWrap">
-      <img src="assets/logo-smash-arena-27.jpg?v=38" alt="Smash Arena 27" class="intro-logo-img">
+      <img src="assets/logo-smash-arena-27.jpg?v=39" alt="Smash Arena 27" class="intro-logo-img">
       <div class="intro-tag">PHUOC THANH OPEN 2027 · PT NEX CHAMPIONSHIP COURT</div>
     </div>
     <div class="intro-skip">Chạm hoặc bấm <kbd>Space</kbd> để vào sảnh</div>
@@ -457,7 +457,7 @@
           </button>
           <div class="brand">
             <div class="logo-img-wrap">
-              <img src="assets/logo-smash-arena-27.jpg?v=38" alt="Smash Arena 27" class="logo-img">
+              <img src="assets/logo-smash-arena-27.jpg?v=39" alt="Smash Arena 27" class="logo-img">
             </div>
             <div class="brand-meta">
               <div class="brand-title-row">
@@ -1005,7 +1005,7 @@
                 </div>
               </div>
               <div class="set-row">
-                <div class="set-row-lbl">Phiên bản Smash Arena 27<small>Lưu tự động trên trình duyệt (v38)</small></div>
+                <div class="set-row-lbl">Phiên bản Smash Arena 27<small>Lưu tự động trên trình duyệt (v39)</small></div>
                 <button type="button" class="mini-btn" id="btnResetSettings">Mặc định</button>
               </div>
             </div>
@@ -1017,47 +1017,286 @@
     </div>
   </section>
 
-  <!-- ===== HƯỚNG DẪN ===== -->
-  <section id="help" class="overlay hidden">
-    <div class="panel wide glass-surface">
-      <h2>Hướng dẫn điều khiển &amp; Chiến thuật</h2>
-      <div class="help-grid">
-        <div class="help-card">
-          <h3>Di chuyển &amp; Lái hướng cầu (Đè để ngắm)</h3>
-          <p><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> / mũi tên hoặc <b>kéo la bàn Ngắm</b> để di chuyển. Khi <b>đè giữ nút đánh + đè hướng</b>, VĐV sẽ <b>tự áp sát cầu</b> trong khi vòng ngắm &amp; tia ngắm vàng khóa chuẩn vào góc bạn chọn.</p>
+  <!-- ===== HƯỚNG DẪN (CẨM NANG LẬT TRANG 3D) ===== -->
+  <section id="help" class="overlay hidden" role="dialog" aria-label="Cẩm nang thi đấu Smash Arena 27">
+    <div class="book-modal">
+      <div class="book-topbar">
+        <div class="book-topbar-title">
+          <span class="book-topbar-badge">📖 CẨM NANG THI ĐẤU</span>
+          <span class="book-topbar-sub">SMASH ARENA 27 · PHUOC THANH OPEN 2027</span>
         </div>
-        <div class="help-card">
-          <h3>4 nút kỹ năng tự thích ứng &amp; Gồng % lực</h3>
-          <p><kbd>K</kbd>: <b>Đập / Chặn lưới / Đẩy sâu / Giao nhanh</b> · <kbd>J</kbd>: <b>Tạt / Nâng / Giao cao</b> · <kbd>L</kbd>: <b>Bỏ nhỏ / Bỏ lưới / Kéo lưới</b> · <kbd>Space</kbd>: <b>Giao / Phông / Nâng</b> · <kbd>Shift</kbd>: <b>Nhảy đập</b>. <b>Đè giữ càng lâu, % lực đánh càng tăng!</b></p>
-        </div>
-        <div class="help-card trick-guide">
-          <h3>🎭 Trick Shots — Combo 2 nút đồng thời (Chuẩn kỹ thuật ShopVNB)</h3>
-          <p>Bấm cùng lúc 2 phím (hoặc chạm đồng thời 2 nút kỹ năng trên điện thoại trong cửa sổ <b>110ms</b>) để đánh lừa hướng bằng cổ tay. <b>Lưu ý thực chiến:</b> Thuận tay tì ngón cái cạnh lớn, trái tay tì cạnh vát nhỏ. <b>Không lạm dụng:</b> lần 1 hiệu quả <b>100%</b>, lần 2 liên tiếp giảm còn <b>55%</b>, lần 3+ sẽ <b>bị bắt bài (15%)</b> &amp; đánh sai tư thế dễ out/treo cầu!</p>
-          <div class="tg-grid">
-            <div class="tg-item"><b><kbd>K</kbd> + <kbd>L</kbd> · Giả đập bỏ nhỏ</b>Vung vợt giống đập cầu rồi khựng 2 nhịp thả sát lưới góc ngược đối thủ.</div>
-            <div class="tg-item"><b><kbd>J</kbd> + <kbd>L</kbd> · Đẩy lừa sâu</b>Giả sủi bỏ nhỏ sát lưới rồi búng cổ tay đẩy phẳng ra góc cuối sân trống.</div>
-            <div class="tg-item"><b><kbd>L</kbd> + <kbd>Space</kbd> · Kéo lưới xoáy</b>Giả bỏ thẳng rồi kéo xoáy cắt chéo sát mép lưới cực khó đỡ.</div>
-            <div class="tg-item"><b><kbd>K</kbd> + <kbd>J</kbd> · Chặt lừa biên</b>Giả phông/đập thẳng rồi chém cổ tay đưa cầu cắt chéo sát vạch biên.</div>
-          </div>
-        </div>
-        <div class="help-card">
-          <h3>6 Chỉ số gốc &amp; Cửa hàng Vợt/Giày</h3>
-          <p>Quỹ gốc <b>84 điểm lũy tiến</b> (Power, Swing Speed, Control, Speed, Stamina, Stability). Trang bị <b>20 vợt &amp; 20 giày thật</b> sẽ cộng/trừ (+/-) trực tiếp vào tổng chỉ số, đổi ngay mô hình 3D &amp; VFX trên sân.</p>
-        </div>
-        <div class="help-card">
-          <h3>Thay cầu mới (<kbd>T</kbd>) &amp; Luyện tập HLV</h3>
-          <p>Khi độ mòn <b>dưới 90%</b>, bấm nút <b>Yêu cầu thay cầu</b> (hoặc ấn <kbd>T</kbd>) để hẹn thay từ ống 12 quả; <b>dưới 50%</b> tự thay. Mục <b>Luyện tập kỹ năng</b> có Bot HLV mớm cầu theo <b>7 bài tập</b> (gồm bài riêng cho Trick Shot).</p>
-        </div>
-        <div class="help-card">
-          <h3>Bản đồ đường cầu, IRS &amp; Online 1v1</h3>
-          <p><kbd>H</kbd> mở <b>Bản đồ đường cầu &amp; Phân tích lối đánh đối thủ</b> · <kbd>R</kbd> xem lại pha vừa đánh · <kbd>I</kbd> IRS · <kbd>C</kbd> đổi camera · <kbd>P</kbd> tạm dừng. Đấu <b>Online 1v1</b>: tạm dừng chỉ khi <b>cầm cầu</b> (tối đa <b>3 lần/người</b>).</p>
-        </div>
-        <div class="help-card">
-          <h3>8 Đấu trường BWF &amp; Bình luận viên Anh</h3>
-          <p>Chọn sân <b>PT NEX</b>, <b>All England</b>, <b>Tokyo Wood</b>, <b>WTF Black</b>, <b>Regional</b>, <b>SEA Games</b>, <b>Olympic</b> (5 vòng tròn) hoặc <b>Worlds</b>. Bình luận viên tiếng Anh đọc liền mạch chuẩn BWF TV.</p>
+        <div class="book-topbar-right">
+          <span class="book-counter" id="helpBookCounter">Bìa trước</span>
+          <button type="button" class="book-close-x" data-close="help" aria-label="Đóng hướng dẫn">✕</button>
         </div>
       </div>
-      <button class="btn primary shimmer" data-close="help">Đã hiểu</button>
+
+      <div class="book-stage" id="helpBookStage">
+        <div class="book-spread" id="helpBookSpread" data-state="0">
+          <!-- Hardcover base layers & center spine -->
+          <div class="book-cover-base left" aria-hidden="true"></div>
+          <div class="book-cover-base right" aria-hidden="true"></div>
+          <div class="book-spine" aria-hidden="true"></div>
+
+          <!-- SHEET 0: Bìa trước (Front) / Trang 1 (Back) -->
+          <div class="book-sheet" data-sheet="0">
+            <div class="book-face book-front book-cover-face book-cover-front" data-mpage="0">
+              <div class="book-cover-frame">
+                <span class="book-cover-kicker">OFFICIAL BWF EDITION · 2027</span>
+                <img src="assets/logo-smash-arena-27.jpg?v=39" alt="Smash Arena 27" class="book-cover-logo" />
+                <h2 class="book-cover-title">SMASH ARENA <span>27</span></h2>
+                <p class="book-cover-sub">CẨM NANG THI ĐẤU CHÍNH THỨC</p>
+                <div class="book-cover-rule"></div>
+                <div class="book-toc">
+                  <button type="button" class="book-toc-btn" data-goto-sheet="1"><span>01</span> Điều khiển &amp; 4 Nút kỹ năng</button>
+                  <button type="button" class="book-toc-btn" data-goto-sheet="2"><span>02</span> Trick Shots · Chuẩn ShopVNB</button>
+                  <button type="button" class="book-toc-btn" data-goto-sheet="3"><span>03</span> Trang bị, HLV &amp; Đấu trường</button>
+                </div>
+                <div class="book-cover-hint">Bấm để mở sách ▶</div>
+              </div>
+            </div>
+
+            <div class="book-face book-back book-paper" data-mpage="1">
+              <div class="book-page-head">
+                <span class="book-chapter">CHƯƠNG 1 · ĐIỀU KHIỂN</span>
+                <span class="book-folio">01</span>
+              </div>
+              <h3 class="book-page-title">Di chuyển &amp; Lái hướng cầu</h3>
+              <p class="book-page-lead">Cơ chế <b>Đè để ngắm</b> giúp vừa áp sát cầu chính xác vừa khóa góc đánh chuẩn ý.</p>
+              <div class="book-info-box">
+                <div class="book-info-row">
+                  <span class="book-ico">🧭</span>
+                  <div>
+                    <b>Di chuyển đa hướng</b>
+                    <p><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd>, phím mũi tên hoặc kéo <b>la bàn Ngắm</b> trên màn hình cảm ứng.</p>
+                  </div>
+                </div>
+                <div class="book-info-row">
+                  <span class="book-ico">🎯</span>
+                  <div>
+                    <b>Khóa góc &amp; Tự áp sát</b>
+                    <p>Khi <b>đè giữ nút đánh + đè hướng</b>, VĐV sẽ <b>tự áp sát cầu</b> trong khi vòng ngắm &amp; tia ngắm vàng khóa chuẩn vào góc bạn chọn.</p>
+                  </div>
+                </div>
+                <div class="book-info-row">
+                  <span class="book-ico">🤖</span>
+                  <div>
+                    <b>Hỗ trợ di chuyển thông minh</b>
+                    <p>Bật/tắt trong <b>Cài đặt</b> hoặc phòng <b>Online 1v1</b> (hiển thị công khai cho đối thủ biết).</p>
+                  </div>
+                </div>
+              </div>
+              <div class="book-page-foot">
+                <span>Smash Arena 27</span>
+                <span>Mẹo: Vuốt hoặc bấm góc để lật →</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- SHEET 1: Trang 2 (Front) / Trang 3 (Back) -->
+          <div class="book-sheet" data-sheet="1">
+            <div class="book-face book-front book-paper" data-mpage="2">
+              <div class="book-page-head">
+                <span class="book-chapter">CHƯƠNG 1 · KỸ NĂNG</span>
+                <span class="book-folio">02</span>
+              </div>
+              <h3 class="book-page-title">4 nút kỹ năng &amp; Gồng % lực</h3>
+              <p class="book-page-lead">Tự động thích ứng theo vị trí trên sân và góc cầu. <b>Đè giữ càng lâu, % lực đánh càng tăng!</b></p>
+              <div class="book-key-list">
+                <div class="book-key-item">
+                  <kbd>K</kbd>
+                  <div><b>Đập / Chặn lưới / Đẩy sâu / Giao nhanh</b><small>Vũ khí ghi điểm chính ở cuối sân &amp; trên lưới.</small></div>
+                </div>
+                <div class="book-key-item">
+                  <kbd>J</kbd>
+                  <div><b>Tạt cầu / Nâng cầu / Giao cao</b><small>Chuyển đổi nhịp nhanh, phản tạt ngang người.</small></div>
+                </div>
+                <div class="book-key-item">
+                  <kbd>L</kbd>
+                  <div><b>Bỏ nhỏ / Bỏ lưới / Kéo lưới</b><small>Xử lý tinh tế sát mép lưới &amp; kéo chéo sân.</small></div>
+                </div>
+                <div class="book-key-item">
+                  <kbd>Space</kbd>
+                  <div><b>Giao cầu / Phông sâu / Nâng cao</b><small>Điều tiết nhịp rally, đẩy đối thủ lùi sâu.</small></div>
+                </div>
+                <div class="book-key-item">
+                  <kbd>Shift</kbd>
+                  <div><b>Nhảy đập (Jump Smash)</b><small>Tăng độ cắm và tốc độ cú đập kết liễu.</small></div>
+                </div>
+              </div>
+              <div class="book-tip-strip">✨ Tự động chuyển động tác <b>trái tay (backhand)</b> khi cầu bay xa tầm với.</div>
+              <div class="book-page-foot">
+                <span>BWF Control System</span>
+                <span>Trang 2 / 6</span>
+              </div>
+            </div>
+
+            <div class="book-face book-back book-paper book-paper-trick" data-mpage="3">
+              <div class="book-page-head">
+                <span class="book-chapter">CHƯƠNG 2 · TRICK SHOTS</span>
+                <span class="book-folio">03</span>
+              </div>
+              <h3 class="book-page-title">🎭 Trick Shots — Chuẩn ShopVNB</h3>
+              <p class="book-page-lead">Bấm cùng lúc <b>2 phím</b> (hoặc chạm đồng thời 2 nút kỹ năng trên điện thoại trong cửa sổ <b>110ms</b>) để đánh lừa hướng bằng cổ tay.</p>
+              <div class="book-info-box trick-accent">
+                <div class="book-info-row">
+                  <span class="book-ico">✋</span>
+                  <div>
+                    <b>Lưu ý cầm vợt thực chiến</b>
+                    <p><b>Thuận tay</b> tì ngón cái cạnh lớn, <b>trái tay</b> tì cạnh vát nhỏ để búng cổ tay kín động tác.</p>
+                  </div>
+                </div>
+                <div class="book-info-row">
+                  <span class="book-ico">⚠️</span>
+                  <div>
+                    <b>Cơ chế chống lạm dụng (bị bắt bài)</b>
+                    <p>Đánh xen kẽ với các cú thường để giữ bất ngờ. Nếu spam liên tiếp sẽ mất hiệu quả và đánh sai tư thế dễ out/treo cầu!</p>
+                  </div>
+                </div>
+              </div>
+              <div class="book-decay-bars">
+                <div class="book-decay-row">
+                  <span>Lần 1 · Bất ngờ tối đa</span>
+                  <div class="book-decay-track"><i style="width:100%;background:linear-gradient(90deg,#4ade80,#22d3ee)"></i></div>
+                  <b>100%</b>
+                </div>
+                <div class="book-decay-row">
+                  <span>Lần 2 liên tiếp · Cảnh giác</span>
+                  <div class="book-decay-track"><i style="width:55%;background:linear-gradient(90deg,#facc15,#f97316)"></i></div>
+                  <b>55%</b>
+                </div>
+                <div class="book-decay-row">
+                  <span>Lần 3+ · Bị bắt bài</span>
+                  <div class="book-decay-track"><i style="width:15%;background:linear-gradient(90deg,#f87171,#dc2626)"></i></div>
+                  <b>15%</b>
+                </div>
+              </div>
+              <div class="book-page-foot">
+                <span>Kỹ thuật cổ tay đỉnh cao</span>
+                <span>Trang 3 / 6</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- SHEET 2: Trang 4 (Front) / Trang 5 (Back) -->
+          <div class="book-sheet" data-sheet="2">
+            <div class="book-face book-front book-paper book-paper-trick" data-mpage="4">
+              <div class="book-page-head">
+                <span class="book-chapter">CHƯƠNG 2 · 4 COMBO</span>
+                <span class="book-folio">04</span>
+              </div>
+              <h3 class="book-page-title">4 Combo 2 nút đồng thời</h3>
+              <p class="book-page-lead">Tham khảo chuẩn kỹ thuật <b>ShopVNB</b> — luyện thành thạo trong bài tập HLV số 7.</p>
+              <div class="tg-grid book-tg-grid">
+                <div class="tg-item">
+                  <b><kbd>K</kbd> + <kbd>L</kbd> · Giả đập bỏ nhỏ</b>
+                  Vung vợt giống đập cầu rồi khựng 2 nhịp thả sát lưới góc ngược đối thủ.
+                </div>
+                <div class="tg-item">
+                  <b><kbd>J</kbd> + <kbd>L</kbd> · Đẩy lừa sâu</b>
+                  Giả sủi bỏ nhỏ sát lưới rồi búng cổ tay đẩy phẳng ra góc cuối sân trống.
+                </div>
+                <div class="tg-item">
+                  <b><kbd>L</kbd> + <kbd>Space</kbd> · Kéo lưới xoáy</b>
+                  Giả bỏ thẳng rồi kéo xoáy cắt chéo sát mép lưới cực khó đỡ.
+                </div>
+                <div class="tg-item">
+                  <b><kbd>K</kbd> + <kbd>J</kbd> · Chặt lừa biên</b>
+                  Giả phông/đập thẳng rồi chém cổ tay đưa cầu cắt chéo sát vạch biên.
+                </div>
+              </div>
+              <div class="book-tip-strip trick">💡 Cửa sổ bấm đồng thời: <b>110ms</b> (hoặc nâng cấp trong 120ms đầu cú vung).</div>
+              <div class="book-page-foot">
+                <span>Trick Shot Arsenal</span>
+                <span>Trang 4 / 6</span>
+              </div>
+            </div>
+
+            <div class="book-face book-back book-paper" data-mpage="5">
+              <div class="book-page-head">
+                <span class="book-chapter">CHƯƠNG 3 · TRANG BỊ &amp; HLV</span>
+                <span class="book-folio">05</span>
+              </div>
+              <h3 class="book-page-title">Chỉ số, Cửa hàng &amp; Thay cầu</h3>
+              <div class="book-split-cards">
+                <div class="book-mini-card">
+                  <h4>⚔️ 6 Chỉ số gốc &amp; Cửa hàng Vợt/Giày</h4>
+                  <p>Quỹ gốc <b>84 điểm lũy tiến</b> (Power, Swing Speed, Control, Speed, Stamina, Stability). Trang bị <b>20 vợt &amp; 20 giày thật</b> sẽ cộng/trừ (<b>+/-</b>) trực tiếp, đổi ngay mô hình 3D &amp; VFX trên sân. Có thể <b>đổi vợt giữa hiệp/giữa ván</b> và ngắm <b>Tủ đồ &amp; Tủ cúp 3D</b>.</p>
+                </div>
+                <div class="book-mini-card">
+                  <h4>🪶 Thay cầu mới (<kbd>T</kbd>) &amp; Luyện tập HLV</h4>
+                  <p>Khi độ mòn <b>dưới 90%</b>, bấm nút <b>Yêu cầu thay cầu</b> (hoặc ấn <kbd>T</kbd>) để hẹn thay từ ống 12 quả; <b>dưới 50%</b> tự thay. Mục <b>Luyện tập kỹ năng</b> có Bot HLV mớm cầu theo <b>7 bài tập</b> (gồm bài riêng cho Trick Shot).</p>
+                </div>
+              </div>
+              <div class="book-page-foot">
+                <span>Loadout &amp; Academy</span>
+                <span>Trang 5 / 6</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- SHEET 3: Trang 6 (Front) / Bìa sau (Back) -->
+          <div class="book-sheet" data-sheet="3">
+            <div class="book-face book-front book-paper" data-mpage="6">
+              <div class="book-page-head">
+                <span class="book-chapter">CHƯƠNG 4 · ĐẤU TRƯỜNG &amp; ONLINE</span>
+                <span class="book-folio">06</span>
+              </div>
+              <h3 class="book-page-title">Đấu trường BWF &amp; Online 1v1</h3>
+              <div class="book-split-cards">
+                <div class="book-mini-card">
+                  <h4>📊 Bản đồ đường cầu, IRS &amp; Online 1v1</h4>
+                  <p><kbd>H</kbd> mở <b>Bản đồ đường cầu &amp; Phân tích lối đánh đối thủ</b> · <kbd>R</kbd> xem lại pha vừa đánh · <kbd>I</kbd> IRS · <kbd>C</kbd> đổi camera · <kbd>P</kbd> tạm dừng. Đấu <b>Online 1v1</b>: hỗ trợ di chuyển công khai, tạm dừng chỉ khi <b>cầm cầu</b> (tối đa <b>3 lần/người</b>), đồng bộ <b>BXH Toàn cầu</b>.</p>
+                </div>
+                <div class="book-mini-card">
+                  <h4>🏟️ 8 Đấu trường BWF &amp; Bình luận viên</h4>
+                  <p>Chọn sân <b>PT NEX</b>, <b>All England</b>, <b>Tokyo Wood</b>, <b>WTF Black</b>, <b>Regional</b>, <b>SEA Games</b>, <b>Olympic</b> (5 vòng tròn) hoặc <b>Worlds</b>. Bình luận viên tiếng Anh đọc liền mạch chuẩn BWF TV.</p>
+                </div>
+              </div>
+              <div class="book-page-foot">
+                <span>Arena &amp; Championship</span>
+                <span>Trang 6 / 6</span>
+              </div>
+            </div>
+
+            <div class="book-face book-back book-cover-face book-cover-back" data-mpage="7">
+              <div class="book-cover-frame">
+                <span class="book-cover-kicker">TỔNG HỢP PHÍM TẮT NHANH</span>
+                <h3 class="book-back-title">BẢNG TRA CỨU TRONG TRẬN</h3>
+                <div class="book-shortcut-grid">
+                  <div><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd><span>Di chuyển / Lái</span></div>
+                  <div><kbd>K</kbd><span>Đập / Chặn / Đẩy</span></div>
+                  <div><kbd>J</kbd><span>Tạt / Nâng / Cao</span></div>
+                  <div><kbd>L</kbd><span>Bỏ nhỏ / Kéo lưới</span></div>
+                  <div><kbd>Space</kbd><span>Giao / Phông / Nâng</span></div>
+                  <div><kbd>Shift</kbd><span>Nhảy đập</span></div>
+                  <div><kbd>T</kbd><span>Yêu cầu thay cầu</span></div>
+                  <div><kbd>H</kbd><span>Bản đồ đường cầu</span></div>
+                  <div><kbd>R</kbd><span>Xem lại pha cầu</span></div>
+                  <div><kbd>I</kbd><span>Thách thức IRS</span></div>
+                  <div><kbd>C</kbd><span>Đổi góc camera</span></div>
+                  <div><kbd>P</kbd><span>Tạm dừng</span></div>
+                </div>
+                <div class="book-stamp">PHUOC THANH OPEN · 2027</div>
+                <button type="button" class="btn ghost book-restart-btn" id="btnHelpBookRestart">↺ Lật lại bìa trước</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="book-controls">
+        <button type="button" class="btn ghost book-nav-btn" id="btnHelpPrev">◀ Trang trước</button>
+        <div class="book-chapters" id="helpBookChapters">
+          <button type="button" class="book-chap-pill" data-goto-sheet="0">Bìa</button>
+          <button type="button" class="book-chap-pill" data-goto-sheet="1">1–2 Điều khiển</button>
+          <button type="button" class="book-chap-pill" data-goto-sheet="2">3–4 Trick Shots</button>
+          <button type="button" class="book-chap-pill" data-goto-sheet="3">5–6 Trang bị</button>
+          <button type="button" class="book-chap-pill" data-goto-sheet="4">Cuối</button>
+        </div>
+        <button type="button" class="btn ghost book-nav-btn" id="btnHelpNext">Trang sau ▶</button>
+        <button type="button" class="btn primary shimmer book-done-btn" data-close="help">Đã hiểu</button>
+      </div>
     </div>
   </section>
 
@@ -1128,6 +1367,6 @@
     </div>
   </section>
 
-  <script type="module" src="js/main.js?v=38"></script>
+  <script type="module" src="js/main.js?v=39"></script>
 </body>
 </html>

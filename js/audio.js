@@ -345,6 +345,12 @@ export const Sound = {
         this.tone(880, 880, 0.10, 0.11, 'sine', 0.07);
         this.tone(1320, 1320, 0.18, 0.12, 'sine', 0.14);
         break;
+      case 'page_flip':
+        // Tiếng lật trang giấy cẩm nang tự nhiên (2 lớp lướt giấy mềm + sột soạt nhẹ)
+        this.nz(1150, 1.4, 0.095, 0.14, 'bandpass', 0.012, 0.0);
+        this.nz(2650, 1.9, 0.075, 0.09, 'bandpass', 0.010, 0.045);
+        this.tone(240, 160, 0.055, 0.035, 'sine', 0.01);
+        break;
     }
   },
 };

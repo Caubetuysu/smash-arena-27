@@ -1,6 +1,6 @@
 'use strict';
-import { PH, clamp } from './physics.js?v=38';
-import { KITS } from './player.js?v=38';
+import { PH, clamp } from './physics.js?v=39';
+import { KITS } from './player.js?v=39';
 
 /* ============================================================
    AI đối thủ 3D — 8 tay vợt đẳng cấp thế giới + 4 nhóm phong cách

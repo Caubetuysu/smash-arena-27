@@ -1,11 +1,11 @@
 'use strict';
-import { PH, clamp } from './physics.js?v=38';
-import { Game3D, SPEEDS, getContextualShots, TRAIN_DRILLS, TRAIN_DRILL_MAP, TRICK_SHOTS, TRICK_SHOT_MAP } from './game.js?v=38';
-import { Renderer3D, ARENA_THEMES } from './render3d.js?v=38';
-import { Sound } from './audio.js?v=38';
-import { Commentary } from './commentary.js?v=38';
-import { BOT_LIST, BOT_ROSTER, DIFF_TIERS } from './ai.js?v=38';
-import { OnlineClient, defaultWsUrl, isStaticHost } from './net.js?v=38';
+import { PH, clamp } from './physics.js?v=39';
+import { Game3D, SPEEDS, getContextualShots, TRAIN_DRILLS, TRAIN_DRILL_MAP, TRICK_SHOTS, TRICK_SHOT_MAP } from './game.js?v=39';
+import { Renderer3D, ARENA_THEMES } from './render3d.js?v=39';
+import { Sound } from './audio.js?v=39';
+import { Commentary } from './commentary.js?v=39';
+import { BOT_LIST, BOT_ROSTER, DIFF_TIERS } from './ai.js?v=39';
+import { OnlineClient, defaultWsUrl, isStaticHost } from './net.js?v=39';
 import {
   COUNTRIES,
   getCountryInfo,
@@ -24,7 +24,7 @@ import {
   summarizeProfile,
   computeRealisticMetrics,
   renderRadarSVG,
-} from './stats.js?v=38';
+} from './stats.js?v=39';
 import {
   RACKETS,
   SHOES,
@@ -35,7 +35,7 @@ import {
   getRacket,
   getShoe,
   hexIntToCss,
-} from './equipment.js?v=38';
+} from './equipment.js?v=39';
 import {
   TOURNAMENT_MODES,
   TOURNAMENT_MODE_MAP,
@@ -44,12 +44,12 @@ import {
   getNextPlayerMatch,
   recordPlayerMatchResult,
   getTournamentSummary,
-} from './tournament.js?v=38';
+} from './tournament.js?v=39';
 import {
   SHOT_CAT_META,
   analyzeOpponentStyle,
   renderShotMapSVG,
-} from './analysis.js?v=38';
+} from './analysis.js?v=39';
 import {
   loadCareer,
   saveCareer,
@@ -61,8 +61,8 @@ import {
   buildOnlineLeaderboard,
   exportCareerCode,
   importCareerCode,
-} from './ranking.js?v=38';
-import { LockerRoom3D, PodiumScene3D } from './locker3d.js?v=38';
+} from './ranking.js?v=39';
+import { LockerRoom3D, PodiumScene3D } from './locker3d.js?v=39';
 
 /* ============================================================
    Smash Arena 27 — Controller tối ưu FPS (dirty-checked HUD)
@@ -91,6 +91,12 @@ const dom = {
   hud: $('hud'),
   menu: $('menu'),
   help: $('help'),
+  helpBookStage: $('helpBookStage'),
+  helpBookSpread: $('helpBookSpread'),
+  helpBookCounter: $('helpBookCounter'),
+  btnHelpPrev: $('btnHelpPrev'),
+  btnHelpNext: $('btnHelpNext'),
+  btnHelpBookRestart: $('btnHelpBookRestart'),
   pause: $('pause'),
   over: $('over'),
   highlightsModal: $('highlightsModal'),
@@ -1419,7 +1425,7 @@ function renderSetPreview(tab = activeSetTab) {
       <svg viewBox="0 0 180 112" width="176" height="110" fill="none">
         <circle cx="90" cy="48" r="28" fill="rgba(83,242,163,.12)" stroke="#53f2a3" stroke-width="2"/>
         <path d="M78 48l8 8 18-18" stroke="#53f2a3" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>
-        <text x="90" y="96" text-anchor="middle" fill="#7dd3fc" font-size="11" font-weight="800">SMASH ARENA 27 · v38</text>
+        <text x="90" y="96" text-anchor="middle" fill="#7dd3fc" font-size="11" font-weight="800">SMASH ARENA 27 · v39</text>
       </svg>
       <b>HỒ SƠ &amp; LƯU TRỮ</b>
       <p>Cài đặt, sân thi đấu, Vợt/Giày, PT Coin và tiến độ Giải đấu được lưu tự động.</p>`;
@@ -3099,6 +3105,120 @@ function closeHighlights() {
   else if (!game.online.active && !game.demo && game.state !== 'over') game.paused = false;
 }
 
+// ===== 3D FLIPPING GUIDE BOOK CONTROLLER (v39) =====
+const HELP_BOOK_TOTAL_SHEETS = 4;
+const HELP_BOOK_MOBILE_PAGES = 8;
+let helpBookSheet = 0;
+let helpBookMobilePage = 0;
+let helpBookFlipTimer = null;
+let helpBookAutoOpenTimer = null;
+let helpBookSwipeX = null;
+
+function isHelpBookMobile() {
+  return window.innerWidth <= 760;
+}
+
+function getHelpBookCounterText() {
+  if (isHelpBookMobile()) {
+    if (helpBookMobilePage === 0) return 'Bìa trước';
+    if (helpBookMobilePage >= HELP_BOOK_MOBILE_PAGES - 1) return 'Bìa sau';
+    return `Trang ${helpBookMobilePage} / 6`;
+  }
+  if (helpBookSheet === 0) return 'Bìa trước';
+  if (helpBookSheet === 1) return 'Trang 1–2 / 6';
+  if (helpBookSheet === 2) return 'Trang 3–4 / 6';
+  if (helpBookSheet === 3) return 'Trang 5–6 / 6';
+  return 'Bìa sau';
+}
+
+function renderHelpBook(animateDir = 0, playAudio = false) {
+  const spread = dom.helpBookSpread;
+  if (!spread) return;
+  const mobile = isHelpBookMobile();
+  const sheets = spread.querySelectorAll('.book-sheet[data-sheet]');
+  const faces = spread.querySelectorAll('.book-face[data-mpage]');
+
+  spread.dataset.state = String(helpBookSheet);
+
+  if (mobile) {
+    faces.forEach((face) => {
+      const p = Number(face.dataset.mpage);
+      const active = p === helpBookMobilePage;
+      face.classList.remove('flip-in-next', 'flip-in-prev');
+      face.classList.toggle('mobile-active', active);
+      if (active && animateDir !== 0) {
+        // Trigger reflow so the flip-in keyframe replays reliably
+        void face.offsetWidth;
+        face.classList.add(animateDir > 0 ? 'flip-in-next' : 'flip-in-prev');
+      }
+    });
+    if (dom.btnHelpPrev) dom.btnHelpPrev.disabled = helpBookMobilePage <= 0;
+    if (dom.btnHelpNext) dom.btnHelpNext.disabled = helpBookMobilePage >= HELP_BOOK_MOBILE_PAGES - 1;
+  } else {
+    faces.forEach((face) => face.classList.remove('mobile-active', 'flip-in-next', 'flip-in-prev'));
+    sheets.forEach((sheet, idx) => {
+      const flipped = idx < helpBookSheet;
+      sheet.classList.toggle('flipped', flipped);
+      sheet.style.zIndex = String(flipped ? idx + 1 : HELP_BOOK_TOTAL_SHEETS - idx);
+    });
+    if (dom.btnHelpPrev) dom.btnHelpPrev.disabled = helpBookSheet <= 0;
+    if (dom.btnHelpNext) dom.btnHelpNext.disabled = helpBookSheet >= HELP_BOOK_TOTAL_SHEETS;
+  }
+
+  if (dom.helpBookCounter) dom.helpBookCounter.textContent = getHelpBookCounterText();
+
+  document.querySelectorAll('.book-chap-pill[data-goto-sheet]').forEach((btn) => {
+    const target = Number(btn.dataset.gotoSheet);
+    btn.classList.toggle('active', target === helpBookSheet);
+  });
+
+  if (playAudio) Sound.play('page_flip');
+}
+
+function goHelpBookSheet(targetSheet, playAudio = true) {
+  if (helpBookAutoOpenTimer) {
+    clearTimeout(helpBookAutoOpenTimer);
+    helpBookAutoOpenTimer = null;
+  }
+  const clamped = clamp(Math.round(targetSheet), 0, HELP_BOOK_TOTAL_SHEETS);
+  const prevSheet = helpBookSheet;
+  const dir = clamped === prevSheet ? 0 : (clamped > prevSheet ? 1 : -1);
+
+  if (!isHelpBookMobile() && clamped !== prevSheet && dom.helpBookSpread) {
+    const sheets = dom.helpBookSpread.querySelectorAll('.book-sheet[data-sheet]');
+    const lo = Math.min(prevSheet, clamped);
+    const hi = Math.max(prevSheet, clamped);
+    sheets.forEach((s, idx) => {
+      if (idx >= lo && idx < hi) s.classList.add('flipping');
+    });
+    if (helpBookFlipTimer) clearTimeout(helpBookFlipTimer);
+    helpBookFlipTimer = setTimeout(() => {
+      sheets.forEach((s) => s.classList.remove('flipping'));
+      helpBookFlipTimer = null;
+    }, 740);
+  }
+
+  helpBookSheet = clamped;
+  helpBookMobilePage = clamped === 0 ? 0 : clamped === HELP_BOOK_TOTAL_SHEETS ? HELP_BOOK_MOBILE_PAGES - 1 : (clamped * 2 - 1);
+  renderHelpBook(dir, playAudio && dir !== 0);
+}
+
+function flipHelpBook(delta) {
+  if (helpBookAutoOpenTimer) {
+    clearTimeout(helpBookAutoOpenTimer);
+    helpBookAutoOpenTimer = null;
+  }
+  if (isHelpBookMobile()) {
+    const next = clamp(helpBookMobilePage + delta, 0, HELP_BOOK_MOBILE_PAGES - 1);
+    if (next === helpBookMobilePage) return;
+    helpBookMobilePage = next;
+    helpBookSheet = next === 0 ? 0 : next >= HELP_BOOK_MOBILE_PAGES - 1 ? HELP_BOOK_TOTAL_SHEETS : Math.ceil(next / 2);
+    renderHelpBook(delta > 0 ? 1 : -1, true);
+    return;
+  }
+  goHelpBookSheet(helpBookSheet + delta, true);
+}
+
 function openHelp(from) {
   Sound.init();
   Sound.play('click');
@@ -3106,11 +3226,35 @@ function openHelp(from) {
   dom.menu.classList.add('hidden');
   dom.pause.classList.add('hidden');
   dom.help.classList.remove('hidden');
+
+  if (helpBookAutoOpenTimer) {
+    clearTimeout(helpBookAutoOpenTimer);
+    helpBookAutoOpenTimer = null;
+  }
+  helpBookSheet = 0;
+  helpBookMobilePage = 0;
+  renderHelpBook(0, false);
+
+  // Hiệu ứng mở bìa sách 3D tự động lật sang Trang 1–2
+  helpBookAutoOpenTimer = setTimeout(() => {
+    helpBookAutoOpenTimer = null;
+    if (!dom.help.classList.contains('hidden')) {
+      goHelpBookSheet(1, true);
+    }
+  }, 180);
 }
 
 function closeHelp() {
   Sound.init();
   Sound.play('click');
+  if (helpBookAutoOpenTimer) {
+    clearTimeout(helpBookAutoOpenTimer);
+    helpBookAutoOpenTimer = null;
+  }
+  if (helpBookFlipTimer) {
+    clearTimeout(helpBookFlipTimer);
+    helpBookFlipTimer = null;
+  }
   dom.help.classList.add('hidden');
   if (helpReturn === 'pause' && !game.demo && (game.paused || game.online.active)) dom.pause.classList.remove('hidden');
   else dom.menu.classList.remove('hidden');
@@ -3184,6 +3328,52 @@ dom.irsPrompt.addEventListener('click', () => { Sound.init(); game.requestIRS();
 dom.btnHelp.addEventListener('click', () => openHelp('menu'));
 dom.btnPauseHelp.addEventListener('click', () => openHelp('pause'));
 document.querySelectorAll('[data-close="help"]').forEach((el) => el.addEventListener('click', closeHelp));
+if (dom.btnHelpPrev) dom.btnHelpPrev.addEventListener('click', () => { Sound.init(); flipHelpBook(-1); });
+if (dom.btnHelpNext) dom.btnHelpNext.addEventListener('click', () => { Sound.init(); flipHelpBook(1); });
+if (dom.btnHelpBookRestart) dom.btnHelpBookRestart.addEventListener('click', (e) => { e.stopPropagation(); Sound.init(); goHelpBookSheet(0, true); });
+document.querySelectorAll('#help [data-goto-sheet]').forEach((btn) => {
+  btn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    Sound.init();
+    goHelpBookSheet(Number(btn.dataset.gotoSheet), true);
+  });
+});
+if (dom.helpBookSpread) {
+  dom.helpBookSpread.querySelectorAll('.book-sheet[data-sheet]').forEach((sheet) => {
+    sheet.addEventListener('click', (e) => {
+      if (e.target.closest('button, [data-goto-sheet], [data-close="help"], #btnHelpBookRestart')) return;
+      Sound.init();
+      if (isHelpBookMobile()) {
+        const rect = dom.helpBookStage.getBoundingClientRect();
+        const relX = (e.clientX - rect.left) / Math.max(1, rect.width);
+        flipHelpBook(relX < 0.35 ? -1 : 1);
+      } else {
+        const idx = Number(sheet.dataset.sheet);
+        if (sheet.classList.contains('flipped')) goHelpBookSheet(idx, true);
+        else goHelpBookSheet(idx + 1, true);
+      }
+    });
+  });
+}
+if (dom.helpBookStage) {
+  dom.helpBookStage.addEventListener('pointerdown', (e) => {
+    if (e.target.closest('button')) return;
+    helpBookSwipeX = e.clientX;
+  });
+  dom.helpBookStage.addEventListener('pointerup', (e) => {
+    if (helpBookSwipeX === null) return;
+    const dx = e.clientX - helpBookSwipeX;
+    helpBookSwipeX = null;
+    if (Math.abs(dx) > 42) {
+      Sound.init();
+      flipHelpBook(dx < 0 ? 1 : -1);
+    }
+  });
+  dom.helpBookStage.addEventListener('pointercancel', () => { helpBookSwipeX = null; });
+}
+window.addEventListener('resize', () => {
+  if (dom.help && !dom.help.classList.contains('hidden')) renderHelpBook(0, false);
+});
 
 // ---------------- Điều khiển bàn phím & chạm (Laptop + Điện thoại) ----------------
 const unlockAudio = () => Sound.init();
@@ -3404,6 +3594,14 @@ window.addEventListener('keydown', (e) => {
   const tag = document.activeElement?.tagName;
   if (tag === 'INPUT' || tag === 'TEXTAREA') return;
   if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Space'].includes(e.code)) e.preventDefault();
+
+  if (dom.help && !dom.help.classList.contains('hidden')) {
+    if (e.repeat) return;
+    if (e.code === 'ArrowRight' || e.code === 'KeyD') { Sound.init(); flipHelpBook(1); return; }
+    if (e.code === 'ArrowLeft' || e.code === 'KeyA') { Sound.init(); flipHelpBook(-1); return; }
+    if (e.code === 'Escape' || e.code === 'KeyP') { closeHelp(); return; }
+    return;
+  }
 
   if (e.code === 'KeyA' || e.code === 'ArrowLeft') { held.left = true; updateMove(); return; }
   if (e.code === 'KeyD' || e.code === 'ArrowRight') { held.right = true; updateMove(); return; }
