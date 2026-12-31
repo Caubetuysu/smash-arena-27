@@ -1,6 +1,6 @@
 'use strict';
 import * as THREE from '../vendor/three/three.module.js';
-import { getRacket, getShoe } from './equipment.js?v=39';
+import { getRacket, getShoe } from './equipment.js?v=40';
 
 /* ============================================================
    3D Dream Locker Room & 3D Championship Podium Ceremony (v35)

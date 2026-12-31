@@ -1,11 +1,11 @@
 'use strict';
-import { PH, clamp } from './physics.js?v=39';
-import { Game3D, SPEEDS, getContextualShots, TRAIN_DRILLS, TRAIN_DRILL_MAP, TRICK_SHOTS, TRICK_SHOT_MAP } from './game.js?v=39';
-import { Renderer3D, ARENA_THEMES } from './render3d.js?v=39';
-import { Sound } from './audio.js?v=39';
-import { Commentary } from './commentary.js?v=39';
-import { BOT_LIST, BOT_ROSTER, DIFF_TIERS } from './ai.js?v=39';
-import { OnlineClient, defaultWsUrl, isStaticHost } from './net.js?v=39';
+import { PH, clamp } from './physics.js?v=40';
+import { Game3D, SPEEDS, getContextualShots, TRAIN_DRILLS, TRAIN_DRILL_MAP, TRICK_SHOTS, TRICK_SHOT_MAP } from './game.js?v=40';
+import { Renderer3D, ARENA_THEMES } from './render3d.js?v=40';
+import { Sound } from './audio.js?v=40';
+import { Commentary } from './commentary.js?v=40';
+import { BOT_LIST, BOT_ROSTER, DIFF_TIERS } from './ai.js?v=40';
+import { OnlineClient, defaultWsUrl, isStaticHost } from './net.js?v=40';
 import {
   COUNTRIES,
   getCountryInfo,
@@ -24,7 +24,7 @@ import {
   summarizeProfile,
   computeRealisticMetrics,
   renderRadarSVG,
-} from './stats.js?v=39';
+} from './stats.js?v=40';
 import {
   RACKETS,
   SHOES,
@@ -35,7 +35,7 @@ import {
   getRacket,
   getShoe,
   hexIntToCss,
-} from './equipment.js?v=39';
+} from './equipment.js?v=40';
 import {
   TOURNAMENT_MODES,
   TOURNAMENT_MODE_MAP,
@@ -44,12 +44,12 @@ import {
   getNextPlayerMatch,
   recordPlayerMatchResult,
   getTournamentSummary,
-} from './tournament.js?v=39';
+} from './tournament.js?v=40';
 import {
   SHOT_CAT_META,
   analyzeOpponentStyle,
   renderShotMapSVG,
-} from './analysis.js?v=39';
+} from './analysis.js?v=40';
 import {
   loadCareer,
   saveCareer,
@@ -61,8 +61,8 @@ import {
   buildOnlineLeaderboard,
   exportCareerCode,
   importCareerCode,
-} from './ranking.js?v=39';
-import { LockerRoom3D, PodiumScene3D } from './locker3d.js?v=39';
+} from './ranking.js?v=40';
+import { LockerRoom3D, PodiumScene3D } from './locker3d.js?v=40';
 
 /* ============================================================
    Smash Arena 27 — Controller tối ưu FPS (dirty-checked HUD)
@@ -1425,7 +1425,7 @@ function renderSetPreview(tab = activeSetTab) {
       <svg viewBox="0 0 180 112" width="176" height="110" fill="none">
         <circle cx="90" cy="48" r="28" fill="rgba(83,242,163,.12)" stroke="#53f2a3" stroke-width="2"/>
         <path d="M78 48l8 8 18-18" stroke="#53f2a3" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>
-        <text x="90" y="96" text-anchor="middle" fill="#7dd3fc" font-size="11" font-weight="800">SMASH ARENA 27 · v39</text>
+        <text x="90" y="96" text-anchor="middle" fill="#7dd3fc" font-size="11" font-weight="800">SMASH ARENA 27 · v40</text>
       </svg>
       <b>HỒ SƠ &amp; LƯU TRỮ</b>
       <p>Cài đặt, sân thi đấu, Vợt/Giày, PT Coin và tiến độ Giải đấu được lưu tự động.</p>`;
@@ -3105,7 +3105,7 @@ function closeHighlights() {
   else if (!game.online.active && !game.demo && game.state !== 'over') game.paused = false;
 }
 
-// ===== 3D FLIPPING GUIDE BOOK CONTROLLER (v39) =====
+// ===== 3D FLIPPING GUIDE BOOK CONTROLLER (v40) =====
 const HELP_BOOK_TOTAL_SHEETS = 4;
 const HELP_BOOK_MOBILE_PAGES = 8;
 let helpBookSheet = 0;

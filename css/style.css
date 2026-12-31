@@ -3509,6 +3509,7 @@ body:has(#fpsBadge:not(.hidden)) .comm-ticker { top: 50px; }
 }
 
 .book-front {
+  transform: translateZ(0.5px);
   border-radius: 3px 16px 16px 3px;
   box-shadow:
     inset 18px 0 28px -14px rgba(0, 0, 0, 0.68),
@@ -3519,7 +3520,7 @@ body:has(#fpsBadge:not(.hidden)) .comm-ticker { top: 50px; }
 }
 
 .book-back {
-  transform: rotateY(180deg);
+  transform: rotateY(180deg) translateZ(0.5px);
   border-radius: 16px 3px 3px 16px;
   box-shadow:
     inset -18px 0 28px -14px rgba(0, 0, 0, 0.68),
@@ -3684,20 +3685,22 @@ body:has(#fpsBadge:not(.hidden)) .comm-ticker { top: 50px; }
   50% { opacity: 1; transform: translateX(4px); }
 }
 
-/* Interior tactical paper pages */
+/* Interior tactical paper pages (solid opaque base prevents sheet bleed-through) */
 .book-paper {
-  background:
+  background-color: #0e1628;
+  background-image:
     repeating-linear-gradient(0deg, rgba(148, 163, 184, 0.03) 0px, rgba(148, 163, 184, 0.03) 1px, transparent 1px, transparent 28px),
     radial-gradient(circle at 86% 12%, rgba(56, 189, 248, 0.09), transparent 44%),
-    linear-gradient(155deg, rgba(17, 26, 46, 0.99), rgba(10, 17, 32, 0.99));
+    linear-gradient(155deg, #111a2e, #0a1120);
   padding: 20px 24px 16px;
   gap: 10px;
 }
 .book-paper-trick {
-  background:
+  background-color: #150e2b;
+  background-image:
     repeating-linear-gradient(0deg, rgba(192, 132, 252, 0.04) 0px, rgba(192, 132, 252, 0.04) 1px, transparent 1px, transparent 28px),
     radial-gradient(circle at 82% 14%, rgba(192, 132, 252, 0.16), transparent 48%),
-    linear-gradient(155deg, rgba(28, 18, 52, 0.99), rgba(12, 16, 32, 0.99));
+    linear-gradient(155deg, #1c1234, #0c1020);
 }
 
 .book-page-head {
@@ -3768,17 +3771,22 @@ body:has(#fpsBadge:not(.hidden)) .comm-ticker { top: 50px; }
   margin-top: 2px;
 }
 
-.book-info-row b {
+.book-info-row > div > b {
   display: block;
   font-size: 13px;
   color: #f8fafc;
-  margin-bottom: 2px;
+  margin-bottom: 3px;
 }
 .book-info-row p {
   font-size: 12.2px;
   color: #cbd5e1;
-  line-height: 1.45;
+  line-height: 1.48;
   margin: 0;
+}
+.book-info-row p b {
+  display: inline;
+  color: #f8fafc;
+  font-weight: 800;
 }
 
 .book-key-list {
@@ -3803,7 +3811,7 @@ body:has(#fpsBadge:not(.hidden)) .comm-ticker { top: 50px; }
   font-size: 11.5px;
   padding: 4px 8px;
 }
-.book-key-item b {
+.book-key-item > div > b {
   display: block;
   font-size: 12.8px;
   color: #f8fafc;
