@@ -3130,28 +3130,72 @@ body:has(#fpsBadge:not(.hidden)) .comm-ticker { top: 50px; }
   resize: vertical;
 }
 
-/* 3D Podium Ceremony Modal */
+/* Live On-Court 3D Podium Ceremony — Transparent TV Broadcast HUD (v41) */
 #ceremonyModal { z-index: 75; }
-.ceremony-panel {
-  width: min(720px, 94vw);
+#ceremonyModal.ceremony-live {
+  background: linear-gradient(180deg, rgba(2, 6, 23, 0.72) 0%, rgba(2, 6, 23, 0) 20%, rgba(2, 6, 23, 0) 72%, rgba(2, 6, 23, 0.80) 100%);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  align-items: center;
+  padding: 20px 24px 22px;
+  pointer-events: none;
+}
+#ceremonyModal.ceremony-live.hidden { display: none; }
+.ceremony-panel.ceremony-broadcast-top {
+  pointer-events: auto;
+  width: min(920px, 95vw);
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 12px 20px;
+  border-radius: 16px;
+  background: linear-gradient(135deg, rgba(9, 17, 34, 0.84), rgba(15, 23, 42, 0.70));
+  border: 1px solid rgba(250, 204, 21, 0.45);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+}
+.ceremony-bcast-left h2 {
+  font-size: clamp(20px, 2.8vw, 28px);
+  font-weight: 900;
+  color: #f8fafc;
+  margin: 2px 0;
+  text-shadow: 0 2px 12px rgba(250, 204, 21, 0.35);
+}
+.ceremony-bcast-pts {
+  text-align: right;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+}
+.ceremony-pts-sub {
+  font-size: 11px;
+  font-weight: 800;
+  color: #fde68a;
+}
+.ceremony-broadcast-bottom {
+  pointer-events: auto;
+  width: min(920px, 95vw);
   display: flex;
   flex-direction: column;
   gap: 10px;
-  padding: 18px 22px;
+  padding: 12px 16px;
+  border-radius: 16px;
+  background: linear-gradient(180deg, rgba(9, 17, 34, 0.78), rgba(6, 12, 24, 0.90));
+  border: 1px solid rgba(250, 204, 21, 0.32);
+  box-shadow: 0 16px 38px rgba(0, 0, 0, 0.55);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
 }
-.podium-stage {
-  position: relative;
-  height: 300px;
-  border-radius: 14px;
-  overflow: hidden;
-  border: 1px solid rgba(250, 204, 21, 0.55);
-  background: #0b1020;
-  box-shadow: 0 0 32px rgba(250, 204, 21, 0.16);
-}
-.podium-canvas { width: 100%; height: 100%; display: block; }
 .podium-badges {
   display: grid;
-  grid-template-columns: 1fr 1.15fr 1fr;
+  grid-template-columns: 1fr 1.18fr 1fr;
   gap: 8px;
   align-items: end;
 }
@@ -3162,12 +3206,49 @@ body:has(#fpsBadge:not(.hidden)) .comm-ticker { top: 50px; }
   background: rgba(15, 23, 42, 0.86);
   border: 1px solid rgba(255, 255, 255, 0.14);
 }
-.pb-card.p1 { border-color: #facc15; background: rgba(161, 98, 7, 0.28); }
+.pb-card.p1 { border-color: #facc15; background: rgba(161, 98, 7, 0.34); }
 .pb-card.p2 { border-color: #cbd5e1; }
 .pb-card.p3 { border-color: #d97706; }
 .pb-card small { display: block; font-size: 10.5px; font-weight: 900; color: #fde68a; }
-.pb-card b { display: block; font-size: 12.5px; color: #f8fafc; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.ceremony-btns { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.pb-card b { display: block; font-size: 13px; color: #f8fafc; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ceremony-btns { display: grid; grid-template-columns: 1fr 1.4fr; gap: 10px; }
+
+/* BWF 52-week Top-10 Rule Banner & Slots (v41) */
+.bwf-rule-banner {
+  margin-top: 8px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: rgba(14, 116, 144, 0.22);
+  border: 1px solid rgba(56, 189, 248, 0.35);
+  font-size: 12px;
+  color: #e0f2fe;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px;
+}
+.bwf-rule-banner b { color: #fde047; }
+.bwf-slot-note {
+  display: inline-block;
+  padding: 2px 7px;
+  border-radius: 99px;
+  font-size: 10px;
+  font-weight: 800;
+  background: rgba(83, 242, 163, 0.18);
+  color: #6ef7b2;
+  border: 1px solid rgba(83, 242, 163, 0.4);
+}
+.bwf-slot-note.warn {
+  background: rgba(245, 158, 11, 0.18);
+  color: #fde68a;
+  border-color: rgba(245, 158, 11, 0.42);
+}
+
+@media (max-width: 720px) {
+  .ceremony-panel.ceremony-broadcast-top { flex-direction: column; align-items: flex-start; padding: 10px 14px; }
+  .ceremony-bcast-pts { align-items: flex-start; text-align: left; }
+  .ceremony-btns { grid-template-columns: 1fr 1fr; }
+}
 
 @media (max-width: 900px) {
   .locker-layout { grid-template-columns: 1fr; overflow-y: auto; }

@@ -1,8 +1,8 @@
 'use strict';
 import * as THREE from '../vendor/three/three.module.js';
-import { PH, clamp, lerp } from './physics.js?v=40';
-import { getCountryCode3 } from './stats.js?v=40';
-import { getRacket, getShoe } from './equipment.js?v=40';
+import { PH, clamp, lerp } from './physics.js?v=41';
+import { getCountryCode3 } from './stats.js?v=41';
+import { getRacket, getShoe } from './equipment.js?v=41';
 
 /* ============================================================
    Bộ dựng 3D Three.js: Nhà thi đấu chuẩn BWF — PHUOC THANH OPEN / PT NEX
@@ -1923,6 +1923,13 @@ export class Renderer3D {
     this.introActive = false;
     this.introTime = 0;
     this.introDur = 3.1;
+    this.ceremonyActive = false;
+    this.ceremonyTime = 0;
+    this.ceremonyGroup = null;
+    this.ceremonyRigs = [];
+    this.ceremonyFlags = [];
+    this.ceremonyConfetti = [];
+    this.ceremonyTrophy = null;
     this.time = 0;
     this.lastScoreKey = '';
     this.maxTrail = 24;
@@ -4023,6 +4030,14 @@ export class Renderer3D {
         this.volumetricCones[i].material.opacity = lerp(0.005, 0.075, Math.sin(clamp(p / 0.9, 0, 1) * Math.PI)) + glow * 0.02;
       }
       if (p >= 1) this.skipIntro();
+    } else if (this.ceremonyActive) {
+      const t = this.ceremonyTime;
+      const e = easeOutC(clamp(t / 1.6, 0, 1));
+      const ang = Math.sin(Math.max(0, t - 1.0) * 0.30) * 0.34;
+      const rad = lerp(11.4, 5.9, e);
+      targetPos.set(Math.sin(ang) * rad, lerp(6.6, 2.25, e), Math.cos(ang) * rad - 0.15);
+      targetLook.set(0, 1.68, -0.45);
+      targetFov = lerp(45, 40, e);
     } else if (game.cutscene && game.cutscene.type === 'prematch') {
       const cu = clamp(game.cutscene.t / Math.max(0.01, game.cutscene.dur), 0, 1);
       if (cu < 0.62) {
@@ -4176,8 +4191,378 @@ export class Renderer3D {
     this.stickRMesh.instanceMatrix.needsUpdate = true;
   }
 
+  makeOnCourtPlaqueTex(numStr, accentHex = '#facc15') {
+    const cv = document.createElement('canvas');
+    cv.width = 256; cv.height = 256;
+    const ctx = cv.getContext('2d');
+    ctx.fillStyle = '#09111f';
+    ctx.fillRect(0, 0, 256, 256);
+    ctx.strokeStyle = accentHex;
+    ctx.lineWidth = 14;
+    ctx.strokeRect(14, 14, 228, 228);
+    ctx.strokeStyle = 'rgba(255,255,255,0.22)';
+    ctx.lineWidth = 3;
+    ctx.strokeRect(28, 28, 200, 200);
+    ctx.fillStyle = accentHex;
+    ctx.font = '900 156px system-ui, -apple-system, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(String(numStr), 128, 134);
+    const tex = new THREE.CanvasTexture(cv);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    return tex;
+  }
+
+  makeOnCourtFlagTex(countryCode) {
+    const cv = document.createElement('canvas');
+    cv.width = 256; cv.height = 170;
+    const ctx = cv.getContext('2d');
+    drawFlagCanvas(ctx, countryCode || 'VN', 0, 0, 256, 170);
+    ctx.strokeStyle = 'rgba(255,255,255,0.35)';
+    ctx.lineWidth = 4;
+    ctx.strokeRect(2, 2, 252, 166);
+    const tex = new THREE.CanvasTexture(cv);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    return tex;
+  }
+
+  buildOnCourtTrophy(awardKind = 'cup', tier = 'gold') {
+    const g = new THREE.Group();
+    const metalColor = tier === 'silver' ? 0xe2e8f0 : tier === 'bronze' ? 0xf59e0b : 0xfacc15;
+    const metalMat = new THREE.MeshStandardMaterial({
+      color: metalColor, metalness: 0.92, roughness: 0.16, emissive: metalColor, emissiveIntensity: 0.18,
+    });
+    if (awardKind === 'medal') {
+      const disc = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 0.036, 28), metalMat);
+      disc.rotation.x = Math.PI / 2;
+      const rim = new THREE.Mesh(new THREE.TorusGeometry(0.165, 0.016, 10, 28), new THREE.MeshStandardMaterial({ color: 0xfef08a, metalness: 0.95, roughness: 0.14 }));
+      const star = new THREE.Mesh(new THREE.OctahedronGeometry(0.068, 0), new THREE.MeshStandardMaterial({ color: 0xffffff, metalness: 0.85, roughness: 0.2 }));
+      star.position.z = 0.022;
+      const ribMat = new THREE.MeshStandardMaterial({ color: 0x0284c7, roughness: 0.65 });
+      const ribL = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.28, 0.012), ribMat);
+      ribL.position.set(-0.065, 0.24, 0); ribL.rotation.z = -0.34;
+      const ribR = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.28, 0.012), ribMat);
+      ribR.position.set(0.065, 0.24, 0); ribR.rotation.z = 0.34;
+      g.add(disc, rim, star, ribL, ribR);
+      return g;
+    }
+    const baseMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.35, metalness: 0.45 });
+    const plinth = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.175, 0.09, 20), baseMat);
+    plinth.position.y = 0.045;
+    const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.062, 0.16, 16), metalMat);
+    stem.position.y = 0.165;
+    const cupBody = new THREE.Mesh(new THREE.CylinderGeometry(0.185, 0.085, 0.27, 24), metalMat);
+    cupBody.position.y = 0.36;
+    const rim = new THREE.Mesh(new THREE.TorusGeometry(0.185, 0.016, 10, 24), metalMat);
+    rim.rotation.x = Math.PI / 2; rim.position.y = 0.495;
+    const hGeo = new THREE.TorusGeometry(0.088, 0.014, 8, 18, Math.PI * 1.18);
+    const hL = new THREE.Mesh(hGeo, metalMat);
+    hL.position.set(-0.145, 0.375, 0); hL.rotation.z = Math.PI * 0.45;
+    const hR = new THREE.Mesh(hGeo, metalMat);
+    hR.position.set(0.145, 0.375, 0); hR.rotation.z = -Math.PI * 0.55; hR.rotation.y = Math.PI;
+    g.add(plinth, stem, cupBody, rim, hL, hR);
+    return g;
+  }
+
+  startOnCourtCeremony(ceremony, game) {
+    this.stopOnCourtCeremony();
+    if (!ceremony) return;
+
+    const grp = new THREE.Group();
+    grp.position.set(0, 0, -0.35);
+
+    // Ẩn lưới, VĐV thi đấu, cầu và mọi vòng ngắm để sân đấu thành sân khấu lễ trao giải thật
+    if (this.netGroup) this.netGroup.visible = false;
+    if (this.playerRigs) this.playerRigs.forEach((r) => { if (r) r.visible = false; });
+    if (this.shuttleRig) this.shuttleRig.visible = false;
+    if (this.shShadow) this.shShadow.visible = false;
+    if (this.trailLine) this.trailLine.visible = false;
+    if (this.moppers) this.moppers.forEach((m) => { if (m) m.visible = false; });
+    if (this.mopSheen) this.mopSheen.visible = false;
+    if (this.handoffShuttle) this.handoffShuttle.visible = false;
+    if (this.aimRing) this.aimRing.visible = false;
+    if (this.aimLine) this.aimLine.visible = false;
+    if (this.predRing) this.predRing.visible = false;
+    if (this.landMark) this.landMark.visible = false;
+    if (this.reachZoneGrp) this.reachZoneGrp.visible = false;
+    if (this.trainTargetRing) this.trainTargetRing.visible = false;
+
+    // Thảm đỏ-navy vinh quang + vòng sáng vàng đồng trên giữa sân thật
+    const carpetMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.78, metalness: 0.12 });
+    const carpet = new THREE.Mesh(new THREE.BoxGeometry(5.1, 0.025, 3.0), carpetMat);
+    carpet.position.set(0, 0.014, -0.1);
+    carpet.receiveShadow = true;
+    const redRunner = new THREE.Mesh(
+      new THREE.BoxGeometry(4.5, 0.028, 2.35),
+      new THREE.MeshStandardMaterial({ color: 0x7f1d1d, roughness: 0.74, metalness: 0.08 })
+    );
+    redRunner.position.set(0, 0.016, -0.1);
+    redRunner.receiveShadow = true;
+    const goldHalo = new THREE.Mesh(
+      new THREE.RingGeometry(2.05, 2.22, 64),
+      new THREE.MeshBasicMaterial({ color: 0xfacc15, transparent: true, opacity: 0.72, side: THREE.DoubleSide })
+    );
+    goldHalo.rotation.x = -Math.PI / 2;
+    goldHalo.position.set(0, 0.022, 0.05);
+    grp.add(carpet, redRunner, goldHalo);
+
+    // Bục trao giải 3 bậc thật trên giữa sân
+    const podiumSpecs = [
+      { idx: 1, num: '2', x: -1.32, w: 1.18, h: 0.56, d: 1.06, topCol: 0xcbd5e1, hex: '#e2e8f0' },
+      { idx: 0, num: '1', x: 0.0,   w: 1.28, h: 0.80, d: 1.12, topCol: 0xfacc15, hex: '#facc15' },
+      { idx: 2, num: '3', x: 1.32,  w: 1.18, h: 0.42, d: 1.06, topCol: 0xd97706, hex: '#f59e0b' },
+    ];
+    const bodyMat = new THREE.MeshStandardMaterial({ color: 0x0b1220, roughness: 0.34, metalness: 0.42 });
+
+    const podiumList = Array.isArray(ceremony.podium) ? ceremony.podium : [];
+    const skinSwatches = [0xf1c29b, 0xe8b896, 0xdca580];
+    const hairSwatches = [0x1e293b, 0x0f172a, 0x271c19];
+
+    this.ceremonyRigs = [];
+    this.ceremonyFlags = [];
+    this.ceremonyConfetti = [];
+    this.ceremonyTrophy = null;
+
+    for (const st of podiumSpecs) {
+      const box = new THREE.Mesh(new THREE.BoxGeometry(st.w, st.h, st.d), bodyMat);
+      box.position.set(st.x, st.h / 2, 0.15);
+      box.castShadow = true;
+      box.receiveShadow = true;
+      const cap = new THREE.Mesh(
+        new THREE.BoxGeometry(st.w + 0.06, 0.055, st.d + 0.06),
+        new THREE.MeshStandardMaterial({ color: st.topCol, metalness: 0.78, roughness: 0.24, emissive: st.topCol, emissiveIntensity: 0.14 })
+      );
+      cap.position.set(st.x, st.h + 0.025, 0.15);
+      const plaqueTex = this.makeOnCourtPlaqueTex(st.num, st.hex);
+      const plaque = new THREE.Mesh(
+        new THREE.PlaneGeometry(st.w * 0.56, Math.min(0.46, st.h * 0.72)),
+        new THREE.MeshBasicMaterial({ map: plaqueTex })
+      );
+      plaque.position.set(st.x, st.h * 0.48, 0.15 + st.d / 2 + 0.008);
+      grp.add(box, cap, plaque);
+
+      // VĐV 3D người thật (dùng chung createPlayerRig & NATIONAL_KITS như trong trận!)
+      const pInfo = podiumList[st.idx] || { name: `Hạng ${st.idx + 1}`, country: st.idx === 0 ? 'VN' : st.idx === 1 ? 'CN' : 'JP' };
+      const cc = String(pInfo.country || 'VN').toUpperCase();
+      const nat = NATIONAL_KITS[cc] || NATIONAL_KITS.VN;
+      const rig = createPlayerRig({
+        shirt: nat.shirt,
+        accent: nat.accent,
+        shorts: nat.shorts,
+        skin: skinSwatches[st.idx] || 0xf1c29b,
+        hair: hairSwatches[st.idx] || 0x1e293b,
+        shoe: st.idx === 0 ? 0xfacc15 : 0xf8fafc,
+        racket: nat.accent,
+        grip: 0x111827,
+        band: nat.band || nat.accent,
+      }, cc);
+      rig.position.set(st.x, st.h + 0.052, 0.15);
+      // Mặt VĐV hướng về +Z phía camera truyền hình
+      rig.userData.root.rotation.y = 0;
+      rig.userData.stamBg.visible = false;
+      rig.userData.blob.visible = false;
+      rig.userData.racket.visible = false;
+      rig.userData.swoosh.visible = false;
+
+      // Gắn huy chương đeo cổ cho cả 3 VĐV
+      const mColor = st.idx === 0 ? 0xfacc15 : st.idx === 1 ? 0xe2e8f0 : 0xf59e0b;
+      const chestMedal = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.055, 0.055, 0.014, 18),
+        new THREE.MeshStandardMaterial({ color: mColor, metalness: 0.92, roughness: 0.16, emissive: mColor, emissiveIntensity: 0.2 })
+      );
+      chestMedal.rotation.x = Math.PI / 2;
+      chestMedal.position.set(0, 0.26, 0.125);
+      const ribMat = new THREE.MeshStandardMaterial({ color: 0x0284c7, roughness: 0.6 });
+      const rl = new THREE.Mesh(new THREE.BoxGeometry(0.022, 0.22, 0.008), ribMat);
+      rl.position.set(-0.036, 0.36, 0.118); rl.rotation.z = -0.32;
+      const rr = new THREE.Mesh(new THREE.BoxGeometry(0.022, 0.22, 0.008), ribMat);
+      rr.position.set(0.036, 0.36, 0.118); rr.rotation.z = 0.32;
+      rig.userData.torso.add(chestMedal, rl, rr);
+
+      grp.add(rig);
+      this.ceremonyRigs.push({ rig, place: st.idx + 1, baseBodyY: rig.userData.body.position.y, phase: st.idx * 1.4 });
+
+      // Cột cờ quốc gia phía sau bục (kéo cờ dần lên khi bắt đầu lễ trao giải)
+      const poleX = st.idx === 0 ? 0 : st.idx === 1 ? -1.62 : 1.62;
+      const poleH = st.idx === 0 ? 4.85 : 4.35;
+      const poleMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.85, roughness: 0.24 });
+      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.042, poleH, 12), poleMat);
+      pole.position.set(poleX, poleH / 2, -1.62);
+      const finial = new THREE.Mesh(new THREE.SphereGeometry(0.068, 12, 10), new THREE.MeshStandardMaterial({ color: 0xfacc15, metalness: 0.9, roughness: 0.2 }));
+      finial.position.set(poleX, poleH + 0.04, -1.62);
+      const pBase = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.22, 0.12, 16), bodyMat);
+      pBase.position.set(poleX, 0.06, -1.62);
+
+      const flagTex = this.makeOnCourtFlagTex(cc);
+      const flagMesh = new THREE.Mesh(
+        new THREE.PlaneGeometry(1.12, 0.74, 8, 4),
+        new THREE.MeshBasicMaterial({ map: flagTex, side: THREE.DoubleSide })
+      );
+      const targetY = st.idx === 0 ? 4.18 : st.idx === 1 ? 3.74 : 3.52;
+      const startY = 1.65;
+      flagMesh.position.set(poleX, startY, -1.56);
+      grp.add(pole, finial, pBase, flagMesh);
+      this.ceremonyFlags.push({ mesh: flagMesh, startY, targetY, idx: st.idx });
+    }
+
+    // Cúp Vô địch / Huy chương vàng xoay phía trên tay Vô địch (#1)
+    const trophy = this.buildOnCourtTrophy(ceremony.awardKind || 'cup', ceremony.tier || 'gold');
+    trophy.scale.setScalar(1.32);
+    trophy.position.set(0, 2.74, 0.28);
+    grp.add(trophy);
+    this.ceremonyTrophy = { mesh: trophy, baseY: 2.74 };
+
+    // Đèn spotlight rọi thẳng vào bục vinh quang & PointLight vàng ấm
+    const spotGold = new THREE.PointLight(0xfde68a, 2.6, 12);
+    spotGold.position.set(0, 4.2, 2.4);
+    grp.add(spotGold);
+    const beamMat = new THREE.MeshBasicMaterial({
+      color: 0xfef08a, transparent: true, opacity: 0.085, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending,
+    });
+    for (const bx of [-1.32, 0, 1.32]) {
+      const beam = new THREE.Mesh(new THREE.ConeGeometry(bx === 0 ? 1.45 : 1.05, 7.6, 20, 1, true), beamMat);
+      beam.position.set(bx, 3.85, 0.15);
+      grp.add(beam);
+    }
+
+    // 140 mảnh pháo giấy confetti bay phủ khắp sân khấu trung tâm
+    const confColors = [0xfacc15, 0x53f2a3, 0x38bdf8, 0xf43f5e, 0xa855f7, 0xffffff];
+    const confGeo = new THREE.PlaneGeometry(0.11, 0.06);
+    for (let i = 0; i < 140; i++) {
+      const m = new THREE.Mesh(
+        confGeo,
+        new THREE.MeshBasicMaterial({ color: confColors[i % confColors.length], side: THREE.DoubleSide })
+      );
+      const x = (Math.random() - 0.5) * 8.4;
+      const y = 0.5 + Math.random() * 5.2;
+      const z = (Math.random() - 0.5) * 5.0;
+      m.position.set(x, y, z);
+      m.userData = {
+        vx: (Math.random() - 0.5) * 0.65,
+        vy: -0.65 - Math.random() * 0.85,
+        vz: (Math.random() - 0.5) * 0.55,
+        rx: (Math.random() - 0.5) * 6,
+        ry: (Math.random() - 0.5) * 6,
+        sway: Math.random() * Math.PI * 2,
+      };
+      grp.add(m);
+      this.ceremonyConfetti.push(m);
+    }
+
+    this.scene.add(grp);
+    this.ceremonyGroup = grp;
+    this.ceremonyActive = true;
+    this.ceremonyTime = 0;
+    this.renderer.toneMappingExposure = 1.18;
+
+    if (game && game.fx && game.fx.crowd) {
+      game.fx.crowd.mode = 'roar';
+      game.fx.crowd.energy = 1.0;
+    }
+  }
+
+  stopOnCourtCeremony() {
+    this.ceremonyActive = false;
+    this.ceremonyTime = 0;
+    if (this.ceremonyGroup) {
+      this.scene.remove(this.ceremonyGroup);
+      this.ceremonyGroup.traverse((obj) => {
+        if (obj.geometry && typeof obj.geometry.dispose === 'function') obj.geometry.dispose();
+        if (obj.material) {
+          const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+          for (const mt of mats) {
+            if (mt.map && typeof mt.map.dispose === 'function') mt.map.dispose();
+            if (typeof mt.dispose === 'function') mt.dispose();
+          }
+        }
+      });
+      this.ceremonyGroup = null;
+    }
+    this.ceremonyRigs = [];
+    this.ceremonyFlags = [];
+    this.ceremonyConfetti = [];
+    this.ceremonyTrophy = null;
+    if (this.netGroup) this.netGroup.visible = true;
+    if (this.playerRigs) this.playerRigs.forEach((r) => { if (r) r.visible = true; });
+    if (this.shuttleRig) this.shuttleRig.visible = true;
+    if (this.renderer) this.renderer.toneMappingExposure = 1.10;
+  }
+
+  updateCeremonyVisuals(dt, game) {
+    this.ceremonyTime += dt;
+    const t = this.ceremonyTime;
+
+    if (game && game.fx && game.fx.crowd) {
+      game.fx.crowd.mode = 'roar';
+      game.fx.crowd.energy = 0.95;
+      game.fx.crowd.phase = (game.fx.crowd.phase || 0) + dt * 11;
+    }
+
+    // Hoạt ảnh 3 VĐV 3D người thật ăn mừng trên bục
+    for (const item of this.ceremonyRigs) {
+      const u = item.rig.userData;
+      const p = t * 3.4 + item.phase;
+      if (item.place === 1) {
+        // Vô địch: giơ 2 tay chữ V cao trên đầu, nhảy ăn mừng nhẹ
+        const bounce = Math.abs(Math.sin(t * 4.2)) * 0.055;
+        u.body.position.y = item.baseBodyY + bounce;
+        u.torso.rotation.x = -0.06 + Math.sin(t * 4.2) * 0.03;
+        u.headGrp.rotation.x = -0.14;
+        u.headGrp.rotation.y = Math.sin(t * 1.4) * 0.16;
+        u.rSh.rotation.set(0.22, 0, -2.72 + Math.sin(t * 5.0) * 0.08);
+        u.lSh.rotation.set(0.22, 0, 2.72 - Math.sin(t * 5.0) * 0.08);
+        u.rElb.rotation.set(0.08, 0, 0.24);
+        u.lElb.rotation.set(0.08, 0, -0.24);
+      } else {
+        // Hạng 2 & 3: đứng hiên ngang, vẫy tay & gật đầu chào khán giả
+        u.body.position.y = item.baseBodyY + Math.sin(p) * 0.015;
+        u.torso.rotation.x = 0.0;
+        u.headGrp.rotation.y = Math.sin(t * 1.6 + item.phase) * 0.22;
+        u.rSh.rotation.set(0.18, 0, -2.35 + Math.sin(t * 4.6 + item.phase) * 0.18);
+        u.lSh.rotation.set(0.08, 0, 0.26);
+        u.rElb.rotation.set(0.05, 0, 0.18);
+        u.lElb.rotation.set(-0.35, 0, -0.1);
+      }
+    }
+
+    // Xoay & nhún chiếc Cúp / Huy chương vàng
+    if (this.ceremonyTrophy) {
+      this.ceremonyTrophy.mesh.rotation.y = t * 1.85;
+      this.ceremonyTrophy.mesh.position.y = this.ceremonyTrophy.baseY + Math.sin(t * 3.8) * 0.065;
+    }
+
+    // Kéo 3 lá cờ quốc gia lên đỉnh cột + bay phấp phới
+    const hoist = easeOutC(clamp(t / 2.4, 0, 1));
+    for (const f of this.ceremonyFlags) {
+      f.mesh.position.y = lerp(f.startY, f.targetY, hoist);
+      f.mesh.rotation.y = Math.sin(t * 3.1 + f.idx * 1.2) * 0.14;
+      f.mesh.rotation.z = Math.sin(t * 2.4 + f.idx) * 0.03;
+    }
+
+    // Mưa pháo giấy confetti khắp sân khấu
+    for (const c of this.ceremonyConfetti) {
+      const d = c.userData;
+      c.position.x += (d.vx + Math.sin(t * 2.2 + d.sway) * 0.32) * dt;
+      c.position.y += d.vy * dt;
+      c.position.z += d.vz * dt;
+      c.rotation.x += d.rx * dt;
+      c.rotation.y += d.ry * dt;
+      if (c.position.y < 0.06) {
+        c.position.set((Math.random() - 0.5) * 8.4, 5.2 + Math.random() * 0.8, (Math.random() - 0.5) * 5.0);
+      }
+    }
+  }
+
   render(game, dt) {
     this.time += dt;
+    if (this.ceremonyActive) {
+      this.updateCeremonyVisuals(dt, game);
+      this.updateCrowdVisuals(game, dt);
+      this.updateCamera(dt, game);
+      this.renderer.render(this.scene, this.camera);
+      this.projectedTexts.length = 0;
+      return;
+    }
     this.applyKit(0, game.players[0].kit, game.players[0].country);
     this.applyKit(1, game.players[1].kit, game.players[1].country);
     this.applyEquipment(0, game.players[0].racketId, game.players[0].shoeId);

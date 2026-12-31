@@ -1,11 +1,11 @@
 'use strict';
-import { PH, clamp } from './physics.js?v=40';
-import { Game3D, SPEEDS, getContextualShots, TRAIN_DRILLS, TRAIN_DRILL_MAP, TRICK_SHOTS, TRICK_SHOT_MAP } from './game.js?v=40';
-import { Renderer3D, ARENA_THEMES } from './render3d.js?v=40';
-import { Sound } from './audio.js?v=40';
-import { Commentary } from './commentary.js?v=40';
-import { BOT_LIST, BOT_ROSTER, DIFF_TIERS } from './ai.js?v=40';
-import { OnlineClient, defaultWsUrl, isStaticHost } from './net.js?v=40';
+import { PH, clamp } from './physics.js?v=41';
+import { Game3D, SPEEDS, getContextualShots, TRAIN_DRILLS, TRAIN_DRILL_MAP, TRICK_SHOTS, TRICK_SHOT_MAP } from './game.js?v=41';
+import { Renderer3D, ARENA_THEMES } from './render3d.js?v=41';
+import { Sound } from './audio.js?v=41';
+import { Commentary } from './commentary.js?v=41';
+import { BOT_LIST, BOT_ROSTER, DIFF_TIERS } from './ai.js?v=41';
+import { OnlineClient, defaultWsUrl, isStaticHost } from './net.js?v=41';
 import {
   COUNTRIES,
   getCountryInfo,
@@ -24,7 +24,7 @@ import {
   summarizeProfile,
   computeRealisticMetrics,
   renderRadarSVG,
-} from './stats.js?v=40';
+} from './stats.js?v=41';
 import {
   RACKETS,
   SHOES,
@@ -35,7 +35,7 @@ import {
   getRacket,
   getShoe,
   hexIntToCss,
-} from './equipment.js?v=40';
+} from './equipment.js?v=41';
 import {
   TOURNAMENT_MODES,
   TOURNAMENT_MODE_MAP,
@@ -44,16 +44,19 @@ import {
   getNextPlayerMatch,
   recordPlayerMatchResult,
   getTournamentSummary,
-} from './tournament.js?v=40';
+} from './tournament.js?v=41';
 import {
   SHOT_CAT_META,
   analyzeOpponentStyle,
   renderShotMapSVG,
-} from './analysis.js?v=40';
+} from './analysis.js?v=41';
 import {
   loadCareer,
   saveCareer,
   getRankTier,
+  computeBwfRanking,
+  BWF_TOP_N,
+  BWF_WINDOW_WEEKS,
   recordBotMatch,
   recordOnlineMatch,
   recordTournamentAward,
@@ -61,8 +64,8 @@ import {
   buildOnlineLeaderboard,
   exportCareerCode,
   importCareerCode,
-} from './ranking.js?v=40';
-import { LockerRoom3D, PodiumScene3D } from './locker3d.js?v=40';
+} from './ranking.js?v=41';
+import { LockerRoom3D, PodiumScene3D } from './locker3d.js?v=41';
 
 /* ============================================================
    Smash Arena 27 — Controller tối ưu FPS (dirty-checked HUD)
@@ -343,6 +346,7 @@ const dom = {
   ceremonyTitle: $('ceremonyTitle'),
   ceremonySub: $('ceremonySub'),
   ceremonyPts: $('ceremonyPts'),
+  ceremonyPtsSub: $('ceremonyPtsSub'),
   podiumCanvas: $('podiumCanvas'),
   ceremonyPodiumBadges: $('ceremonyPodiumBadges'),
   btnCeremonyVault: $('btnCeremonyVault'),
@@ -416,6 +420,7 @@ let lockerRoom = null;
 let podiumScene = null;
 let pendingCeremony = null;
 let pendingCeremonyPts = 0;
+let pendingCeremonyNet = null;
 let savedArenaBeforeTourn = null;
 let tournDraftDiff = 'normal';
 let tournDraftPoints = 11;
@@ -1169,6 +1174,7 @@ const ui = {
     let rankNote = '';
     pendingCeremony = null;
     pendingCeremonyPts = 0;
+    pendingCeremonyNet = null;
     if (!career) career = loadCareer(g.settings.playerName, g.settings.playerCountry);
     career.name = g.settings.playerName || career.name;
     career.country = g.settings.playerCountry || career.country;
@@ -1186,13 +1192,20 @@ const ui = {
         scoreStr: dom.overScores.textContent,
       });
       let awardPts = 0;
+      let awardNet = 0;
       if (tr.ceremony) {
         const aw = recordTournamentAward(career, tr.ceremony);
         awardPts = aw.ptsDelta || 0;
+        awardNet = aw.netDelta ?? awardPts;
         pendingCeremony = tr.ceremony;
         pendingCeremonyPts = awardPts;
+        pendingCeremonyNet = awardNet;
       }
-      rankNote = ` · +${(mr.ptsDelta + awardPts).toLocaleString('en-US')} BWF`;
+      const totalEarned = mr.ptsDelta + awardPts;
+      const totalNet = (mr.netDelta ?? mr.ptsDelta) + awardNet;
+      rankNote = totalNet < totalEarned
+        ? ` · +${totalEarned.toLocaleString('en-US')} BWF (+${totalNet.toLocaleString('en-US')} vào Top 10)`
+        : ` · +${totalEarned.toLocaleString('en-US')} BWF`;
       if (tr.event === 'champion') {
         dom.overIcon.textContent = '👑';
         dom.overTitle.textContent = `Vô địch ${activeTourn.name}!`;
@@ -1208,7 +1221,8 @@ const ui = {
       const oppName = g.players[1 - localSide]?.name || 'Đối thủ Online';
       const mr = recordOnlineMatch(career, { won: youWon, oppName, oppElo: g.online.opponentElo || 1000, scoreStr: dom.overScores.textContent });
       const eSign = mr.eloDelta >= 0 ? `+${mr.eloDelta}` : String(mr.eloDelta);
-      rankNote = ` · +${mr.ptsDelta} BWF (${eSign} ELO)`;
+      const netNote = mr.netDelta < mr.ptsDelta ? ` (+${mr.netDelta} Top 10)` : '';
+      rankNote = ` · +${mr.ptsDelta} BWF${netNote} (${eSign} ELO)`;
       if (dom.btnOverTournament) dom.btnOverTournament.classList.add('hidden');
     } else if (!g.training?.active && !g.demo) {
       const mr = recordBotMatch(career, {
@@ -1218,7 +1232,8 @@ const ui = {
         botName: g.players[1]?.name || '',
         scoreStr: dom.overScores.textContent,
       });
-      rankNote = ` · +${mr.ptsDelta} BWF${mr.capped ? ' (chống farm)' : ''}`;
+      const netNote = mr.netDelta < mr.ptsDelta ? ` (+${mr.netDelta} Top 10)` : '';
+      rankNote = ` · +${mr.ptsDelta} BWF${netNote}${mr.capped ? ' (chống farm)' : ''}`;
       if (dom.btnOverTournament) dom.btnOverTournament.classList.add('hidden');
     } else if (dom.btnOverTournament) {
       dom.btnOverTournament.classList.add('hidden');
@@ -1233,7 +1248,7 @@ const ui = {
     if (pendingCeremony) {
       dom.over.classList.add('hidden');
       try { Sound.play('cheer'); } catch (e) {}
-      openCeremonyModal(pendingCeremony, pendingCeremonyPts);
+      openCeremonyModal(pendingCeremony, pendingCeremonyPts, pendingCeremonyNet);
     } else {
       dom.over.classList.remove('hidden');
     }
@@ -1425,7 +1440,7 @@ function renderSetPreview(tab = activeSetTab) {
       <svg viewBox="0 0 180 112" width="176" height="110" fill="none">
         <circle cx="90" cy="48" r="28" fill="rgba(83,242,163,.12)" stroke="#53f2a3" stroke-width="2"/>
         <path d="M78 48l8 8 18-18" stroke="#53f2a3" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>
-        <text x="90" y="96" text-anchor="middle" fill="#7dd3fc" font-size="11" font-weight="800">SMASH ARENA 27 · v40</text>
+        <text x="90" y="96" text-anchor="middle" fill="#7dd3fc" font-size="11" font-weight="800">SMASH ARENA 27 · v41</text>
       </svg>
       <b>HỒ SƠ &amp; LƯU TRỮ</b>
       <p>Cài đặt, sân thi đấu, Vợt/Giày, PT Coin và tiến độ Giải đấu được lưu tự động.</p>`;
@@ -2078,13 +2093,23 @@ function syncLockerRoom() {
   });
 }
 
-function openCeremonyModal(ceremony, ptsDelta = 0) {
+function openCeremonyModal(ceremony, ptsDelta = 0, netDelta = null) {
   if (!dom.ceremonyModal || !ceremony) return;
   const isMedal = ceremony.awardKind === 'medal';
-  if (dom.ceremonyBadge) dom.ceremonyBadge.textContent = isMedal ? 'TRAO HUY CHƯƠNG · BỤC VINH QUANG' : 'TRAO CÚP VÔ ĐỊCH · BỤC VINH QUANG';
+  if (dom.ceremonyBadge) dom.ceremonyBadge.textContent = isMedal ? 'TRAO HUY CHƯƠNG · TRỰC TIẾP TRÊN SÂN ĐẤU' : 'TRAO CÚP VÔ ĐỊCH · TRỰC TIẾP TRÊN SÂN ĐẤU';
   if (dom.ceremonyTitle) dom.ceremonyTitle.textContent = ceremony.title || 'Vô địch';
   if (dom.ceremonySub) dom.ceremonySub.textContent = ceremony.eventName || 'PHUOC THANH OPEN 2027';
   if (dom.ceremonyPts) dom.ceremonyPts.textContent = `+${(ptsDelta || 0).toLocaleString('en-US')} BWF`;
+  if (dom.ceremonyPtsSub) {
+    if (netDelta !== null && netDelta < ptsDelta) {
+      dom.ceremonyPtsSub.textContent = netDelta > 0
+        ? `+${netDelta.toLocaleString('en-US')} điểm thực cộng (thay slot Top 10)`
+        : 'Không tăng tổng (dưới sàn Top 10 hiện tại)';
+      dom.ceremonyPtsSub.classList.remove('hidden');
+    } else {
+      dom.ceremonyPtsSub.classList.add('hidden');
+    }
+  }
   if (dom.ceremonyPodiumBadges && Array.isArray(ceremony.podium)) {
     const p1 = ceremony.podium[0] || { name: '—', country: 'VN' };
     const p2 = ceremony.podium[1] || { name: '—', country: 'CN' };
@@ -2095,17 +2120,27 @@ function openCeremonyModal(ceremony, ptsDelta = 0) {
     };
     dom.ceremonyPodiumBadges.innerHTML = card('p2', '🥈 HẠNG 2', p2) + card('p1', '🥇 HẠNG 1', p1) + card('p3', '🥉 HẠNG 3', p3);
   }
+  // Ẩn HUD trận đấu để sân khấu lễ trao giải 3D hiện trọn màn hình kiểu truyền hình BWF
+  if (dom.hud) dom.hud.classList.add('hidden');
+  if (dom.menu) dom.menu.classList.add('hidden');
+  if (dom.over) dom.over.classList.add('hidden');
   dom.ceremonyModal.classList.remove('hidden');
-  if (dom.podiumCanvas) {
-    if (!podiumScene) podiumScene = new PodiumScene3D(dom.podiumCanvas);
-    podiumScene.show(ceremony);
+  if (ceremony.arena && renderer && typeof renderer.setArena === 'function') {
+    renderer.setArena(ceremony.arena);
+  }
+  if (renderer && typeof renderer.startOnCourtCeremony === 'function') {
+    renderer.startOnCourtCeremony(ceremony, game);
   }
 }
 
 function closeCeremonyModal(showOver = false) {
   if (dom.ceremonyModal) dom.ceremonyModal.classList.add('hidden');
   if (podiumScene) podiumScene.stop();
+  if (renderer && typeof renderer.stopOnCourtCeremony === 'function') {
+    renderer.stopOnCourtCeremony();
+  }
   pendingCeremony = null;
+  pendingCeremonyNet = null;
   if (showOver && game && game.state === 'over' && dom.over) {
     dom.over.classList.remove('hidden');
   }
@@ -2117,6 +2152,7 @@ function renderRankingView() {
   career.name = game?.settings?.playerName || career.name;
   career.country = game?.settings?.playerCountry || career.country;
 
+  const bwf = computeBwfRanking(career);
   const globalRows = buildGlobalLeaderboard(career, onlineRankList);
   const myGlobal = globalRows.find((r) => r.isMe) || { rank: globalRows.length, tier: getRankTier(career.rankPts) };
   const myFlag = getCountryInfo(career.country).flag;
@@ -2130,10 +2166,14 @@ function renderRankingView() {
       <small style="color:${myGlobal.tier.color}">${myGlobal.tier.name} · Hồ sơ vĩnh viễn (không mất khi update)</small>
     </div>
     <div class="rk-hero-kpis">
-      <div class="rk-kpi"><small>Điểm BWF</small><b>${career.rankPts.toLocaleString('en-US')}</b></div>
+      <div class="rk-kpi"><small>Điểm BWF (Top ${bwf.top10.length}/${BWF_TOP_N})</small><b>${career.rankPts.toLocaleString('en-US')}</b></div>
       <div class="rk-kpi"><small>ELO Online</small><b>${career.elo}</b></div>
       <div class="rk-kpi"><small>W – L</small><b>${totalW} – ${totalL}</b></div>
       <div class="rk-kpi"><small>Cúp/HC</small><b>${(career.trophies || []).length}</b></div>
+    </div>
+    <div class="bwf-rule-banner" style="grid-column:1 / -1">
+      <span>📏 Chuẩn <b>BWF World Ranking</b>: Tổng <b>${BWF_TOP_N} kết quả cao nhất</b> trong <b>${BWF_WINDOW_WEEKS} tuần trượt</b> (Olympic/Worlds 14,500 · Finals 14,000 · S1000 12,000 · S750 11,000 · S500 9,200 · S300 7,000)</span>
+      <span class="bwf-slot-note ${bwf.top10.length >= BWF_TOP_N ? 'warn' : ''}">${bwf.top10.length >= BWF_TOP_N ? `Sàn Top 10: ${bwf.minTop10Pts.toLocaleString('en-US')}đ` : `Đang lấp ${bwf.top10.length}/${BWF_TOP_N} slot`}</span>
     </div>`;
 
   if (dom.rankingTabs) {
@@ -2144,6 +2184,17 @@ function renderRankingView() {
 
   if (rankingTab === 'career') {
     const code = exportCareerCode(career);
+    const top10Html = bwf.top10.length
+      ? bwf.top10.map((r, i) => `
+          <tr>
+            <td><b>#${i + 1}</b></td>
+            <td><span class="bwf-slot-note">${r.tierTag || 'MATCH'}</span></td>
+            <td>${r.eventName || '—'}</td>
+            <td>${r.place ? `Hạng ${r.place}` : '—'}</td>
+            <td><b>${r.pts.toLocaleString('en-US')}</b></td>
+            <td>Còn ${r.weeksLeft} tuần</td>
+          </tr>`).join('')
+      : '<tr><td colspan="6" style="text-align:center;color:#94a3b8;padding:14px">Chưa có kết quả tính điểm trong 52 tuần gần nhất.</td></tr>';
     const histHtml = (career.history || []).length
       ? career.history.slice(0, 12).map((h) => `
           <tr>
@@ -2151,7 +2202,7 @@ function renderRankingView() {
             <td>${h.opp || '—'}</td>
             <td>${h.won ? '<b style="color:#53f2a3">Thắng</b>' : '<span style="color:#f87171">Thua</span>'}</td>
             <td>${h.scoreStr || '—'}</td>
-            <td>+${h.ptsDelta || 0} BWF${h.eloDelta ? ` (${h.eloDelta > 0 ? '+' : ''}${h.eloDelta} ELO)` : ''}</td>
+            <td>+${(h.ptsDelta || 0).toLocaleString('en-US')} BWF${h.counted === false ? ' <small style="color:#94a3b8">(ngoài Top 10)</small>' : ''}${h.eloDelta ? ` (${h.eloDelta > 0 ? '+' : ''}${h.eloDelta} ELO)` : ''}</td>
           </tr>`).join('')
       : '<tr><td colspan="5" style="text-align:center;color:#94a3b8;padding:18px">Chưa có trận đấu nào được ghi nhận.</td></tr>';
     dom.rankingBody.innerHTML = `
@@ -2163,7 +2214,9 @@ function renderRankingView() {
           <button type="button" class="mini-btn" id="btnImportCareer">📥 Khôi phục từ mã</button>
         </div>
       </div>
-      <div class="owned-head" style="margin:6px 0">LỊCH SỬ GẦN ĐÂY</div>
+      <div class="owned-head" style="margin:8px 0 6px">TOP ${BWF_TOP_N} KẾT QUẢ TÍNH ĐIỂM BWF (${BWF_WINDOW_WEEKS} TUẦN TRƯỢT · ${bwf.expiredCount} HẾT HẠN)</div>
+      <table class="rank-table"><thead><tr><th>Slot</th><th>Cấp độ</th><th>Giải / Trận</th><th>Hạng</th><th>Điểm BWF</th><th>Thời hạn</th></tr></thead><tbody>${top10Html}</tbody></table>
+      <div class="owned-head" style="margin:10px 0 6px">LỊCH SỬ GẦN ĐÂY</div>
       <table class="rank-table"><thead><tr><th>Chế độ</th><th>Đối thủ / Giải</th><th>KQ</th><th>Tỉ số</th><th>Điểm</th></tr></thead><tbody>${histHtml}</tbody></table>`;
     const btnCopy = document.getElementById('btnCopyCareer');
     const btnImp = document.getElementById('btnImportCareer');
@@ -3105,7 +3158,7 @@ function closeHighlights() {
   else if (!game.online.active && !game.demo && game.state !== 'over') game.paused = false;
 }
 
-// ===== 3D FLIPPING GUIDE BOOK CONTROLLER (v40) =====
+// ===== 3D FLIPPING GUIDE BOOK CONTROLLER (v41) =====
 const HELP_BOOK_TOTAL_SHEETS = 4;
 const HELP_BOOK_MOBILE_PAGES = 8;
 let helpBookSheet = 0;

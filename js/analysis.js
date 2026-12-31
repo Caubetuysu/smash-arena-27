@@ -6,7 +6,7 @@
    - Infers opponent fighting style, preferred zones & counter-tactics
    ============================================================ */
 
-import { PH } from './physics.js?v=40';
+import { PH } from './physics.js?v=41';
 
 export const SHOT_CAT_META = {
   smash: { label: 'Đập / Dứt điểm', color: '#fb923c', keys: ['smash', 'kill'] },

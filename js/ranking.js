@@ -1,17 +1,23 @@
 'use strict';
-import { BOT_LIST, BOT_ROSTER } from './ai.js?v=40';
+import { BOT_LIST, BOT_ROSTER } from './ai.js?v=41';
 
 /* ============================================================
-   Hệ thống Hồ sơ Sự nghiệp, Cúp/Huy chương & BXH Toàn cầu (v35)
+   Hệ thống Hồ sơ Sự nghiệp, Cúp/Huy chương & BXH Toàn cầu (v41)
+   - Chuẩn cơ chế BWF World Ranking (badmintonpeak.com):
+     + Cửa sổ trượt 52 tuần (BWF_WINDOW_WEEKS = 52).
+     + Tổng 10 kết quả có điểm cao nhất (BWF_TOP_N = 10).
+     + Thang điểm chính thức: Olympic/Worlds 14,500 · Finals 14,000
+       · Super 1000 12,000 · Super 750 11,000 · Super 500 9,200 · Super 300 7,000.
    - Lưu cố định dưới khóa `smash_arena_27_career_v1` (KHÔNG đổi tên
      khi update các phiên bản sau để bảo toàn điểm & cúp người chơi).
-   - Chỉ nâng cấp schema tiến (forward-only) qua normalizeCareer().
-   - Tính điểm BWF theo thành tích Bot, Online (ELO K=32) & Giải đấu.
    - Chống farm điểm Bot dễ bằng cơ chế giảm dần sau 5 trận/ngày.
    ============================================================ */
 
 export const CAREER_STORAGE_KEY = 'smash_arena_27_career_v1';
-export const CAREER_SCHEMA_VERSION = 1;
+export const CAREER_SCHEMA_VERSION = 2;
+export const BWF_WINDOW_WEEKS = 52;
+export const BWF_WINDOW_MS = BWF_WINDOW_WEEKS * 7 * 24 * 60 * 60 * 1000;
+export const BWF_TOP_N = 10;
 
 // Điểm BWF chuẩn mô phỏng (giữ ổn định cho dàn 22 tuyển thủ quốc tế & Việt Nam)
 export const PRO_RANK_SEEDS = {
@@ -39,15 +45,15 @@ export const PRO_RANK_SEEDS = {
   nguyenhaidang: 56900,
 };
 
-// Thưởng điểm BWF theo thứ hạng giải đấu [Vô địch (1st), Á quân (2nd), Hạng 3 (3rd)]
+// Thang điểm BWF World Ranking chính thức [Vô địch (1st), Á quân (2nd), Hạng 3 (3rd)]
 export const TOURN_RANK_PTS = {
-  regional:  [1800, 1100, 600],
-  seagames:  [2800, 1800, 1000],
-  knockout:  [5500, 3400, 1800],
-  worldtour: [6500, 4000, 2200],
-  ladder:    [7500, 4200, 2200],
-  worlds:    [10000, 6500, 3800],
-  olympic:   [12000, 8000, 4800],
+  regional:  [7000, 5950, 4900],    // Super 300
+  seagames:  [9200, 7800, 6420],    // Super 500 / ASEAN Games
+  ladder:    [11000, 9350, 7700],   // Super 750 Grand Slam
+  knockout:  [12000, 10200, 8400],  // Super 1000
+  worldtour: [14000, 12000, 10000], // BWF World Tour Finals
+  worlds:    [14500, 12500, 10500], // BWF World Championships (Grade 1)
+  olympic:   [14500, 12500, 11500], // Olympic Games (Grade 1 + Bronze playoff)
 };
 
 // Điểm trận đấu đơn lẻ theo độ khó Bot
@@ -97,9 +103,78 @@ export function createDefaultCareer(name = 'Trần Minh Khoa', country = 'VN') {
     bestStreak: 0,
     tournamentsWon: 0,
     trophies: [], // [{ id, modeId, eventName, title, awardKind, tier, place, arena, earnedAt }]
+    bwfResults: [], // [{ id, kind, modeId, eventName, tierTag, place, pts, at }] (52-week rolling Top 10)
     dailyBot: { date: todayKey(), beginnerWins: 0 },
     history: [],  // tối đa 25 trận gần nhất
     updatedAt: Date.now(),
+  };
+}
+
+export function computeBwfRanking(profile, now = Date.now()) {
+  const list = Array.isArray(profile?.bwfResults) ? profile.bwfResults : [];
+  const active = [];
+  let expiredCount = 0;
+  for (const r of list) {
+    if (!r || !Number.isFinite(Number(r.pts)) || Number(r.pts) <= 0) continue;
+    const at = Number.isFinite(Number(r.at)) ? Number(r.at) : now;
+    if (now - at <= BWF_WINDOW_MS) {
+      active.push({
+        ...r,
+        pts: Math.round(Number(r.pts)),
+        at,
+        weeksLeft: Math.max(1, Math.ceil((BWF_WINDOW_MS - Math.max(0, now - at)) / (7 * 86400000))),
+      });
+    } else {
+      expiredCount++;
+    }
+  }
+  active.sort((a, b) => b.pts - a.pts || b.at - a.at);
+  const top10 = active.slice(0, BWF_TOP_N);
+  const totalPts = top10.reduce((sum, r) => sum + r.pts, 0);
+  const minTop10Pts = top10.length >= BWF_TOP_N ? top10[BWF_TOP_N - 1].pts : 0;
+  if (profile) profile.rankPts = totalPts;
+  return {
+    totalPts,
+    top10,
+    activeCount: active.length,
+    expiredCount,
+    minTop10Pts,
+    windowWeeks: BWF_WINDOW_WEEKS,
+    maxSlots: BWF_TOP_N,
+  };
+}
+
+function addBwfResult(profile, entry, now = Date.now()) {
+  if (!Array.isArray(profile.bwfResults)) profile.bwfResults = [];
+  const before = computeBwfRanking(profile, now).totalPts;
+  const pts = Math.max(0, Math.round(Number(entry.pts) || 0));
+  const item = {
+    id: entry.id || `bwf_${now.toString(36)}_${Math.random().toString(36).slice(2, 7)}`,
+    kind: entry.kind || 'bot',
+    modeId: entry.modeId || 'bot',
+    eventName: String(entry.eventName || 'Trận đấu').slice(0, 36),
+    tierTag: String(entry.tierTag || 'MATCH').slice(0, 16),
+    place: Number(entry.place) || 0,
+    pts,
+    at: Number.isFinite(Number(entry.at)) ? Number(entry.at) : now,
+  };
+  profile.bwfResults.push(item);
+  // Ưu tiên giữ các kết quả còn hạn 52 tuần, tối đa 60 bản ghi
+  const fresh = profile.bwfResults.filter((r) => r && now - (Number(r.at) || now) <= BWF_WINDOW_MS);
+  const expired = profile.bwfResults.filter((r) => r && now - (Number(r.at) || now) > BWF_WINDOW_MS);
+  fresh.sort((a, b) => (Number(b.pts) || 0) - (Number(a.pts) || 0) || (Number(b.at) || 0) - (Number(a.at) || 0));
+  profile.bwfResults = [...fresh, ...expired].slice(0, 60);
+
+  const after = computeBwfRanking(profile, now);
+  const netDelta = Math.max(0, after.totalPts - before);
+  const counted = after.top10.some((r) => r.id === item.id);
+  return {
+    rawPts: pts,
+    netDelta,
+    counted,
+    totalPts: after.totalPts,
+    minTop10Pts: after.minTop10Pts,
+    activeSlots: after.top10.length,
   };
 }
 
@@ -107,12 +182,42 @@ export function normalizeCareer(raw, fallbackName = 'Trần Minh Khoa', fallback
   const base = createDefaultCareer(fallbackName, fallbackCountry);
   if (!raw || typeof raw !== 'object') return base;
   const num = (v, fb = 0) => (Number.isFinite(Number(v)) ? Math.max(0, Number(v)) : fb);
-  return {
+  const updatedAt = num(raw.updatedAt, Date.now());
+  const legacyPts = Math.round(num(raw.rankPts, 0));
+  let bwfResults = Array.isArray(raw.bwfResults)
+    ? raw.bwfResults
+      .filter((r) => r && Number.isFinite(Number(r.pts)) && Number(r.pts) > 0)
+      .slice(0, 60)
+      .map((r) => ({
+        id: typeof r.id === 'string' && r.id ? r.id : `bwf_${Math.random().toString(36).slice(2, 8)}`,
+        kind: r.kind || 'bot',
+        modeId: r.modeId || 'bot',
+        eventName: String(r.eventName || 'Trận đấu').slice(0, 36),
+        tierTag: String(r.tierTag || 'MATCH').slice(0, 16),
+        place: Math.round(num(r.place, 0)),
+        pts: Math.round(num(r.pts, 0)),
+        at: num(r.at, updatedAt),
+      }))
+    : [];
+  // Di trú an toàn từ hồ sơ v35-v40 sang cơ chế Top 10 / 52 tuần (không mất điểm cũ)
+  if (bwfResults.length === 0 && legacyPts > 0) {
+    bwfResults = [{
+      id: 'legacy_seed',
+      kind: 'legacy',
+      modeId: 'legacy',
+      eventName: 'Điểm tích lũy trước v41',
+      tierTag: 'LEGACY',
+      place: 0,
+      pts: legacyPts,
+      at: updatedAt,
+    }];
+  }
+  const out = {
     schema: CAREER_SCHEMA_VERSION,
     playerId: typeof raw.playerId === 'string' && raw.playerId.length >= 4 ? raw.playerId : base.playerId,
     name: String(raw.name || base.name).trim().slice(0, 22) || base.name,
     country: String(raw.country || base.country).toUpperCase().slice(0, 3) || 'VN',
-    rankPts: Math.round(num(raw.rankPts, 0)),
+    rankPts: legacyPts,
     elo: Math.max(100, Math.round(num(raw.elo, 1000))),
     botWins: Math.round(num(raw.botWins, 0)),
     botLosses: Math.round(num(raw.botLosses, 0)),
@@ -124,12 +229,15 @@ export function normalizeCareer(raw, fallbackName = 'Trần Minh Khoa', fallback
     trophies: Array.isArray(raw.trophies)
       ? raw.trophies.filter((t) => t && t.id && t.title).slice(0, 120)
       : [],
+    bwfResults,
     dailyBot: (raw.dailyBot && typeof raw.dailyBot.date === 'string')
       ? { date: raw.dailyBot.date, beginnerWins: Math.round(num(raw.dailyBot.beginnerWins, 0)) }
       : base.dailyBot,
     history: Array.isArray(raw.history) ? raw.history.slice(0, 25) : [],
-    updatedAt: num(raw.updatedAt, Date.now()),
+    updatedAt,
   };
+  if (out.bwfResults.length > 0) computeBwfRanking(out);
+  return out;
 }
 
 export function loadCareer(name = 'Trần Minh Khoa', country = 'VN') {
@@ -174,7 +282,6 @@ export function recordBotMatch(profile, { won = false, diff = 'normal', botId = 
   }
   if (won && diff === 'hard') ptsDelta += Math.min(120, profile.streak * 20);
 
-  profile.rankPts = Math.max(0, (profile.rankPts || 0) + ptsDelta);
   if (won) {
     profile.botWins++;
     profile.streak++;
@@ -183,9 +290,26 @@ export function recordBotMatch(profile, { won = false, diff = 'normal', botId = 
     profile.botLosses++;
     profile.streak = 0;
   }
-  pushHistory(profile, { kind: 'bot', opp, diff, won, scoreStr, ptsDelta });
+  const bwf = addBwfResult(profile, {
+    kind: 'bot',
+    modeId: `bot_${diff}`,
+    eventName: `vs ${opp}`,
+    tierTag: diff === 'hard' ? 'BOT HARD' : diff === 'normal' ? 'BOT MED' : diff === 'easy' ? 'BOT EASY' : 'BOT NEW',
+    place: won ? 1 : 2,
+    pts: ptsDelta,
+  });
+  pushHistory(profile, { kind: 'bot', opp, diff, won, scoreStr, ptsDelta, netDelta: bwf.netDelta, counted: bwf.counted });
   profile.updatedAt = Date.now();
-  return { ptsDelta, eloDelta: 0, capped, totalPts: profile.rankPts };
+  return {
+    ptsDelta,
+    netDelta: bwf.netDelta,
+    counted: bwf.counted,
+    minTop10Pts: bwf.minTop10Pts,
+    activeSlots: bwf.activeSlots,
+    eloDelta: 0,
+    capped,
+    totalPts: bwf.totalPts,
+  };
 }
 
 export function recordOnlineMatch(profile, { won = false, oppName = 'Đối thủ', oppElo = 1000, scoreStr = '' } = {}) {
@@ -199,7 +323,6 @@ export function recordOnlineMatch(profile, { won = false, oppName = 'Đối th�
   const ptsDelta = won
     ? Math.max(320, Math.round(420 + (foeElo - myElo) * 0.35))
     : Math.max(60, 100);
-  profile.rankPts = Math.max(0, (profile.rankPts || 0) + ptsDelta);
 
   if (won) {
     profile.onlineWins++;
@@ -209,18 +332,53 @@ export function recordOnlineMatch(profile, { won = false, oppName = 'Đối th�
     profile.onlineLosses++;
     profile.streak = 0;
   }
-  pushHistory(profile, { kind: 'online', opp: oppName, won, scoreStr, ptsDelta, eloDelta });
+  const bwf = addBwfResult(profile, {
+    kind: 'online',
+    modeId: 'online',
+    eventName: `Online vs ${oppName}`,
+    tierTag: 'ONLINE 1V1',
+    place: won ? 1 : 2,
+    pts: ptsDelta,
+  });
+  pushHistory(profile, { kind: 'online', opp: oppName, won, scoreStr, ptsDelta, netDelta: bwf.netDelta, counted: bwf.counted, eloDelta });
   profile.updatedAt = Date.now();
-  return { ptsDelta, eloDelta, totalPts: profile.rankPts, elo: profile.elo };
+  return {
+    ptsDelta,
+    netDelta: bwf.netDelta,
+    counted: bwf.counted,
+    minTop10Pts: bwf.minTop10Pts,
+    activeSlots: bwf.activeSlots,
+    eloDelta,
+    totalPts: bwf.totalPts,
+    elo: profile.elo,
+  };
 }
 
+const TOURN_TIER_LABELS = {
+  regional: 'SUPER 300',
+  seagames: 'SUPER 500',
+  ladder: 'SUPER 750',
+  knockout: 'SUPER 1000',
+  worldtour: 'FINALS',
+  worlds: 'WORLDS',
+  olympic: 'OLYMPIC',
+};
+
 export function recordTournamentAward(profile, ceremony) {
-  if (!profile || !ceremony) return { ptsDelta: 0, saved: false };
+  if (!profile || !ceremony) return { ptsDelta: 0, netDelta: 0, counted: false, saved: false };
   const place = Math.min(3, Math.max(1, Number(ceremony.place) || 1));
   const table = TOURN_RANK_PTS[ceremony.modeId] || TOURN_RANK_PTS.knockout;
   const ptsDelta = table[place - 1] || 500;
-  profile.rankPts = Math.max(0, (profile.rankPts || 0) + ptsDelta);
   if (place === 1) profile.tournamentsWon++;
+
+  const bwf = addBwfResult(profile, {
+    kind: 'tourn',
+    modeId: ceremony.modeId || 'knockout',
+    eventName: ceremony.eventName || 'PHUOC THANH OPEN 2027',
+    tierTag: TOURN_TIER_LABELS[ceremony.modeId] || 'TOURN',
+    place,
+    pts: ptsDelta,
+  });
 
   const award = {
     id: `aw_${Date.now()}_${Math.floor(Math.random() * 1000)}`,
@@ -236,9 +394,17 @@ export function recordTournamentAward(profile, ceremony) {
   };
   if (!Array.isArray(profile.trophies)) profile.trophies = [];
   profile.trophies.unshift(award);
-  pushHistory(profile, { kind: 'tourn', opp: award.eventName, won: place === 1, scoreStr: award.title, ptsDelta });
+  pushHistory(profile, { kind: 'tourn', opp: award.eventName, won: place === 1, scoreStr: award.title, ptsDelta, netDelta: bwf.netDelta, counted: bwf.counted });
   profile.updatedAt = Date.now();
-  return { ptsDelta, award, totalPts: profile.rankPts };
+  return {
+    ptsDelta,
+    netDelta: bwf.netDelta,
+    counted: bwf.counted,
+    minTop10Pts: bwf.minTop10Pts,
+    activeSlots: bwf.activeSlots,
+    award,
+    totalPts: bwf.totalPts,
+  };
 }
 
 export function buildGlobalLeaderboard(profile, onlineList = []) {

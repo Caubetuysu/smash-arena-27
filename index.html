@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/style.css?v=40">
+  <link rel="stylesheet" href="css/style.css?v=41">
 </head>
 <body>
   <canvas id="game" aria-label="Sân cầu lông 3D"></canvas>
@@ -21,7 +21,7 @@
     <div class="intro-streak" aria-hidden="true"></div>
     <div class="intro-burst" aria-hidden="true"></div>
     <div class="intro-logo-wrap" id="introLogoWrap">
-      <img src="assets/logo-smash-arena-27.jpg?v=40" alt="Smash Arena 27" class="intro-logo-img">
+      <img src="assets/logo-smash-arena-27.jpg?v=41" alt="Smash Arena 27" class="intro-logo-img">
       <div class="intro-tag">PHUOC THANH OPEN 2027 · PT NEX CHAMPIONSHIP COURT</div>
     </div>
     <div class="intro-skip">Chạm hoặc bấm <kbd>Space</kbd> để vào sảnh</div>
@@ -457,7 +457,7 @@
           </button>
           <div class="brand">
             <div class="logo-img-wrap">
-              <img src="assets/logo-smash-arena-27.jpg?v=40" alt="Smash Arena 27" class="logo-img">
+              <img src="assets/logo-smash-arena-27.jpg?v=41" alt="Smash Arena 27" class="logo-img">
             </div>
             <div class="brand-meta">
               <div class="brand-title-row">
@@ -1005,7 +1005,7 @@
                 </div>
               </div>
               <div class="set-row">
-                <div class="set-row-lbl">Phiên bản Smash Arena 27<small>Lưu tự động trên trình duyệt (v40)</small></div>
+                <div class="set-row-lbl">Phiên bản Smash Arena 27<small>Lưu tự động trên trình duyệt (v41)</small></div>
                 <button type="button" class="mini-btn" id="btnResetSettings">Mặc định</button>
               </div>
             </div>
@@ -1043,7 +1043,7 @@
             <div class="book-face book-front book-cover-face book-cover-front" data-mpage="0">
               <div class="book-cover-frame">
                 <span class="book-cover-kicker">OFFICIAL BWF EDITION · 2027</span>
-                <img src="assets/logo-smash-arena-27.jpg?v=40" alt="Smash Arena 27" class="book-cover-logo" />
+                <img src="assets/logo-smash-arena-27.jpg?v=41" alt="Smash Arena 27" class="book-cover-logo" />
                 <h2 class="book-cover-title">SMASH ARENA <span>27</span></h2>
                 <p class="book-cover-sub">CẨM NANG THI ĐẤU CHÍNH THỨC</p>
                 <div class="book-cover-rule"></div>
@@ -1330,20 +1330,21 @@
     </div>
   </section>
 
-  <!-- ===== BỤC TRAO GIẢI 3D (CÚP / HUY CHƯƠNG) ===== -->
-  <section id="ceremonyModal" class="overlay hidden" role="dialog" aria-label="Lễ trao giải bục vinh quang 3D">
-    <div class="panel ceremony-panel glass-surface">
-      <div class="interval-head">
-        <div>
-          <span class="interval-badge" id="ceremonyBadge">LỄ TRAO GIẢI · BỤC VINH QUANG</span>
-          <h2 id="ceremonyTitle">Cúp Vô địch</h2>
-          <p class="hl-sub" id="ceremonySub">PHUOC THANH OPEN 2027</p>
-        </div>
-        <div class="interval-score" id="ceremonyPts">+5,500 BWF</div>
+  <!-- ===== LỄ TRAO GIẢI TRỰC TIẾP TRÊN SÂN KHẤU 3D (TV BROADCAST HUD) ===== -->
+  <section id="ceremonyModal" class="overlay ceremony-live hidden" role="dialog" aria-label="Lễ trao giải trực tiếp trên sân đấu 3D">
+    <canvas id="podiumCanvas" class="hidden" aria-hidden="true"></canvas>
+    <div class="ceremony-panel ceremony-broadcast-top">
+      <div class="ceremony-bcast-left">
+        <span class="interval-badge" id="ceremonyBadge">LỄ TRAO GIẢI · TRỰC TIẾP TRÊN SÂN ĐẤU</span>
+        <h2 id="ceremonyTitle">Cúp Vô địch</h2>
+        <p class="hl-sub" id="ceremonySub">PHUOC THANH OPEN 2027</p>
       </div>
-      <div class="podium-stage">
-        <canvas id="podiumCanvas" class="podium-canvas" aria-label="Bục trao giải 3D"></canvas>
+      <div class="ceremony-bcast-pts">
+        <div class="interval-score" id="ceremonyPts">+12,000 BWF</div>
+        <small id="ceremonyPtsSub" class="ceremony-pts-sub hidden"></small>
       </div>
+    </div>
+    <div class="ceremony-broadcast-bottom">
       <div id="ceremonyPodiumBadges" class="podium-badges"></div>
       <div class="ceremony-btns">
         <button type="button" class="btn ghost" id="btnCeremonyVault">Xem Tủ cúp 3D 🏆</button>
@@ -1367,6 +1368,6 @@
     </div>
   </section>
 
-  <script type="module" src="js/main.js?v=40"></script>
+  <script type="module" src="js/main.js?v=41"></script>
 </body>
 </html>
