@@ -1,11 +1,11 @@
 'use strict';
-import { PH, clamp } from './physics.js?v=37';
-import { Game3D, SPEEDS, getContextualShots, TRAIN_DRILLS, TRAIN_DRILL_MAP, TRICK_SHOTS, TRICK_SHOT_MAP } from './game.js?v=37';
-import { Renderer3D, ARENA_THEMES } from './render3d.js?v=37';
-import { Sound } from './audio.js?v=37';
-import { Commentary } from './commentary.js?v=37';
-import { BOT_LIST, BOT_ROSTER, DIFF_TIERS } from './ai.js?v=37';
-import { OnlineClient, defaultWsUrl, isStaticHost } from './net.js?v=37';
+import { PH, clamp } from './physics.js?v=38';
+import { Game3D, SPEEDS, getContextualShots, TRAIN_DRILLS, TRAIN_DRILL_MAP, TRICK_SHOTS, TRICK_SHOT_MAP } from './game.js?v=38';
+import { Renderer3D, ARENA_THEMES } from './render3d.js?v=38';
+import { Sound } from './audio.js?v=38';
+import { Commentary } from './commentary.js?v=38';
+import { BOT_LIST, BOT_ROSTER, DIFF_TIERS } from './ai.js?v=38';
+import { OnlineClient, defaultWsUrl, isStaticHost } from './net.js?v=38';
 import {
   COUNTRIES,
   getCountryInfo,
@@ -24,7 +24,7 @@ import {
   summarizeProfile,
   computeRealisticMetrics,
   renderRadarSVG,
-} from './stats.js?v=37';
+} from './stats.js?v=38';
 import {
   RACKETS,
   SHOES,
@@ -35,7 +35,7 @@ import {
   getRacket,
   getShoe,
   hexIntToCss,
-} from './equipment.js?v=37';
+} from './equipment.js?v=38';
 import {
   TOURNAMENT_MODES,
   TOURNAMENT_MODE_MAP,
@@ -44,12 +44,12 @@ import {
   getNextPlayerMatch,
   recordPlayerMatchResult,
   getTournamentSummary,
-} from './tournament.js?v=37';
+} from './tournament.js?v=38';
 import {
   SHOT_CAT_META,
   analyzeOpponentStyle,
   renderShotMapSVG,
-} from './analysis.js?v=37';
+} from './analysis.js?v=38';
 import {
   loadCareer,
   saveCareer,
@@ -61,8 +61,8 @@ import {
   buildOnlineLeaderboard,
   exportCareerCode,
   importCareerCode,
-} from './ranking.js?v=37';
-import { LockerRoom3D, PodiumScene3D } from './locker3d.js?v=37';
+} from './ranking.js?v=38';
+import { LockerRoom3D, PodiumScene3D } from './locker3d.js?v=38';
 
 /* ============================================================
    Smash Arena 27 — Controller tối ưu FPS (dirty-checked HUD)
@@ -1225,7 +1225,11 @@ const ui = {
       dom.overReward.classList.toggle('hidden', rw <= 0 && !rankNote);
     }
     if (pendingCeremony) {
-      setTimeout(() => { if (pendingCeremony) openCeremonyModal(pendingCeremony, pendingCeremonyPts); }, 650);
+      dom.over.classList.add('hidden');
+      try { Sound.play('cheer'); } catch (e) {}
+      openCeremonyModal(pendingCeremony, pendingCeremonyPts);
+    } else {
+      dom.over.classList.remove('hidden');
     }
     updateCoinUI();
     saveSettings();
@@ -1415,7 +1419,7 @@ function renderSetPreview(tab = activeSetTab) {
       <svg viewBox="0 0 180 112" width="176" height="110" fill="none">
         <circle cx="90" cy="48" r="28" fill="rgba(83,242,163,.12)" stroke="#53f2a3" stroke-width="2"/>
         <path d="M78 48l8 8 18-18" stroke="#53f2a3" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>
-        <text x="90" y="96" text-anchor="middle" fill="#7dd3fc" font-size="11" font-weight="800">SMASH ARENA 27 · v37</text>
+        <text x="90" y="96" text-anchor="middle" fill="#7dd3fc" font-size="11" font-weight="800">SMASH ARENA 27 · v38</text>
       </svg>
       <b>HỒ SƠ &amp; LƯU TRỮ</b>
       <p>Cài đặt, sân thi đấu, Vợt/Giày, PT Coin và tiến độ Giải đấu được lưu tự động.</p>`;
@@ -2092,9 +2096,13 @@ function openCeremonyModal(ceremony, ptsDelta = 0) {
   }
 }
 
-function closeCeremonyModal() {
+function closeCeremonyModal(showOver = false) {
   if (dom.ceremonyModal) dom.ceremonyModal.classList.add('hidden');
   if (podiumScene) podiumScene.stop();
+  pendingCeremony = null;
+  if (showOver && game && game.state === 'over' && dom.over) {
+    dom.over.classList.remove('hidden');
+  }
 }
 
 function renderRankingView() {
@@ -2531,10 +2539,10 @@ if (dom.rankingTabs) {
     });
   });
 }
-if (dom.btnCeremonyClose) dom.btnCeremonyClose.addEventListener('click', () => { Sound.init(); Sound.play('click'); closeCeremonyModal(); });
+if (dom.btnCeremonyClose) dom.btnCeremonyClose.addEventListener('click', () => { Sound.init(); Sound.play('click'); closeCeremonyModal(true); });
 if (dom.btnCeremonyVault) dom.btnCeremonyVault.addEventListener('click', () => {
   Sound.init(); Sound.play('click');
-  closeCeremonyModal();
+  closeCeremonyModal(false);
   goMenu();
   showMenuView('loadout');
   if (dom.lockerCamBar) {
@@ -3405,7 +3413,7 @@ window.addEventListener('keydown', (e) => {
 
   if (e.code === 'KeyP' || e.code === 'Escape') {
     if (!introDone) finishIntro();
-    else if (dom.ceremonyModal && !dom.ceremonyModal.classList.contains('hidden')) closeCeremonyModal();
+    else if (dom.ceremonyModal && !dom.ceremonyModal.classList.contains('hidden')) closeCeremonyModal(true);
     else if (game.intervalActive) game.resumeFromInterval();
     else if (dom.vsBanner && !dom.vsBanner.classList.contains('hidden')) hideVsBanner();
     else if (!dom.statsModal.classList.contains('hidden')) closeStatsModal();
@@ -3418,7 +3426,7 @@ window.addEventListener('keydown', (e) => {
     return;
   }
   if (!introDone && e.code === 'Space') { finishIntro(); return; }
-  if (dom.ceremonyModal && !dom.ceremonyModal.classList.contains('hidden') && e.code === 'Space') { Sound.init(); Sound.play('click'); closeCeremonyModal(); return; }
+  if (dom.ceremonyModal && !dom.ceremonyModal.classList.contains('hidden') && e.code === 'Space') { Sound.init(); Sound.play('click'); closeCeremonyModal(true); return; }
   if (game.intervalActive && e.code === 'Space') { Sound.init(); Sound.play('click'); game.resumeFromInterval(); return; }
   if (dom.vsBanner && !dom.vsBanner.classList.contains('hidden') && e.code === 'Space') { hideVsBanner(); return; }
   if (game.replaying && e.code === 'Space') { game.stopReplay(); return; }

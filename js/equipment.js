@@ -198,7 +198,7 @@ export const RACKETS = [
     shaft: 0x0f172a,
     grip: 0xf8fafc,
     accent: 0xfb923c,
-    img: 'assets/shop/astrox77pro.svg?v=37',
+    img: 'assets/shop/astrox77pro.svg?v=38',
     stats: { power: 11, control: 5, swingSpeed: -2, stamina: -1 },
   },
   {
@@ -216,7 +216,7 @@ export const RACKETS = [
     shaft: 0x18181b,
     grip: 0x0f172a,
     accent: 0xfde047,
-    img: 'assets/shop/nanoflare1000z.svg?v=37',
+    img: 'assets/shop/nanoflare1000z.svg?v=38',
     stats: { swingSpeed: 16, power: 4, control: -3, stability: -2 },
   },
   {
@@ -234,7 +234,7 @@ export const RACKETS = [
     shaft: 0x334155,
     grip: 0xf8fafc,
     accent: 0xfacc15,
-    img: 'assets/shop/arcsaber7pro.svg?v=37',
+    img: 'assets/shop/arcsaber7pro.svg?v=38',
     stats: { control: 13, stability: 4, power: -3 },
   },
   {
@@ -252,7 +252,7 @@ export const RACKETS = [
     shaft: 0x0f172a,
     grip: 0x111827,
     accent: 0x38bdf8,
-    img: 'assets/shop/duorazstrike.svg?v=37',
+    img: 'assets/shop/duorazstrike.svg?v=38',
     stats: { power: 11, control: 7, swingSpeed: -4, stamina: -2 },
   },
   {
@@ -270,7 +270,7 @@ export const RACKETS = [
     shaft: 0x450a0a,
     grip: 0x09090b,
     accent: 0xf59e0b,
-    img: 'assets/shop/ryugametallic.svg?v=37',
+    img: 'assets/shop/ryugametallic.svg?v=38',
     stats: { power: 16, stability: 3, swingSpeed: -6, stamina: -5 },
   },
   {
@@ -288,7 +288,7 @@ export const RACKETS = [
     shaft: 0x0c4a6e,
     grip: 0xf8fafc,
     accent: 0x38bdf8,
-    img: 'assets/shop/auraspeed90k.svg?v=37',
+    img: 'assets/shop/auraspeed90k.svg?v=38',
     stats: { swingSpeed: 12, power: 6, control: 2, stamina: -3 },
   },
   {
@@ -306,7 +306,7 @@ export const RACKETS = [
     shaft: 0x0f172a,
     grip: 0xf8fafc,
     accent: 0xfbbf24,
-    img: 'assets/shop/hypernano990.svg?v=37',
+    img: 'assets/shop/hypernano990.svg?v=38',
     stats: { control: 11, power: 7, swingSpeed: -1, stamina: -2 },
   },
   {
@@ -324,7 +324,7 @@ export const RACKETS = [
     shaft: 0x7f1d1d,
     grip: 0xf8fafc,
     accent: 0xfca5a5,
-    img: 'assets/shop/bladex900.svg?v=37',
+    img: 'assets/shop/bladex900.svg?v=38',
     stats: { swingSpeed: 15, control: 5, power: -5 },
   },
   {
@@ -342,7 +342,7 @@ export const RACKETS = [
     shaft: 0x09090b,
     grip: 0x09090b,
     accent: 0xf87171,
-    img: 'assets/shop/axforce90dragon.svg?v=37',
+    img: 'assets/shop/axforce90dragon.svg?v=38',
     stats: { power: 14, swingSpeed: 3, control: -4, stamina: -4 },
   },
   {
@@ -360,7 +360,7 @@ export const RACKETS = [
     shaft: 0x1e1b4b,
     grip: 0xf8fafc,
     accent: 0x34d399,
-    img: 'assets/shop/halbertec9000.svg?v=37',
+    img: 'assets/shop/halbertec9000.svg?v=38',
     stats: { control: 15, swingSpeed: 6, stability: 2, power: -5 },
   },
 ];
@@ -530,7 +530,7 @@ export const SHOES = [
     upper: 0x111827,
     accent: 0x2dd4bf,
     sole: 0xea580c,
-    img: 'assets/shop/comfortz3.svg?v=37',
+    img: 'assets/shop/comfortz3.svg?v=38',
     stats: { stamina: 12, stability: 10, speed: -5 },
   },
   {
@@ -546,7 +546,7 @@ export const SHOES = [
     upper: 0xf8fafc,
     accent: 0x2563eb,
     sole: 0x64748b,
-    img: 'assets/shop/cascadeaccel.svg?v=37',
+    img: 'assets/shop/cascadeaccel.svg?v=38',
     stats: { speed: 10, stability: 5, stamina: 2, power: -1 },
   },
   {
@@ -562,7 +562,7 @@ export const SHOES = [
     upper: 0x38bdf8,
     accent: 0xf8fafc,
     sole: 0x0f172a,
-    img: 'assets/shop/striderflow.svg?v=37',
+    img: 'assets/shop/striderflow.svg?v=38',
     stats: { speed: 8, control: 5, stamina: 4 },
   },
   {
@@ -578,7 +578,7 @@ export const SHOES = [
     upper: 0x0f766e,
     accent: 0xfb923c,
     sole: 0xf8fafc,
-    img: 'assets/shop/pc65z3c90.svg?v=37',
+    img: 'assets/shop/pc65z3c90.svg?v=38',
     stats: { speed: 8, stability: 8, stamina: 6, control: 2, power: -2 },
   },
   {
@@ -594,7 +594,7 @@ export const SHOES = [
     upper: 0xf8fafc,
     accent: 0xeab308,
     sole: 0x581c87,
-    img: 'assets/shop/a970ace.svg?v=37',
+    img: 'assets/shop/a970ace.svg?v=38',
     stats: { speed: 9, stability: 9, power: 4, stamina: -2 },
   },
   {
@@ -610,7 +610,7 @@ export const SHOES = [
     upper: 0xdc2626,
     accent: 0xfacc15,
     sole: 0x09090b,
-    img: 'assets/shop/p8500ii.svg?v=37',
+    img: 'assets/shop/p8500ii.svg?v=38',
     stats: { stability: 15, stamina: 5, speed: -4 },
   },
   {
@@ -626,7 +626,7 @@ export const SHOES = [
     upper: 0x1e3a8a,
     accent: 0x34d399,
     sole: 0xe2e8f0,
-    img: 'assets/shop/vg2ace.svg?v=37',
+    img: 'assets/shop/vg2ace.svg?v=38',
     stats: { speed: 11, swingSpeed: 6, stability: -2 },
   },
   {
@@ -642,7 +642,7 @@ export const SHOES = [
     upper: 0xf8fafc,
     accent: 0xe11d48,
     sole: 0x18181b,
-    img: 'assets/shop/bladepro.svg?v=37',
+    img: 'assets/shop/bladepro.svg?v=38',
     stats: { speed: 13, swingSpeed: 5, stability: -4 },
   },
   {
@@ -658,7 +658,7 @@ export const SHOES = [
     upper: 0xc4b5fd,
     accent: 0x4c1d95,
     sole: 0xf8fafc,
-    img: 'assets/shop/yunzhupro.svg?v=37',
+    img: 'assets/shop/yunzhupro.svg?v=38',
     stats: { power: 9, speed: 9, stamina: -3 },
   },
   {
@@ -674,17 +674,17 @@ export const SHOES = [
     upper: 0x10b981,
     accent: 0xfbbf24,
     sole: 0x09090b,
-    img: 'assets/shop/aytu015.svg?v=37',
+    img: 'assets/shop/aytu015.svg?v=38',
     stats: { stability: 13, control: 7, stamina: 3, speed: -3 },
   },
 ];
 
 export const RACKET_MAP = Object.fromEntries(RACKETS.map((r) => {
-  if (!r.img) r.img = `assets/shop/${r.id}.jpg?v=37`;
+  if (!r.img) r.img = `assets/shop/${r.id}.jpg?v=38`;
   return [r.id, r];
 }));
 export const SHOE_MAP = Object.fromEntries(SHOES.map((s) => {
-  if (!s.img) s.img = `assets/shop/${s.id}.jpg?v=37`;
+  if (!s.img) s.img = `assets/shop/${s.id}.jpg?v=38`;
   return [s.id, s];
 }));
 
