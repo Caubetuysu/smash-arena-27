@@ -113,8 +113,14 @@ function cleanSettings(raw = {}) {
 
 function profileOf(ws) {
   const info = clients.get(ws);
-  if (!info) return { id: 0, name: 'VĐV', country: 'VN' };
-  return { id: info.id, name: info.name, country: info.country };
+  if (!info) return { id: 0, name: 'VĐV', country: 'VN', assist: false, elo: 1000 };
+  return {
+    id: info.id,
+    name: info.name,
+    country: info.country,
+    assist: !!info.assist,
+    elo: Math.max(100, Number(info.elo) || 1000),
+  };
 }
 
 function genRoomCode() {
@@ -230,11 +236,45 @@ const server = http.createServer((req, res) => {
   }
 
   if (pathname === '/api/leaderboard') {
-    res.writeHead(200, {
+    const corsHeaders = {
       'Content-Type': 'application/json; charset=utf-8',
       'Access-Control-Allow-Origin': '*',
+      'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+      'Access-Control-Allow-Headers': 'Content-Type',
       'Cache-Control': 'no-store',
-    });
+    };
+    if (req.method === 'OPTIONS') {
+      res.writeHead(204, corsHeaders);
+      return res.end();
+    }
+    if (req.method === 'POST') {
+      let body = '';
+      let tooBig = false;
+      req.on('data', (chunk) => {
+        body += chunk;
+        if (body.length > 8192) { tooBig = true; req.destroy(); }
+      });
+      req.on('end', () => {
+        if (tooBig) return;
+        try {
+          const parsed = JSON.parse(body || '{}');
+          const clean = sanitizeRankEntry(parsed);
+          if (!clean) {
+            res.writeHead(400, corsHeaders);
+            return res.end(JSON.stringify({ ok: false, error: 'Invalid player payload' }));
+          }
+          leaderboard.set(clean.playerId, clean);
+          persistLeaderboard();
+          res.writeHead(200, corsHeaders);
+          return res.end(JSON.stringify({ ok: true, entry: clean, list: getTopLeaderboard() }));
+        } catch {
+          res.writeHead(400, corsHeaders);
+          return res.end(JSON.stringify({ ok: false, error: 'Invalid JSON' }));
+        }
+      });
+      return;
+    }
+    res.writeHead(200, corsHeaders);
     return res.end(JSON.stringify({ ok: true, list: getTopLeaderboard() }));
   }
 
@@ -290,7 +330,9 @@ wss.on('connection', (ws) => {
       case 'hello': {
         info.name = cleanName(msg.name);
         info.country = cleanCountry(msg.country);
-        send(ws, { type: 'welcome', id: info.id, name: info.name, country: info.country });
+        if (typeof msg.assist === 'boolean') info.assist = msg.assist;
+        if (Number.isFinite(Number(msg.elo))) info.elo = Math.max(100, Math.min(4000, Math.round(Number(msg.elo))));
+        send(ws, { type: 'welcome', id: info.id, name: info.name, country: info.country, assist: !!info.assist, elo: info.elo || 1000 });
         break;
       }
 
@@ -303,6 +345,8 @@ wss.on('connection', (ws) => {
         leaveRoom(ws, true);
         if (msg.name) info.name = cleanName(msg.name);
         if (msg.country) info.country = cleanCountry(msg.country);
+        if (typeof msg.assist === 'boolean') info.assist = msg.assist;
+        if (Number.isFinite(Number(msg.elo))) info.elo = Math.max(100, Math.min(4000, Math.round(Number(msg.elo))));
         const code = genRoomCode();
         const settings = cleanSettings(msg.settings);
         rooms.set(code, { code, host: ws, guest: null, settings, rematch: new Set(), createdAt: Date.now() });
@@ -330,6 +374,8 @@ wss.on('connection', (ws) => {
         leaveRoom(ws, true);
         if (msg.name) info.name = cleanName(msg.name);
         if (msg.country) info.country = cleanCountry(msg.country);
+        if (typeof msg.assist === 'boolean') info.assist = msg.assist;
+        if (Number.isFinite(Number(msg.elo))) info.elo = Math.max(100, Math.min(4000, Math.round(Number(msg.elo))));
         startPairedMatch(room.host, ws, code, room.settings);
         break;
       }
@@ -338,6 +384,8 @@ wss.on('connection', (ws) => {
         leaveRoom(ws, true);
         if (msg.name) info.name = cleanName(msg.name);
         if (msg.country) info.country = cleanCountry(msg.country);
+        if (typeof msg.assist === 'boolean') info.assist = msg.assist;
+        if (Number.isFinite(Number(msg.elo))) info.elo = Math.max(100, Math.min(4000, Math.round(Number(msg.elo))));
         const settings = cleanSettings(msg.settings);
         while (waitingQueue.length > 0) {
           const other = waitingQueue.shift();

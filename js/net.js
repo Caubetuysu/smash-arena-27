@@ -30,7 +30,7 @@ export class OnlineClient {
     this.pingMs = 0;
     this.pingSamples = [];
     this.pingTimer = null;
-    this.profile = { name: 'Trần Minh Khoa', country: 'VN' };
+    this.profile = { name: 'Trần Minh Khoa', country: 'VN', assist: false, elo: 1000 };
   }
 
   connect(url) {
@@ -59,7 +59,7 @@ export class OnlineClient {
       this.connected = true;
       this.connecting = false;
       this.emit('onStatus', 'connected', target);
-      this.send({ type: 'hello', name: this.profile.name, country: this.profile.country });
+      this.send({ type: 'hello', ...this.profile });
       this.sendPing();
       setTimeout(() => { if (this.ws === ws && this.connected) this.sendPing(); }, 600);
       clearInterval(this.pingTimer);
@@ -178,8 +178,14 @@ export class OnlineClient {
     this.send({ type: 'ping', t: performance.now() });
   }
 
-  setProfile(name, country = 'VN') {
-    this.profile = { name: String(name || 'Trần Minh Khoa').trim().slice(0, 22), country };
+  setProfile(name, country = 'VN', extra = {}) {
+    this.profile = {
+      ...this.profile,
+      name: String(name || 'Trần Minh Khoa').trim().slice(0, 22),
+      country,
+      ...(typeof extra?.assist === 'boolean' ? { assist: extra.assist } : {}),
+      ...(Number.isFinite(Number(extra?.elo)) ? { elo: Math.max(100, Math.round(Number(extra.elo))) } : {}),
+    };
     if (this.connected) this.send({ type: 'hello', ...this.profile });
   }
 

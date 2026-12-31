@@ -12,12 +12,12 @@ import {
   stepShuttle3D,
   simulate3D,
   solveShot3D,
-} from './physics.js?v=36';
-import { Player3D, KITS, SW } from './player.js?v=36';
-import { AIController3D, BOT_ROSTER, DIFF_TIERS } from './ai.js?v=36';
-import { Sound } from './audio.js?v=36';
-import { computePlayerMods, computeEffectiveStats, normalizeStats, STAT_PRESETS } from './stats.js?v=36';
-import { getRacket, getShoe, BOT_LOADOUTS, STARTER_COINS, STARTER_OWNED_RACKETS, STARTER_OWNED_SHOES } from './equipment.js?v=36';
+} from './physics.js?v=37';
+import { Player3D, KITS, SW } from './player.js?v=37';
+import { AIController3D, BOT_ROSTER, DIFF_TIERS } from './ai.js?v=37';
+import { Sound } from './audio.js?v=37';
+import { computePlayerMods, computeEffectiveStats, normalizeStats, STAT_PRESETS } from './stats.js?v=37';
+import { getRacket, getShoe, BOT_LOADOUTS, STARTER_COINS, STARTER_OWNED_RACKETS, STARTER_OWNED_SHOES } from './equipment.js?v=37';
 
 export const TRAIN_DRILLS = [
   { id: 'smash', name: 'Đập cầu & Nhảy đập', icon: '⚡', desc: 'HLV nâng cầu cao để bạn căn nhảy đập & gồng % lực xuống 2 góc sân.' },
@@ -626,6 +626,10 @@ export class Game3D {
     this.online.localSide = localSide === 1 ? 1 : 0;
     this.online.roomCode = roomCode || '';
     this.online.opponentStats = opponent?.stats ? normalizeStats(opponent.stats) : { ...STAT_PRESETS[0].stats };
+    this.online.opponentElo = Math.max(100, Number(opponent?.elo) || 1000);
+    this.online.assist = [false, false];
+    this.online.assist[this.online.localSide] = !!this.settings.assist;
+    this.online.assist[1 - this.online.localSide] = !!opponent?.assist;
     this.online.remoteTarget = null;
     this.online.lastSnapAt = 0;
     this.online.localSwingLockUntil = 0;
@@ -997,11 +1001,12 @@ export class Game3D {
     // Khi bật Hỗ trợ và đang bấm hướng thủ công, pha trộn nhẹ 28% theo hướng đón cầu (không chống lại hướng ngược).
     const moveMag = Math.hypot(inp.moveX, inp.moveZ);
     const incomingToMe = this.lastHitter !== p && !!this.path;
-    const fullAssist = !this.online.active && this.state === 'rally' && (
-      !!inp.heldSwing || (this.settings.assist && moveMag < 0.05)
+    const assistOn = this.online.active ? !!this.online.assist?.[0] : !!this.settings.assist;
+    const fullAssist = this.state === 'rally' && (
+      !!inp.heldSwing || (assistOn && moveMag < 0.05)
     );
-    const blendAssist = !this.online.active && this.state === 'rally' &&
-      !fullAssist && !!this.settings.assist && moveMag >= 0.05 && incomingToMe;
+    const blendAssist = this.state === 'rally' &&
+      !fullAssist && assistOn && moveMag >= 0.05 && incomingToMe;
     if (fullAssist) {
       if (inp.heldSwing && incomingToMe) {
         this.ai[0].react = 0;
@@ -1062,15 +1067,43 @@ export class Game3D {
   controlRemoteGuest(dt) {
     const p = this.players[1];
     const r = this.online.remoteInput;
-    if (r.heldSwing && this.state === 'rally') {
-      if (this.lastHitter !== p && this.path) {
+    const mx = clamp(r.moveX || 0, -1, 1);
+    const mz = clamp(r.moveZ || 0, -1, 1);
+    const moveMag = Math.hypot(mx, mz);
+    const incomingToMe = this.lastHitter !== p && !!this.path;
+    const gAssist = !!this.online.assist?.[1];
+    const fullAssist = this.state === 'rally' && (
+      !!r.heldSwing || (gAssist && moveMag < 0.05)
+    );
+    const blendAssist = this.state === 'rally' &&
+      !fullAssist && gAssist && moveMag >= 0.05 && incomingToMe;
+    if (fullAssist) {
+      if (incomingToMe && this.path) {
         this.ai[1].react = 0;
         if (!this.ai[1].plan) this.ai[1].needPlan = true;
       }
       this.ai[1].update(dt, this, true);
+    } else if (blendAssist) {
+      this.ai[1].update(dt, this, true);
+      const ax = p.moveX;
+      const az = p.moveZ;
+      const aMag = Math.hypot(ax, az);
+      if (aMag > 0.05) {
+        const dot = (mx / moveMag) * (ax / aMag) + (mz / moveMag) * (az / aMag);
+        if (dot > 0.15) {
+          p.moveX = clamp(mx * 0.72 + ax * 0.28, -1, 1);
+          p.moveZ = clamp(mz * 0.72 + az * 0.28, -1, 1);
+        } else {
+          p.moveX = mx;
+          p.moveZ = mz;
+        }
+      } else {
+        p.moveX = mx;
+        p.moveZ = mz;
+      }
     } else {
-      p.moveX = clamp(r.moveX || 0, -1, 1);
-      p.moveZ = clamp(r.moveZ || 0, -1, 1);
+      p.moveX = mx;
+      p.moveZ = mz;
     }
     if (r.jump) {
       p.wantJump = true;
@@ -2419,7 +2452,22 @@ export class Game3D {
       },
       lp: this.path ? { lx: +this.path.landX.toFixed(2), lz: +this.path.landZ.toFixed(2) } : null,
       nw: +this.fx.netWobble.toFixed(2),
+      as: this.online.assist ? [this.online.assist[0] ? 1 : 0, this.online.assist[1] ? 1 : 0] : [0, 0],
     };
+  }
+
+  setOnlineAssist(side, enabled, fromRemote = false) {
+    const idx = side === 1 ? 1 : 0;
+    if (!Array.isArray(this.online.assist)) this.online.assist = [false, false];
+    const flag = !!enabled;
+    this.online.assist[idx] = flag;
+    if (this.ui && typeof this.ui.onOnlineAssist === 'function') {
+      this.ui.onOnlineAssist(this, idx, flag, fromRemote);
+    }
+    if (!fromRemote && this.online.active && this.ui && typeof this.ui.onNetEvent === 'function') {
+      this.ui.onNetEvent('assist_sync', { side: idx, enabled: flag });
+    }
+    return true;
   }
 
   applyNetState(snap) {
@@ -2444,6 +2492,12 @@ export class Game3D {
     if (typeof snap.sl === 'number') this.shuttlesLeft = snap.sl;
     if (typeof snap.sh === 'number') this.serveHeight = snap.sh;
     if (typeof snap.nw === 'number') this.fx.netWobble = Math.max(this.fx.netWobble, snap.nw);
+    if (Array.isArray(snap.as) && snap.as.length >= 2) {
+      const nextA = [!!snap.as[0], !!snap.as[1]];
+      if (!Array.isArray(this.online.assist)) this.online.assist = [false, false];
+      if (nextA[0] !== this.online.assist[0]) this.setOnlineAssist(0, nextA[0], true);
+      if (nextA[1] !== this.online.assist[1]) this.setOnlineAssist(1, nextA[1], true);
+    }
 
     const vecFromArr = (a) => (Array.isArray(a) && a.length === 3 && a.every(Number.isFinite) ? { x: a[0], y: a[1], z: a[2] } : null);
     const isTransition = snap.st !== prevState || snap.st === 'serve' || snap.st === 'point';
@@ -2604,6 +2658,10 @@ export class Game3D {
       this.online.pausedBy = -1;
       this.online.pausedByName = '';
       this.ui.onOnlinePause && this.ui.onOnlinePause(this, false, data.side ?? 0, data.byName || 'Đối thủ', [...this.online.pauseLeft]);
+      return;
+    }
+    if (event === 'assist_sync') {
+      this.setOnlineAssist(data.side === 1 ? 1 : 0, !!data.enabled, true);
       return;
     }
     if (this.online.isHost) return;

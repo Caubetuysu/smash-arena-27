@@ -3250,3 +3250,54 @@ body:has(#fpsBadge:not(.hidden)) .comm-ticker { top: 50px; }
 @media (max-width: 820px) {
   .tg-grid { grid-template-columns: repeat(2, 1fr); }
 }
+
+/* v37: Online Movement Assist Notice & Global Ranking Auto-Sync */
+.online-assist-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px;
+  margin-top: 10px;
+  border-radius: 12px;
+  background: rgba(15, 23, 42, 0.72);
+  border: 1px solid rgba(56, 189, 248, 0.28);
+  cursor: pointer;
+}
+.online-assist-row b { display: block; font-size: 13px; color: #f8fafc; }
+.online-assist-row small { display: block; font-size: 11.5px; color: #7dd3fc; }
+.online-assist-row input[type="checkbox"] {
+  width: 20px;
+  height: 20px;
+  accent-color: #38bdf8;
+  flex-shrink: 0;
+}
+.online-assist-badge {
+  padding: 2px 8px;
+  border-radius: 99px;
+  font-size: 10.5px;
+  font-weight: 800;
+  color: #fef08a;
+  background: rgba(161, 98, 7, 0.42);
+  border: 1px solid rgba(250, 204, 21, 0.55);
+  white-space: nowrap;
+}
+.rank-sync-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.rank-sync-status {
+  font-size: 11px;
+  font-weight: 800;
+  color: #94a3b8;
+  padding: 4px 10px;
+  border-radius: 99px;
+  background: rgba(15, 23, 42, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+}
+.rank-sync-status.ok {
+  color: #53f2a3;
+  border-color: rgba(83, 242, 163, 0.42);
+}

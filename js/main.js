@@ -1,11 +1,11 @@
 'use strict';
-import { PH, clamp } from './physics.js?v=36';
-import { Game3D, SPEEDS, getContextualShots, TRAIN_DRILLS, TRAIN_DRILL_MAP, TRICK_SHOTS, TRICK_SHOT_MAP } from './game.js?v=36';
-import { Renderer3D, ARENA_THEMES } from './render3d.js?v=36';
-import { Sound } from './audio.js?v=36';
-import { Commentary } from './commentary.js?v=36';
-import { BOT_LIST, BOT_ROSTER, DIFF_TIERS } from './ai.js?v=36';
-import { OnlineClient, defaultWsUrl, isStaticHost } from './net.js?v=36';
+import { PH, clamp } from './physics.js?v=37';
+import { Game3D, SPEEDS, getContextualShots, TRAIN_DRILLS, TRAIN_DRILL_MAP, TRICK_SHOTS, TRICK_SHOT_MAP } from './game.js?v=37';
+import { Renderer3D, ARENA_THEMES } from './render3d.js?v=37';
+import { Sound } from './audio.js?v=37';
+import { Commentary } from './commentary.js?v=37';
+import { BOT_LIST, BOT_ROSTER, DIFF_TIERS } from './ai.js?v=37';
+import { OnlineClient, defaultWsUrl, isStaticHost } from './net.js?v=37';
 import {
   COUNTRIES,
   getCountryInfo,
@@ -24,7 +24,7 @@ import {
   summarizeProfile,
   computeRealisticMetrics,
   renderRadarSVG,
-} from './stats.js?v=36';
+} from './stats.js?v=37';
 import {
   RACKETS,
   SHOES,
@@ -35,7 +35,7 @@ import {
   getRacket,
   getShoe,
   hexIntToCss,
-} from './equipment.js?v=36';
+} from './equipment.js?v=37';
 import {
   TOURNAMENT_MODES,
   TOURNAMENT_MODE_MAP,
@@ -44,12 +44,12 @@ import {
   getNextPlayerMatch,
   recordPlayerMatchResult,
   getTournamentSummary,
-} from './tournament.js?v=36';
+} from './tournament.js?v=37';
 import {
   SHOT_CAT_META,
   analyzeOpponentStyle,
   renderShotMapSVG,
-} from './analysis.js?v=36';
+} from './analysis.js?v=37';
 import {
   loadCareer,
   saveCareer,
@@ -61,8 +61,8 @@ import {
   buildOnlineLeaderboard,
   exportCareerCode,
   importCareerCode,
-} from './ranking.js?v=36';
-import { LockerRoom3D, PodiumScene3D } from './locker3d.js?v=36';
+} from './ranking.js?v=37';
+import { LockerRoom3D, PodiumScene3D } from './locker3d.js?v=37';
 
 /* ============================================================
    Smash Arena 27 — Controller tối ưu FPS (dirty-checked HUD)
@@ -341,6 +341,10 @@ const dom = {
   ceremonyPodiumBadges: $('ceremonyPodiumBadges'),
   btnCeremonyVault: $('btnCeremonyVault'),
   btnCeremonyClose: $('btnCeremonyClose'),
+  optOnlineAssist: $('optOnlineAssist'),
+  onlineAssistBadge: $('onlineAssistBadge'),
+  btnSyncRank: $('btnSyncRank'),
+  rankSyncStatus: $('rankSyncStatus'),
   btnCreateTourn: $('btnCreateTourn'),
   btnNewTourn: $('btnNewTourn'),
   btnResetTourn: $('btnResetTourn'),
@@ -1056,6 +1060,19 @@ const ui = {
     }
   },
 
+  onOnlineAssist(g, side, enabled, fromRemote) {
+    updateOnlineAssistBadge(g);
+    if (fromRemote && g.online.active && side !== g.online.localSide) {
+      const oppName = g.players[side]?.name || 'Đối thủ';
+      showToast(
+        enabled ? `Lưu ý: ${oppName} đang bật Hỗ trợ di chuyển` : `${oppName} đã tắt Hỗ trợ di chuyển`,
+        enabled ? 'Minh bạch công khai trong phòng đấu Online' : 'Chuyển về tự điều khiển 100%',
+        enabled ? 'gold' : 'good',
+        2600,
+      );
+    }
+  },
+
   onCutscene(g, cs) {
     if (!dom.cutsceneBanner) return;
     if (!cs) {
@@ -1183,7 +1200,7 @@ const ui = {
       if (dom.btnOverTournament) dom.btnOverTournament.classList.remove('hidden');
     } else if (g.online.active) {
       const oppName = g.players[1 - localSide]?.name || 'Đối thủ Online';
-      const mr = recordOnlineMatch(career, { won: youWon, oppName, oppElo: 1000, scoreStr: dom.overScores.textContent });
+      const mr = recordOnlineMatch(career, { won: youWon, oppName, oppElo: g.online.opponentElo || 1000, scoreStr: dom.overScores.textContent });
       const eSign = mr.eloDelta >= 0 ? `+${mr.eloDelta}` : String(mr.eloDelta);
       rankNote = ` · +${mr.ptsDelta} BWF (${eSign} ELO)`;
       if (dom.btnOverTournament) dom.btnOverTournament.classList.add('hidden');
@@ -1330,6 +1347,7 @@ function syncSettingsUI() {
   dom.optAutoHL.checked = !!game.settings.autoHighlight;
   dom.optHint.checked = !!game.settings.hint;
   dom.optAssist.checked = !!game.settings.assist;
+  if (dom.optOnlineAssist) dom.optOnlineAssist.checked = !!game.settings.assist;
   dom.optSound.checked = !!game.settings.sound;
   if (dom.optReachZone) dom.optReachZone.checked = game.settings.reachZone !== false;
   if (dom.optShowFps) dom.optShowFps.checked = !!game.settings.showFps;
@@ -1397,7 +1415,7 @@ function renderSetPreview(tab = activeSetTab) {
       <svg viewBox="0 0 180 112" width="176" height="110" fill="none">
         <circle cx="90" cy="48" r="28" fill="rgba(83,242,163,.12)" stroke="#53f2a3" stroke-width="2"/>
         <path d="M78 48l8 8 18-18" stroke="#53f2a3" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>
-        <text x="90" y="96" text-anchor="middle" fill="#7dd3fc" font-size="11" font-weight="800">SMASH ARENA 27 · v36</text>
+        <text x="90" y="96" text-anchor="middle" fill="#7dd3fc" font-size="11" font-weight="800">SMASH ARENA 27 · v37</text>
       </svg>
       <b>HỒ SƠ &amp; LƯU TRỮ</b>
       <p>Cài đặt, sân thi đấu, Vợt/Giày, PT Coin và tiến độ Giải đấu được lưu tự động.</p>`;
@@ -1940,10 +1958,44 @@ function renderLoadout() {
   }
 }
 
-// ---------------- v35: Sự nghiệp bền vững, Phòng 3D, BXH & Trao giải ----------------
-function syncCareerToServer() {
-  if (!career || !online.connected) return;
-  online.syncRank({
+// ---------------- v35/v37: Sự nghiệp bền vững, Phòng 3D, BXH & Minh bạch Assist ----------------
+function updateOnlineAssistBadge(g) {
+  if (!dom.onlineAssistBadge) return;
+  if (!g || !g.online?.active) {
+    dom.onlineAssistBadge.classList.add('hidden');
+    return;
+  }
+  const ls = g.online.localSide === 1 ? 1 : 0;
+  const meOn = !!g.online.assist?.[ls];
+  const oppOn = !!g.online.assist?.[1 - ls];
+  if (!meOn && !oppOn) {
+    dom.onlineAssistBadge.classList.add('hidden');
+    return;
+  }
+  dom.onlineAssistBadge.textContent = meOn && oppOn
+    ? '🤖 Cả 2 bật Hỗ trợ di chuyển'
+    : oppOn
+      ? '🤖 Đối thủ bật Hỗ trợ di chuyển'
+      : '🤖 Bạn bật Hỗ trợ di chuyển';
+  dom.onlineAssistBadge.classList.remove('hidden');
+}
+
+function getRankHttpBase() {
+  const wsUrl = (dom.inpWsUrl?.value?.trim() || defaultWsUrl());
+  return wsUrl.replace(/^wss:/i, 'https:').replace(/^ws:/i, 'http:').replace(/\/ws\/?$/i, '');
+}
+
+function setRankSyncUI(ok, text) {
+  if (!dom.rankSyncStatus) return;
+  dom.rankSyncStatus.textContent = text;
+  dom.rankSyncStatus.classList.toggle('ok', !!ok);
+}
+
+function careerPayload() {
+  if (!career) return null;
+  career.name = game?.settings?.playerName || career.name;
+  career.country = game?.settings?.playerCountry || career.country;
+  return {
     playerId: career.playerId,
     name: career.name,
     country: career.country,
@@ -1954,21 +2006,49 @@ function syncCareerToServer() {
     losses: (career.botLosses || 0) + (career.onlineLosses || 0),
     onlineWins: career.onlineWins || 0,
     onlineLosses: career.onlineLosses || 0,
-  });
+  };
 }
 
-async function fetchServerLeaderboard() {
+async function syncCareerToServer(showNotice = false) {
+  const payload = careerPayload();
+  if (!payload) return false;
+  if (online.connected) online.syncRank(payload);
+  setRankSyncUI(false, 'Đang đồng bộ...');
   try {
-    const wsUrl = (dom.inpWsUrl?.value?.trim() || defaultWsUrl());
-    const httpBase = wsUrl.replace(/^wss:/i, 'https:').replace(/^ws:/i, 'http:').replace(/\/ws\/?$/i, '');
-    const res = await fetch(`${httpBase}/api/leaderboard`, { cache: 'no-store' });
-    if (!res.ok) return;
+    const res = await fetch(`${getRankHttpBase()}/api/leaderboard`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const data = await res.json();
     if (data && Array.isArray(data.list)) {
       onlineRankList = data.list;
       if (dom.menuViewRanking && !dom.menuViewRanking.classList.contains('hidden')) renderRankingView();
     }
-  } catch (e) {}
+    setRankSyncUI(true, 'Đã đồng bộ toàn cầu ✓');
+    if (showNotice) showToast('Đã đồng bộ BXH Toàn cầu!', `${payload.name} · ${payload.rankPts.toLocaleString('en-US')} BWF · ELO ${payload.elo}`, 'good', 1700);
+    return true;
+  } catch (e) {
+    setRankSyncUI(false, 'Lưu cục bộ (server đang ngủ)');
+    if (showNotice) showToast('Chưa đồng bộ được server', 'Đã giữ nguyên hồ sơ cục bộ, thử lại sau ít giây', 'bad', 1800);
+    return false;
+  }
+}
+
+async function fetchServerLeaderboard() {
+  try {
+    const res = await fetch(`${getRankHttpBase()}/api/leaderboard`, { cache: 'no-store' });
+    if (!res.ok) return;
+    const data = await res.json();
+    if (data && Array.isArray(data.list)) {
+      onlineRankList = data.list;
+      setRankSyncUI(true, `Đã đồng bộ (${data.list.length} VĐV)`);
+      if (dom.menuViewRanking && !dom.menuViewRanking.classList.contains('hidden')) renderRankingView();
+    }
+  } catch (e) {
+    setRankSyncUI(false, 'Lưu cục bộ');
+  }
 }
 
 function ensureLockerRoom() {
@@ -2177,6 +2257,7 @@ if (dom.selCountry) {
 }
 loadSettings();
 career = loadCareer(game.settings.playerName, game.settings.playerCountry);
+setTimeout(() => syncCareerToServer(false), 900);
 // Đọc tham số URL ?ws=wss://...&room=CODE để chia sẻ link đấu Online 1v1
 let initialMenuView = 'hub';
 try {
@@ -2253,7 +2334,35 @@ document.querySelectorAll('.seg[data-key] button').forEach((btn) => {
 
 dom.optAutoHL.addEventListener('change', () => { Sound.init(); game.settings.autoHighlight = dom.optAutoHL.checked; renderSetPreview(activeSetTab); saveSettings(); });
 dom.optHint.addEventListener('change', () => { Sound.init(); game.settings.hint = dom.optHint.checked; renderSetPreview(activeSetTab); saveSettings(); });
-dom.optAssist.addEventListener('change', () => { Sound.init(); game.settings.assist = dom.optAssist.checked; renderSetPreview(activeSetTab); saveSettings(); });
+function applyAssistSetting(enabled) {
+  const flag = !!enabled;
+  game.settings.assist = flag;
+  if (dom.optAssist) dom.optAssist.checked = flag;
+  if (dom.optOnlineAssist) dom.optOnlineAssist.checked = flag;
+  online.setProfile(game.settings.playerName, game.settings.playerCountry || 'VN', { assist: flag, elo: career?.elo || 1000 });
+  if (game.online.active) game.setOnlineAssist(game.online.localSide, flag, false);
+  renderSetPreview(activeSetTab);
+  saveSettings();
+}
+dom.optAssist.addEventListener('change', () => { Sound.init(); applyAssistSetting(dom.optAssist.checked); });
+if (dom.optOnlineAssist) {
+  dom.optOnlineAssist.addEventListener('change', () => {
+    Sound.init(); Sound.play('click');
+    applyAssistSetting(dom.optOnlineAssist.checked);
+    showToast(
+      dom.optOnlineAssist.checked ? 'Đã bật Hỗ trợ di chuyển (Online)' : 'Đã tắt Hỗ trợ di chuyển (Online)',
+      dom.optOnlineAssist.checked ? 'Đối thủ sẽ nhận thông báo công khai trong trận' : 'Chế độ tự điều khiển 100%',
+      dom.optOnlineAssist.checked ? 'gold' : 'good',
+      1700,
+    );
+  });
+}
+if (dom.btnSyncRank) {
+  dom.btnSyncRank.addEventListener('click', () => {
+    Sound.init(); Sound.play('click');
+    syncCareerToServer(true);
+  });
+}
 dom.optSound.addEventListener('change', () => {
   Sound.init();
   game.settings.sound = dom.optSound.checked;
@@ -2350,11 +2459,11 @@ function showMenuView(view = 'hub') {
   }
   if (target === 'ranking') {
     renderRankingView();
-    fetchServerLeaderboard();
+    syncCareerToServer(false);
   }
   if (target === 'settings') showSetTab(activeSetTab);
   if (target === 'online' && !online.connected && !online.connecting) {
-    online.setProfile(game.settings.playerName, game.settings.playerCountry || 'VN');
+    online.setProfile(game.settings.playerName, game.settings.playerCountry || 'VN', { assist: !!game.settings.assist, elo: career?.elo || 1000 });
     online.connect(dom.inpWsUrl.value.trim() || defaultWsUrl());
   }
 }
@@ -2472,14 +2581,14 @@ document.querySelectorAll('[data-menu-back]').forEach((el) => {
 dom.btnReconnect.addEventListener('click', () => {
   Sound.init();
   Sound.play('click');
-  online.setProfile(game.settings.playerName, game.settings.playerCountry || 'VN');
+  online.setProfile(game.settings.playerName, game.settings.playerCountry || 'VN', { assist: !!game.settings.assist, elo: career?.elo || 1000 });
   online.connect(dom.inpWsUrl.value.trim() || defaultWsUrl());
 });
 
 dom.btnCreateRoom.addEventListener('click', () => {
   Sound.init(); Sound.play('click');
   if (!online.connected) { online.connect(dom.inpWsUrl.value.trim() || defaultWsUrl()); dom.onlineError.textContent = 'Đang kết nối server, vui lòng bấm lại.'; return; }
-  online.createRoom({ name: game.settings.playerName, country: game.settings.playerCountry || 'VN' }, {
+  online.createRoom({ name: game.settings.playerName, country: game.settings.playerCountry || 'VN', assist: !!game.settings.assist, elo: career?.elo || 1000 }, {
     points: game.settings.points, games: game.settings.games, speed: game.settings.speed,
   });
 });
@@ -2487,7 +2596,7 @@ dom.btnCreateRoom.addEventListener('click', () => {
 dom.btnQuickMatch.addEventListener('click', () => {
   Sound.init(); Sound.play('click');
   if (!online.connected) { online.connect(dom.inpWsUrl.value.trim() || defaultWsUrl()); dom.onlineError.textContent = 'Đang kết nối server, vui lòng bấm lại.'; return; }
-  online.quickMatch({ name: game.settings.playerName, country: game.settings.playerCountry || 'VN' }, {
+  online.quickMatch({ name: game.settings.playerName, country: game.settings.playerCountry || 'VN', assist: !!game.settings.assist, elo: career?.elo || 1000 }, {
     points: game.settings.points, games: game.settings.games, speed: game.settings.speed,
   });
 });
@@ -2497,7 +2606,7 @@ dom.btnJoinRoom.addEventListener('click', () => {
   const code = dom.inpRoomCode.value.trim().toUpperCase();
   if (!code) { dom.onlineError.textContent = 'Vui lòng nhập mã phòng.'; return; }
   if (!online.connected) { online.connect(dom.inpWsUrl.value.trim() || defaultWsUrl()); dom.onlineError.textContent = 'Đang kết nối server, vui lòng bấm lại.'; return; }
-  online.joinRoom(code, { name: game.settings.playerName, country: game.settings.playerCountry || 'VN' });
+  online.joinRoom(code, { name: game.settings.playerName, country: game.settings.playerCountry || 'VN', assist: !!game.settings.assist, elo: career?.elo || 1000 });
 });
 
 dom.btnCopyCode.addEventListener('click', () => {
@@ -2782,6 +2891,7 @@ function startMatch() {
   dom.irsOverlay.classList.add('hidden');
   dom.hud.classList.remove('hidden');
   dom.onlinePill.classList.add('hidden');
+  if (dom.onlineAssistBadge) dom.onlineAssistBadge.classList.add('hidden');
   updateGearUI();
   ui.onScore(game);
   showVsBanner(game);
@@ -2816,6 +2926,7 @@ function startTrainingMatch(drillId = selectedDrillId) {
   if (dom.broadcastCard) dom.broadcastCard.classList.add('hidden');
   if (dom.btnShuttleQuick) dom.btnShuttleQuick.classList.add('hidden');
   dom.onlinePill.classList.add('hidden');
+  if (dom.onlineAssistBadge) dom.onlineAssistBadge.classList.add('hidden');
   dom.irsOverlay.classList.add('hidden');
   dom.hud.classList.remove('hidden');
   if (dom.trainHud) dom.trainHud.classList.remove('hidden');
@@ -2861,7 +2972,9 @@ function startOnlineGame(msg) {
   dom.irsOverlay.classList.add('hidden');
   dom.hud.classList.remove('hidden');
   dom.onlinePill.classList.remove('hidden');
-  showToast('Bắt đầu trận đấu Online!', `Phòng ${msg.code} · Đối thủ: ${msg.opponent?.name || 'Online'}`, 'gold', 2000);
+  updateOnlineAssistBadge(game);
+  const oppAssistTxt = msg.opponent?.assist ? ` · ⚠️ ${msg.opponent.name || 'Đối thủ'} bật Hỗ trợ di chuyển` : '';
+  showToast('Bắt đầu trận đấu Online!', `Phòng ${msg.code} · Đối thủ: ${msg.opponent?.name || 'Online'}${oppAssistTxt}`, msg.opponent?.assist ? 'gold' : 'gold', msg.opponent?.assist ? 3200 : 2000);
   ui.onScore(game);
   showScoutCard(3400);
 }
@@ -2902,6 +3015,7 @@ function goMenu() {
   dom.irsPrompt.classList.add('hidden');
   dom.irsOverlay.classList.add('hidden');
   dom.onlinePill.classList.add('hidden');
+  if (dom.onlineAssistBadge) dom.onlineAssistBadge.classList.add('hidden');
   dom.btnShuttleQuick.classList.add('hidden');
   syncHubProfile();
   updateCoinUI();

@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/style.css?v=36">
+  <link rel="stylesheet" href="css/style.css?v=37">
 </head>
 <body>
   <canvas id="game" aria-label="Sân cầu lông 3D"></canvas>
@@ -21,7 +21,7 @@
     <div class="intro-streak" aria-hidden="true"></div>
     <div class="intro-burst" aria-hidden="true"></div>
     <div class="intro-logo-wrap" id="introLogoWrap">
-      <img src="assets/logo-smash-arena-27.jpg?v=36" alt="Smash Arena 27" class="intro-logo-img">
+      <img src="assets/logo-smash-arena-27.jpg?v=37" alt="Smash Arena 27" class="intro-logo-img">
       <div class="intro-tag">PHUOC THANH OPEN 2027 · PT NEX CHAMPIONSHIP COURT</div>
     </div>
     <div class="intro-skip">Chạm hoặc bấm <kbd>Space</kbd> để vào sảnh</div>
@@ -114,6 +114,7 @@
       <div class="bc-tag-row">
         <span id="sbTag" class="sb-tag"></span>
         <span id="onlinePill" class="online-pill hidden">ONLINE</span>
+        <span id="onlineAssistBadge" class="online-assist-badge hidden">🤖 Hỗ trợ di chuyển</span>
         <span class="rally-pill">Rally <b id="rallyN">0</b></span>
       </div>
     </div>
@@ -456,7 +457,7 @@
           </button>
           <div class="brand">
             <div class="logo-img-wrap">
-              <img src="assets/logo-smash-arena-27.jpg?v=36" alt="Smash Arena 27" class="logo-img">
+              <img src="assets/logo-smash-arena-27.jpg?v=37" alt="Smash Arena 27" class="logo-img">
             </div>
             <div class="brand-meta">
               <div class="brand-title-row">
@@ -716,10 +717,14 @@
             <div class="subview-kicker">BWF GLOBAL STANDINGS · PERSISTENT CAREER</div>
             <h2>🌍 Bảng xếp hạng Toàn cầu</h2>
           </div>
-          <div class="rk-tabs" id="rankingTabs">
-            <button type="button" class="rk-tab on" data-rktab="global">Toàn cầu (BWF)</button>
-            <button type="button" class="rk-tab" data-rktab="online">Online (ELO)</button>
-            <button type="button" class="rk-tab" data-rktab="career">Sự nghiệp &amp; Sao lưu</button>
+          <div class="rank-sync-row">
+            <span id="rankSyncStatus" class="rank-sync-status">Đang đồng bộ...</span>
+            <button type="button" class="mini-btn" id="btnSyncRank">🔄 Đồng bộ BXH</button>
+            <div class="rk-tabs" id="rankingTabs">
+              <button type="button" class="rk-tab on" data-rktab="global">Toàn cầu (BWF)</button>
+              <button type="button" class="rk-tab" data-rktab="online">Online (ELO)</button>
+              <button type="button" class="rk-tab" data-rktab="career">Sự nghiệp &amp; Sao lưu</button>
+            </div>
           </div>
         </div>
         <div class="ranking-shell">
@@ -848,6 +853,13 @@
                 <input id="inpRoomCode" class="text-input code-input" type="text" maxlength="6" placeholder="MÃ PHÒNG (VD: A7K9PQ)">
                 <button class="btn ghost join-btn" id="btnJoinRoom">Vào phòng</button>
               </div>
+              <label class="online-assist-row" for="optOnlineAssist">
+                <div>
+                  <b>🤖 Hỗ trợ di chuyển (Online)</b>
+                  <small>Được phép bật/tắt tự do — hệ thống sẽ báo công khai cho đối thủ biết.</small>
+                </div>
+                <input type="checkbox" id="optOnlineAssist">
+              </label>
             </div>
             <div id="roomCodeBox" class="room-box hidden">
               <div class="room-label" id="roomBoxLabel">Đang chờ đối thủ vào phòng...</div>
@@ -861,9 +873,10 @@
           </div>
           <aside class="online-right glass-pane">
             <h3>Quy tắc phòng đấu đồng bộ</h3>
+            <p class="online-tip">• Cho phép bật <b>Hỗ trợ di chuyển</b> — màn hình đối thủ hiện huy hiệu thông báo công khai.</p>
+            <p class="online-tip">• Kết quả &amp; ELO tự động đồng bộ lên <b>Bảng xếp hạng Toàn cầu</b>.</p>
             <p class="online-tip">• Xem Highlight đồng bộ cả 2 người (1 người bấm bỏ qua sẽ tiếp tục ngay).</p>
             <p class="online-tip">• Tạm dừng trận chỉ khi bạn đang cầm cầu, tối đa 3 lần/người.</p>
-            <p class="online-tip">• Đồng bộ quốc kỳ, tên VĐV, vợt &amp; giày 3D theo thời gian thực.</p>
             <details class="ws-config">
               <summary>Cấu hình server WebSocket (khi deploy riêng)</summary>
               <input id="inpWsUrl" class="text-input sm" type="text" placeholder="wss://your-server.example.com/ws">
@@ -992,7 +1005,7 @@
                 </div>
               </div>
               <div class="set-row">
-                <div class="set-row-lbl">Phiên bản Smash Arena 27<small>Lưu tự động trên trình duyệt (v36)</small></div>
+                <div class="set-row-lbl">Phiên bản Smash Arena 27<small>Lưu tự động trên trình duyệt (v37)</small></div>
                 <button type="button" class="mini-btn" id="btnResetSettings">Mặc định</button>
               </div>
             </div>
@@ -1115,6 +1128,6 @@
     </div>
   </section>
 
-  <script type="module" src="js/main.js?v=36"></script>
+  <script type="module" src="js/main.js?v=37"></script>
 </body>
 </html>
