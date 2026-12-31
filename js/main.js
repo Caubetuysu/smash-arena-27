@@ -1,11 +1,11 @@
 'use strict';
-import { PH, clamp } from './physics.js?v=35';
-import { Game3D, SPEEDS, getContextualShots, TRAIN_DRILLS, TRAIN_DRILL_MAP } from './game.js?v=35';
-import { Renderer3D, ARENA_THEMES } from './render3d.js?v=35';
-import { Sound } from './audio.js?v=35';
-import { Commentary } from './commentary.js?v=35';
-import { BOT_LIST, BOT_ROSTER, DIFF_TIERS } from './ai.js?v=35';
-import { OnlineClient, defaultWsUrl, isStaticHost } from './net.js?v=35';
+import { PH, clamp } from './physics.js?v=36';
+import { Game3D, SPEEDS, getContextualShots, TRAIN_DRILLS, TRAIN_DRILL_MAP, TRICK_SHOTS, TRICK_SHOT_MAP } from './game.js?v=36';
+import { Renderer3D, ARENA_THEMES } from './render3d.js?v=36';
+import { Sound } from './audio.js?v=36';
+import { Commentary } from './commentary.js?v=36';
+import { BOT_LIST, BOT_ROSTER, DIFF_TIERS } from './ai.js?v=36';
+import { OnlineClient, defaultWsUrl, isStaticHost } from './net.js?v=36';
 import {
   COUNTRIES,
   getCountryInfo,
@@ -24,7 +24,7 @@ import {
   summarizeProfile,
   computeRealisticMetrics,
   renderRadarSVG,
-} from './stats.js?v=35';
+} from './stats.js?v=36';
 import {
   RACKETS,
   SHOES,
@@ -35,7 +35,7 @@ import {
   getRacket,
   getShoe,
   hexIntToCss,
-} from './equipment.js?v=35';
+} from './equipment.js?v=36';
 import {
   TOURNAMENT_MODES,
   TOURNAMENT_MODE_MAP,
@@ -44,12 +44,12 @@ import {
   getNextPlayerMatch,
   recordPlayerMatchResult,
   getTournamentSummary,
-} from './tournament.js?v=35';
+} from './tournament.js?v=36';
 import {
   SHOT_CAT_META,
   analyzeOpponentStyle,
   renderShotMapSVG,
-} from './analysis.js?v=35';
+} from './analysis.js?v=36';
 import {
   loadCareer,
   saveCareer,
@@ -61,8 +61,8 @@ import {
   buildOnlineLeaderboard,
   exportCareerCode,
   importCareerCode,
-} from './ranking.js?v=35';
-import { LockerRoom3D, PodiumScene3D } from './locker3d.js?v=35';
+} from './ranking.js?v=36';
+import { LockerRoom3D, PodiumScene3D } from './locker3d.js?v=36';
 
 /* ============================================================
    Smash Arena 27 — Controller tối ưu FPS (dirty-checked HUD)
@@ -130,6 +130,8 @@ const dom = {
   trMaxKmh: $('trMaxKmh'),
   trLastCharge: $('trLastCharge'),
   trMsg: $('trMsg'),
+  trTrickPrompt: $('trTrickPrompt'),
+  trickPopBadge: $('trickPopBadge'),
   powerGauge: $('powerGauge'),
   powerGaugeLbl: $('powerGaugeLbl'),
   powerGaugePct: $('powerGaugePct'),
@@ -416,6 +418,9 @@ let commTimer = null;
 let shotMapSide = 'opp';
 let shotMapType = 'all';
 let sspPopTimer = null;
+const pressedSlots = new Set();
+let lastSlotPress = { slot: '', at: -9999 };
+let trickPopTimer = null;
 
 const SHOT_BADGE_LABELS = {
   smash: 'SMASH',
@@ -699,6 +704,7 @@ const DRILL_META = {
   clear:   { stars: '★☆☆', kpi: 'CLEAR · SÂU',  short: 'Phông bổng sát vạch cuối sân' },
   serve:   { stars: '★☆☆', kpi: 'BWF < 1.15m',  short: 'Giao ngắn, nhanh & cao chuẩn ô' },
   defense: { stars: '★★★', kpi: 'DEF · BỀN',    short: 'Đỡ smash sát thân & kê lưới' },
+  trick:   { stars: '★★★', kpi: 'COMBO 2 NÚT',  short: 'Giả đập, đẩy lừa, kéo xoáy, chặt biên' },
 };
 
 function renderDrillGrid() {
@@ -741,6 +747,14 @@ function updateTrainHUD(g) {
   if (dom.trMaxKmh) dom.trMaxKmh.textContent = String(tr.maxKmh);
   if (dom.trLastCharge) dom.trLastCharge.textContent = g.lastHitChargePct ? `${g.lastHitChargePct}%` : '—';
   if (dom.trMsg) dom.trMsg.textContent = tr.lastMsg || '';
+  if (dom.trTrickPrompt) {
+    if (tr.trickPrompt && tr.drillId === 'trick') {
+      dom.trTrickPrompt.innerHTML = `🎭 Combo gợi ý: <b>${tr.trickPrompt.keys}</b> — ${tr.trickPrompt.label}`;
+      dom.trTrickPrompt.classList.remove('hidden');
+    } else {
+      dom.trTrickPrompt.classList.add('hidden');
+    }
+  }
   if (dom.selTrainDrillLive && dom.selTrainDrillLive.value !== tr.drillId) {
     dom.selTrainDrillLive.value = tr.drillId;
   }
@@ -959,7 +973,7 @@ const ui = {
     }
   },
 
-  onShot(g, hitter, shotKey, speed) {
+  onShot(g, hitter, shotKey, speed, trickMeta = null) {
     if (hudCache.rally !== g.rally) {
       hudCache.rally = g.rally;
       dom.rallyN.textContent = g.rally;
@@ -967,6 +981,7 @@ const ui = {
     if (g.settings.vibrate && !g.demo && hitter && g.isLocalHuman(hitter)) {
       try { navigator.vibrate?.(16); } catch (e) {}
     }
+    if (trickMeta && !g.demo) showTrickPop(trickMeta);
     updateShotSpeedWidget(g, hitter, shotKey, speed);
     if (dom.hlCount && Array.isArray(g.shotLog)) dom.hlCount.textContent = String(g.shotLog.length);
     Commentary.onShot(g, hitter, shotKey, speed);
@@ -1382,7 +1397,7 @@ function renderSetPreview(tab = activeSetTab) {
       <svg viewBox="0 0 180 112" width="176" height="110" fill="none">
         <circle cx="90" cy="48" r="28" fill="rgba(83,242,163,.12)" stroke="#53f2a3" stroke-width="2"/>
         <path d="M78 48l8 8 18-18" stroke="#53f2a3" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>
-        <text x="90" y="96" text-anchor="middle" fill="#7dd3fc" font-size="11" font-weight="800">SMASH ARENA 27 · v35</text>
+        <text x="90" y="96" text-anchor="middle" fill="#7dd3fc" font-size="11" font-weight="800">SMASH ARENA 27 · v36</text>
       </svg>
       <b>HỒ SƠ &amp; LƯU TRỮ</b>
       <p>Cài đặt, sân thi đấu, Vợt/Giày, PT Coin và tiến độ Giải đấu được lưu tự động.</p>`;
@@ -2668,6 +2683,8 @@ function clearInput() {
   joyActive = false; joyX = 0; joyY = 0;
   serveHolding = false;
   heldShotSlot = null;
+  pressedSlots.clear();
+  lastSlotPress = { slot: '', at: -9999 };
   game.input.moveX = 0;
   game.input.moveZ = 0;
   game.input.heldSwing = null;
@@ -3166,6 +3183,47 @@ function flashBtn(el) {
   setTimeout(() => el.classList.remove('active'), 110);
 }
 
+function showTrickPop(trickMeta) {
+  if (!dom.trickPopBadge || !trickMeta) return;
+  clearTimeout(trickPopTimer);
+  const warn = !!trickMeta.readByOpp;
+  dom.trickPopBadge.classList.toggle('warn', warn);
+  dom.trickPopBadge.textContent = warn
+    ? `⚠️ ${trickMeta.label} (${trickMeta.keys}) · Bị bắt bài!`
+    : trickMeta.mul < 0.8
+      ? `🎭 ${trickMeta.label} (${trickMeta.keys}) · Cảnh giác!`
+      : `🎭 ${trickMeta.label} (${trickMeta.keys})!`;
+  dom.trickPopBadge.classList.remove('hidden');
+  trickPopTimer = setTimeout(() => { dom.trickPopBadge?.classList.add('hidden'); }, 1400);
+}
+
+function tryTrickChord(slot) {
+  if (game.state !== 'rally') return null;
+  const now = performance.now();
+  let partner = '';
+  for (const s of pressedSlots) {
+    if (s !== slot) { partner = s; break; }
+  }
+  if (!partner && lastSlotPress.slot && lastSlotPress.slot !== slot && now - lastSlotPress.at <= 115) {
+    partner = lastSlotPress.slot;
+  }
+  pressedSlots.add(slot);
+  lastSlotPress = { slot, at: now };
+  if (!partner) return null;
+  const match = TRICK_SHOTS.find((t) => (
+    (t.combo[0] === slot && t.combo[1] === partner) ||
+    (t.combo[0] === partner && t.combo[1] === slot)
+  ));
+  if (!match) return null;
+  const btnMap = { attack: dom.btnActAttack, mid: dom.btnActMid, soft: dom.btnActSoft, main: dom.btnServeMain };
+  if (btnMap[slot]) flashBtn(btnMap[slot]);
+  if (btnMap[partner]) flashBtn(btnMap[partner]);
+  pressedSlots.clear();
+  lastSlotPress = { slot: '', at: -9999 };
+  queueSwing(match.id);
+  return match;
+}
+
 function startMainPress() {
   if (!dom.scoutCard.classList.contains('hidden')) { hideScoutCard(); return; }
   if (game.replaying) { game.stopReplay(); return; }
@@ -3175,6 +3233,7 @@ function startMainPress() {
     serveHoldStart = performance.now();
     dom.btnServeMain.classList.add('active');
   } else {
+    if (tryTrickChord('main')) return;
     flashBtn(dom.btnServeMain);
     setHeldSwing(currentCtx.main.intent, 'main');
     queueSwing(currentCtx.main.intent);
@@ -3183,6 +3242,7 @@ function startMainPress() {
 
 function endMainPress() {
   dom.btnServeMain.classList.remove('active');
+  pressedSlots.delete('main');
   clearHeldSwing('main');
   if (!serveHolding) return;
   const dur = (performance.now() - serveHoldStart) / 1000;
@@ -3196,6 +3256,7 @@ function endMainPress() {
 
 function triggerContextual(slot, hold = false) {
   if (!dom.scoutCard.classList.contains('hidden')) hideScoutCard();
+  if (tryTrickChord(slot)) return;
   const localSide = game.online.active ? game.online.localSide : 0;
   const rawMoveX = joyActive ? joyX : ((held.right ? 1 : 0) - (held.left ? 1 : 0));
   currentCtx = getContextualShots(game, localSide, rawMoveX);
@@ -3214,8 +3275,8 @@ dom.btnActAttack.addEventListener('pointerdown', (e) => { e.preventDefault(); So
 dom.btnActMid.addEventListener('pointerdown', (e) => { e.preventDefault(); Sound.init(); triggerContextual('mid', true); });
 dom.btnActSoft.addEventListener('pointerdown', (e) => { e.preventDefault(); Sound.init(); triggerContextual('soft', true); });
 dom.btnServeMain.addEventListener('pointerdown', (e) => { e.preventDefault(); Sound.init(); startMainPress(); });
-window.addEventListener('pointerup', () => { endMainPress(); clearHeldSwing(); });
-window.addEventListener('pointercancel', () => { endMainPress(); clearHeldSwing(); });
+window.addEventListener('pointerup', () => { pressedSlots.clear(); endMainPress(); clearHeldSwing(); });
+window.addEventListener('pointercancel', () => { pressedSlots.clear(); endMainPress(); clearHeldSwing(); });
 
 window.addEventListener('keydown', (e) => {
   const tag = document.activeElement?.tagName;
@@ -3284,9 +3345,9 @@ window.addEventListener('keyup', (e) => {
   if (e.code === 'KeyW' || e.code === 'ArrowUp') { held.up = false; updateMove(); }
   if (e.code === 'KeyS' || e.code === 'ArrowDown') { held.down = false; updateMove(); }
   if (e.code === 'Space') endMainPress();
-  if (e.code === 'KeyJ' || e.code === 'KeyO') clearHeldSwing('mid');
-  if (e.code === 'KeyK') clearHeldSwing('attack');
-  if (e.code === 'KeyL' || e.code === 'KeyU') clearHeldSwing('soft');
+  if (e.code === 'KeyJ' || e.code === 'KeyO') { pressedSlots.delete('mid'); clearHeldSwing('mid'); }
+  if (e.code === 'KeyK') { pressedSlots.delete('attack'); clearHeldSwing('attack'); }
+  if (e.code === 'KeyL' || e.code === 'KeyU') { pressedSlots.delete('soft'); clearHeldSwing('soft'); }
 });
 
 window.addEventListener('blur', clearInput);
@@ -3434,7 +3495,7 @@ function updateDynamicHUD() {
     hudCache.hintKey = hintKey;
     dom.bottomHint.innerHTML = isMyServe
       ? 'Chạm <kbd>Space</kbd> giao ngắn · Giữ giao nhanh/cao · <kbd>K</kbd> Nhanh · <kbd>J</kbd> Cao · <kbd>L</kbd> Ngắn · <kbd>T</kbd> Thay cầu'
-      : '<kbd>WASD</kbd> Di chuyển · <kbd>K</kbd> Đập/Chặn · <kbd>J</kbd> Tạt/Nâng · <kbd>L</kbd> Bỏ nhỏ/Kéo lưới · <kbd>Space</kbd> Phông/Nâng · <kbd>T</kbd> Thay cầu';
+      : '<kbd>WASD</kbd> Di chuyển · <kbd>K</kbd> Đập/Chặn · <kbd>J</kbd> Tạt/Nâng · <kbd>L</kbd> Bỏ/Kéo · <kbd>Space</kbd> Phông · 🎭 Combo 2 nút: <kbd>K+L</kbd> <kbd>J+L</kbd> <kbd>L+Space</kbd> <kbd>K+J</kbd>';
   }
 
   if (serveHolding) {

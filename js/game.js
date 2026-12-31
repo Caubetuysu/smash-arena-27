@@ -12,12 +12,12 @@ import {
   stepShuttle3D,
   simulate3D,
   solveShot3D,
-} from './physics.js?v=35';
-import { Player3D, KITS, SW } from './player.js?v=35';
-import { AIController3D, BOT_ROSTER, DIFF_TIERS } from './ai.js?v=35';
-import { Sound } from './audio.js?v=35';
-import { computePlayerMods, computeEffectiveStats, normalizeStats, STAT_PRESETS } from './stats.js?v=35';
-import { getRacket, getShoe, BOT_LOADOUTS, STARTER_COINS, STARTER_OWNED_RACKETS, STARTER_OWNED_SHOES } from './equipment.js?v=35';
+} from './physics.js?v=36';
+import { Player3D, KITS, SW } from './player.js?v=36';
+import { AIController3D, BOT_ROSTER, DIFF_TIERS } from './ai.js?v=36';
+import { Sound } from './audio.js?v=36';
+import { computePlayerMods, computeEffectiveStats, normalizeStats, STAT_PRESETS } from './stats.js?v=36';
+import { getRacket, getShoe, BOT_LOADOUTS, STARTER_COINS, STARTER_OWNED_RACKETS, STARTER_OWNED_SHOES } from './equipment.js?v=36';
 
 export const TRAIN_DRILLS = [
   { id: 'smash', name: 'Đập cầu & Nhảy đập', icon: '⚡', desc: 'HLV nâng cầu cao để bạn căn nhảy đập & gồng % lực xuống 2 góc sân.' },
@@ -26,8 +26,56 @@ export const TRAIN_DRILLS = [
   { id: 'clear', name: 'Phông cầu cuối sân', icon: '↗️', desc: 'HLV đẩy cầu trung sân giúp luyện phông sâu sát vạch cuối.' },
   { id: 'serve', name: 'Giao cầu chuẩn BWF', icon: '🎯', desc: 'Luyện giao ngắn/nhanh/cao hợp lệ dưới 1,15 m đúng ô chéo.' },
   { id: 'defense', name: 'Phòng thủ đập cầu', icon: '🛡️', desc: 'HLV đập mạnh vào thân để tập thủ bền, kê lưới & nâng cầu sâu.' },
+  { id: 'trick', name: 'Trick Shot (Combo 2 nút)', icon: '🎭', desc: 'Luyện 4 combo lừa cầu chuẩn ShopVNB: K+L, J+L, L+Space, K+J theo tình huống.' },
 ];
 export const TRAIN_DRILL_MAP = Object.fromEntries(TRAIN_DRILLS.map((d) => [d.id, d]));
+
+/* Kỹ thuật Trick Shots (nghiên cứu chuẩn ShopVNB):
+   - Bản chất: giả động tác rồi đổi hướng/nhịp cổ tay vào phút chót (thuận tay & trái tay).
+   - Hiệu quả: lừa đối thủ lỡ nhịp (deception), nhưng nếu lạm dụng liên tục sẽ bị "bắt bài". */
+export const TRICK_SHOTS = [
+  {
+    id: 'trickHoldDrop',
+    combo: ['attack', 'soft'],
+    keys: 'K + L',
+    label: 'Giả đập bỏ nhỏ 2 nhịp',
+    short: 'Giả đập bỏ nhỏ',
+    baseKey: 'drop',
+    deception: 0.26,
+    tip: 'Vung vợt giống đập cầu rồi khựng cổ tay thả sát lưới chéo góc.',
+  },
+  {
+    id: 'trickFlickPush',
+    combo: ['mid', 'soft'],
+    keys: 'J + L',
+    label: 'Giả bỏ nhỏ đẩy lừa sâu',
+    short: 'Đẩy lừa sâu',
+    baseKey: 'push',
+    deception: 0.24,
+    tip: 'Giả sủi nhẹ sát lưới rồi bật cổ tay đẩy phẳng nhanh ra góc cuối trống.',
+  },
+  {
+    id: 'trickSpinNet',
+    combo: ['soft', 'main'],
+    keys: 'L + Space',
+    label: 'Kéo lưới xoáy lừa hướng',
+    short: 'Kéo lưới xoáy',
+    baseKey: 'netCross',
+    deception: 0.28,
+    tip: 'Ngón cái tì cạnh vát (trái tay) hoặc mặt lớn (thuận tay), kéo chéo sát mép lưới.',
+  },
+  {
+    id: 'trickSliceCross',
+    combo: ['attack', 'mid'],
+    keys: 'K + J',
+    label: 'Chặt cầu lừa biên',
+    short: 'Chặt lừa biên',
+    baseKey: 'drop',
+    deception: 0.25,
+    tip: 'Giả phông/đập thẳng rồi chém ngang cổ tay đưa cầu cắt chéo sát vạch biên.',
+  },
+];
+export const TRICK_SHOT_MAP = Object.fromEntries(TRICK_SHOTS.map((t) => [t.id, t]));
 
 /* ============================================================
    Logic trận đấu 3D chuẩn BWF:
@@ -403,6 +451,7 @@ export class Game3D {
     this.demo = false;
     this.paused = false;
     const valid = TRAIN_DRILL_MAP[drillId] ? drillId : 'smash';
+    const firstPrompt = valid === 'trick' ? TRICK_SHOTS[0] : null;
     this.training = {
       active: true,
       drillId: valid,
@@ -413,8 +462,10 @@ export class Game3D {
       maxKmh: 0,
       feedTimer: 0.7,
       target: this._pickTrainingTarget(valid),
+      trickPrompt: firstPrompt ? { trickId: firstPrompt.id, keys: firstPrompt.keys, label: firstPrompt.short, tip: firstPrompt.tip } : null,
+      lastTrickMatched: false,
       waitingReturn: false,
-      lastMsg: 'Sẵn sàng! HLV chuẩn bị mớm cầu',
+      lastMsg: firstPrompt ? `Bài kế: ${firstPrompt.short} (${firstPrompt.keys})` : 'Sẵn sàng! HLV chuẩn bị mớm cầu',
     };
     this.resetMatchState(valid === 'serve' ? 0 : 1);
     this.players[1].name = 'HLV Quốc Gia';
@@ -466,6 +517,14 @@ export class Game3D {
       const even = (this.training.attempts % 2) === 0;
       return { x: even ? -1.15 : 1.15, z: -2.45, r: 1.05 };
     }
+    if (drillId === 'trick') {
+      const idx = (this.training.attempts || 0) % TRICK_SHOTS.length;
+      const trk = TRICK_SHOTS[idx];
+      if (trk.id === 'trickHoldDrop') return { x: sideX * 1.45, z: -1.45, r: 1.15 };
+      if (trk.id === 'trickFlickPush') return { x: sideX * 1.55, z: -5.35, r: 1.25 };
+      if (trk.id === 'trickSpinNet') return { x: sideX * 1.75, z: -0.95, r: 1.1 };
+      return { x: sideX * 1.9, z: -2.2, r: 1.18 };
+    }
     return { x: sideX * 0.9, z: -4.4, r: 1.35 };
   }
 
@@ -476,6 +535,7 @@ export class Game3D {
     const p0 = this.players[0];
     const id = tr.drillId;
     tr.target = this._pickTrainingTarget(id);
+    tr.lastTrickMatched = false;
     if (id === 'serve') {
       this.score[0] = (tr.attempts % 2);
       this.server = p0;
@@ -494,13 +554,33 @@ export class Game3D {
     p0.locked = false;
     p0.stamina = 100;
     coach.stamina = 100;
-    coach.reset(clamp((Math.random() - 0.5) * 1.4, -0.9, 0.9), id === 'net' ? -1.6 : id === 'drive' ? -2.8 : -3.4, true);
+    let trkNow = null;
+    if (id === 'trick') {
+      trkNow = TRICK_SHOTS[(tr.attempts || 0) % TRICK_SHOTS.length];
+      tr.trickPrompt = { trickId: trkNow.id, keys: trkNow.keys, label: trkNow.short, tip: trkNow.tip };
+    } else {
+      tr.trickPrompt = null;
+    }
+    const isNetTrick = !!(trkNow && (trkNow.id === 'trickFlickPush' || trkNow.id === 'trickSpinNet'));
+    coach.reset(clamp((Math.random() - 0.5) * 1.4, -0.9, 0.9), (id === 'net' || isNetTrick) ? -1.6 : id === 'drive' ? -2.8 : -3.4, true);
     let key = 'lift', tx = 0, tz = 3.2, jump = false;
     if (id === 'smash') {
       key = 'lift';
       tx = (Math.random() - 0.5) * 2.2;
       tz = 3.2 + Math.random() * 1.4;
       p0.reset(0, 3.6, true);
+    } else if (id === 'trick' && trkNow) {
+      if (isNetTrick) {
+        key = 'drop';
+        tx = (Math.random() < 0.5 ? -1 : 1) * 0.85;
+        tz = 1.05 + Math.random() * 0.4;
+        p0.reset(0, 2.25, true);
+      } else {
+        key = 'lift';
+        tx = (Math.random() - 0.5) * 1.6;
+        tz = 3.3 + Math.random() * 0.9;
+        p0.reset(0, 3.5, true);
+      }
     } else if (id === 'net') {
       key = 'drop';
       tx = (Math.random() < 0.5 ? -1 : 1) * (0.95 + Math.random() * 0.7);
@@ -532,7 +612,7 @@ export class Game3D {
     this.launch(coach, key, coach.x - 0.2, id === 'defense' ? 2.45 : 1.35, coach.z + 0.35, tx, tz, 0.92, 0.08, jump);
     this.shuttleWear = 100;
     tr.waitingReturn = false;
-    tr.lastMsg = `Đón cầu bài ${TRAIN_DRILL_MAP[id].name}`;
+    tr.lastMsg = trkNow ? `Ấn ${trkNow.keys}: ${trkNow.short}` : `Đón cầu bài ${TRAIN_DRILL_MAP[id].name}`;
     this.sfx(id === 'defense' ? 'smash' : 'hit', 0.65);
     this.ui.onTraining && this.ui.onTraining(this, 'feed');
   }
@@ -631,6 +711,8 @@ export class Game3D {
     this.intervalUsed = false;
     this.intervalActive = false;
     this.intervalReason = '';
+    this.trickMemory = [{ count: 0, normalRun: 0, lastAt: -20 }, { count: 0, normalRun: 0, lastAt: -20 }];
+    this.lastTrick = null;
     this.fx.crowd = { energy: 0.08, timer: 0, mode: 'idle', bpm: 132, phase: 0 };
     this.ui.onCutscene && this.ui.onCutscene(this, null);
     this.applyProfile();
@@ -866,6 +948,10 @@ export class Game3D {
     if (this.state !== 'rally') return true;
     const sh = this.shuttle;
     const target = sh.inFlight && this.lastHitter !== p && !sh.netted ? sh : null;
+    // Cho phép nâng cấp cú vung vừa khởi động (<= 120ms, chưa chạm cầu) thành Combo Trick Shot 2 nút
+    if (p.swing && !p.swing.hit && p.swing.t <= 0.12 && TRICK_SHOT_MAP[intent] && !TRICK_SHOT_MAP[p.swing.intent]) {
+      p.swing = null;
+    }
     return p.startSwing(intent, target, false, this.wearMul, charge);
   }
 
@@ -1580,8 +1666,47 @@ export class Game3D {
     }
     const H = sh.y;
 
+    const trkSpec = TRICK_SHOT_MAP[intent] || null;
+    if (trkSpec && (farStretch || (p.stamina ?? 100) < 25)) {
+      sigma *= 1.28; // ShopVNB: trick shot sai tư thế/đuối sức dễ out hoặc treo cầu
+    }
+    const memArr = this.trickMemory || [{ count: 0, normalRun: 0, lastAt: -20 }, { count: 0, normalRun: 0, lastAt: -20 }];
+    const mem = memArr[p.side] || { count: 0, normalRun: 0, lastAt: -20 };
+    let trickMeta = null;
+    if (trkSpec) {
+      if (this.time - mem.lastAt > 12 || mem.normalRun >= 2) mem.count = 0;
+      mem.count++;
+      mem.normalRun = 0;
+      mem.lastAt = this.time;
+      const mul = mem.count === 1 ? 1.0 : mem.count === 2 ? 0.55 : 0.15;
+      const readByOpp = mem.count >= 3;
+      trickMeta = {
+        id: trkSpec.id,
+        label: trkSpec.short,
+        keys: trkSpec.keys,
+        side: p.side,
+        deception: trkSpec.deception * mul,
+        mul,
+        readByOpp,
+        count: mem.count,
+        at: this.time,
+      };
+      this.lastTrick = trickMeta;
+      if (this.training?.active && p.side === 0 && this.training.trickPrompt?.trickId === trkSpec.id) {
+        this.training.lastTrickMatched = true;
+      }
+    } else {
+      mem.normalRun++;
+      if (mem.normalRun >= 2) mem.count = 0;
+    }
+
     let key;
-    if (intent === 'netCross') {
+    if (trkSpec) {
+      if (trkSpec.id === 'trickHoldDrop') key = 'drop';
+      else if (trkSpec.id === 'trickFlickPush') key = distNet < 3.4 ? 'push' : 'drive';
+      else if (trkSpec.id === 'trickSpinNet') key = distNet < 3.6 ? 'netCross' : 'drop';
+      else key = distNet < 2.2 ? 'netCross' : 'drop';
+    } else if (intent === 'netCross') {
       key = distNet < 3.4 ? 'netCross' : 'drop';
     } else if (intent === 'drive') {
       if (H > PH.NET_H + 0.22 && distNet < 2.2) key = 'kill';
@@ -1644,6 +1769,32 @@ export class Game3D {
       const tgt = this.ai[p.side].chooseTarget(this, key);
       tx = tgt.tx;
       tz = tgt.tz;
+    }
+
+    // Mục tiêu lừa cầu chiến thuật: ưu tiên góc ngược hướng đứng đối thủ (hoặc theo phím lái của người chơi)
+    if (trkSpec) {
+      const opp = this.other(p);
+      const sideSign = p.side === 0 ? -1 : 1;
+      const steer = human ? this.input.moveX : (this.online.active && p.side === 1 ? (this.online.remoteInput.moveX || 0) : 0);
+      const openSign = Math.abs(steer) > 0.18
+        ? Math.sign(steer)
+        : (Math.abs(opp.x) > 0.25 ? -Math.sign(opp.x) : (sh.x >= 0 ? -1 : 1));
+      if (this.training?.active && this.training.target && p.side === 0) {
+        tx = clamp(this.training.target.x, -2.28, 2.28);
+        tz = clamp(this.training.target.z, -6.2, -0.78);
+      } else if (trkSpec.id === 'trickHoldDrop') {
+        tx = clamp(openSign * (1.42 + Math.random() * 0.45), -2.25, 2.25);
+        tz = sideSign * (1.28 + Math.random() * 0.42);
+      } else if (trkSpec.id === 'trickFlickPush') {
+        tx = clamp(openSign * (1.45 + Math.random() * 0.52), -2.28, 2.28);
+        tz = sideSign * (5.25 + Math.random() * 0.72);
+      } else if (trkSpec.id === 'trickSpinNet') {
+        tx = clamp(openSign * (1.72 + Math.random() * 0.42), -2.26, 2.26);
+        tz = sideSign * (0.78 + Math.random() * 0.36);
+      } else {
+        tx = clamp(openSign * (1.92 + Math.random() * 0.3), -2.28, 2.28);
+        tz = sideSign * (1.95 + Math.random() * 0.65);
+      }
     }
 
     const jump = !p.onGround && (fam === 'over' || fam === 'backOver');
@@ -1770,7 +1921,22 @@ export class Game3D {
       this.sfx('crowd_gasp', 0.9);
       this.triggerCrowd('gasp', 0.78, 1.6);
     }
-    this.ui.onShot && this.ui.onShot(this, p, key, speed);
+    if (trickMeta) {
+      this.fx.rings.push({ x: sh.x, y: sh.y, z: sh.z, r: 0.16, life: 0.52, max: 0.52, color: trickMeta.readByOpp ? '#f87171' : '#c084fc' });
+      const trkTxt = trickMeta.readByOpp
+        ? `${trickMeta.label} · Bị bắt bài!`
+        : trickMeta.mul < 0.8
+          ? `${trickMeta.label} · Cảnh giác!`
+          : `🎭 ${trickMeta.label}!`;
+      this.fx.texts.push({ x: sh.x, y: sh.y + 0.56, z: sh.z, str: trkTxt, color: trickMeta.readByOpp ? '#f87171' : '#e879f9', life: 1.05, max: 1.05 });
+      if (!this.demo && !trickMeta.readByOpp && trickMeta.mul >= 0.8) {
+        this.sfx('crowd_gasp', 0.95);
+        this.triggerCrowd('gasp', 0.82, 1.45);
+      }
+      this.rallyHadNetCross = true;
+      this.rallyPeakIdx = this.replayFrames.length;
+    }
+    this.ui.onShot && this.ui.onShot(this, p, key, speed, trickMeta);
     if (this.online.active && this.online.isHost) {
       this.ui.onNetEvent && this.ui.onNetEvent('shot', { side: p.side, key, speed, kmh, jump, x: sh.x, y: sh.y, z: sh.z, q });
     }
@@ -1935,10 +2101,16 @@ export class Game3D {
         tr.hits++;
         tr.streak++;
         tr.bestStreak = Math.max(tr.bestStreak, tr.streak);
-        tr.lastMsg = tr.drillId === 'serve' ? 'Giao cầu hợp lệ chuẩn BWF!' : 'Chuẩn mục tiêu!';
+        if (tr.drillId === 'trick') {
+          tr.lastMsg = tr.lastTrickMatched
+            ? `Hoàn hảo! Đúng Trick Shot ${tr.trickPrompt?.label || ''}`
+            : 'Trúng đích! Thử bấm đúng combo 2 nút được gợi ý';
+        } else {
+          tr.lastMsg = tr.drillId === 'serve' ? 'Giao cầu hợp lệ chuẩn BWF!' : 'Chuẩn mục tiêu!';
+        }
         this.sfx('cheer', 0.75);
         this.triggerCrowd('cheer', 0.68, 1.4);
-        this.fx.texts.push({ x, y: 1.4, z, str: '🎯 CHUẨN MỤC TIÊU!', color: '#4ade80', life: 1.0, max: 1.0 });
+        this.fx.texts.push({ x, y: 1.4, z, str: tr.lastTrickMatched ? '🎭 TRICK SHOT CHUẨN!' : '🎯 CHUẨN MỤC TIÊU!', color: tr.lastTrickMatched ? '#e879f9' : '#4ade80', life: 1.0, max: 1.0 });
       } else {
         tr.streak = 0;
         tr.lastMsg = hitter.side !== 0 ? 'Chưa chạm cầu — cố gắng đón sớm hơn!' : (s.netted ? 'Cầu chạm lưới' : 'Lệch mục tiêu — thử căn hướng lại!');

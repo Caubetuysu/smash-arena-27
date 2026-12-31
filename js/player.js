@@ -1,5 +1,5 @@
 'use strict';
-import { PH, clamp, lerp, stepShuttle3D } from './physics.js?v=35';
+import { PH, clamp, lerp, stepShuttle3D } from './physics.js?v=36';
 
 /* ============================================================
    Vận động viên 3D: chuyển động sân, chiều cao, thể lực & độ mỏi
@@ -186,8 +186,12 @@ export class Player3D {
 
     const hs = this.heightScale || 1;
     const isBackhand = !serve && lx < -0.18 * hs;
+    const isTrick = intent === 'trickHoldDrop' || intent === 'trickFlickPush' || intent === 'trickSpinNet' || intent === 'trickSliceCross';
     let fam;
     if (serve) fam = 'under';
+    else if (intent === 'trickHoldDrop' || intent === 'trickSliceCross') fam = lx < -0.22 * hs ? 'backOver' : 'over';
+    else if (intent === 'trickSpinNet') fam = ly < 0.12 ? 'under' : (lx >= -0.14 * hs ? 'forehand' : 'backhand');
+    else if (intent === 'trickFlickPush') fam = ly < 0.05 ? 'under' : (lx >= -0.14 * hs ? 'forehand' : 'backhand');
     else if (intent === 'drive') fam = lx >= -0.14 * hs ? 'forehand' : 'backhand';
     else if (intent === 'netCross') fam = ly < 0.1 ? 'under' : (lx >= -0.14 * hs ? 'forehand' : 'backhand');
     else if (ly > 0.32) fam = lx < -0.22 * hs ? 'backOver' : 'over';
@@ -213,6 +217,8 @@ export class Player3D {
       missed: false,
       whoosh: false,
       backhand: isBackhand,
+      isTrick,
+      trickId: isTrick ? intent : '',
       farStretch,
       reachRatio,
       sideSign: lx >= -0.14 * hs ? 1 : -1,

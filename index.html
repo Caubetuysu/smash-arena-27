@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/style.css?v=35">
+  <link rel="stylesheet" href="css/style.css?v=36">
 </head>
 <body>
   <canvas id="game" aria-label="Sân cầu lông 3D"></canvas>
@@ -21,7 +21,7 @@
     <div class="intro-streak" aria-hidden="true"></div>
     <div class="intro-burst" aria-hidden="true"></div>
     <div class="intro-logo-wrap" id="introLogoWrap">
-      <img src="assets/logo-smash-arena-27.jpg?v=35" alt="Smash Arena 27" class="intro-logo-img">
+      <img src="assets/logo-smash-arena-27.jpg?v=36" alt="Smash Arena 27" class="intro-logo-img">
       <div class="intro-tag">PHUOC THANH OPEN 2027 · PT NEX CHAMPIONSHIP COURT</div>
     </div>
     <div class="intro-skip">Chạm hoặc bấm <kbd>Space</kbd> để vào sảnh</div>
@@ -151,7 +151,9 @@
         <span>Lực cuối: <b id="trLastCharge">—</b></span>
       </div>
       <div class="train-msg" id="trMsg">HLV chuẩn bị mớm cầu</div>
+      <div class="trick-hud-prompt hidden" id="trTrickPrompt">🎭 Combo gợi ý: <b>K + L</b> — Giả đập bỏ nhỏ</div>
     </div>
+    <div id="trickPopBadge" class="trick-pop-badge hidden" aria-live="polite">🎭 TRICK SHOT!</div>
 
     <!-- Thanh đo % LỰC trực tiếp khi đè giữ bất kỳ nút kỹ năng nào -->
     <div id="powerGauge" class="power-gauge hidden" aria-hidden="true">
@@ -454,7 +456,7 @@
           </button>
           <div class="brand">
             <div class="logo-img-wrap">
-              <img src="assets/logo-smash-arena-27.jpg?v=35" alt="Smash Arena 27" class="logo-img">
+              <img src="assets/logo-smash-arena-27.jpg?v=36" alt="Smash Arena 27" class="logo-img">
             </div>
             <div class="brand-meta">
               <div class="brand-title-row">
@@ -510,7 +512,7 @@
           </button>
           <button type="button" class="b27-item" id="btnHubTrain">
             <span class="b27-lbl">Luyện tập</span>
-            <small class="b27-sub">HLV Bot · 6 bài tập chuyên sâu</small>
+            <small class="b27-sub">HLV Bot · 7 bài tập &amp; Trick Shot</small>
           </button>
           <button type="button" class="b27-item" data-qnav="shop">
             <span class="b27-lbl">Cửa hàng</span>
@@ -787,7 +789,7 @@
             <div class="subview-kicker">TRAINING ACADEMY</div>
             <h2>🎯 Luyện tập kỹ năng</h2>
           </div>
-          <div class="subview-sub-note">6 bài tập chuẩn HLV Quốc Gia</div>
+          <div class="subview-sub-note">7 bài tập · Có Combo Trick Shot 2 nút</div>
         </div>
         <div class="train-split">
           <div id="drillGrid" class="drill-grid pro-drills"></div>
@@ -802,13 +804,19 @@
             <div class="coach-kpis">
               <div class="ck-item"><b>3D</b><small>Vùng đích</small></div>
               <div class="ck-item"><b>km/h</b><small>Đo tốc độ</small></div>
-              <div class="ck-item"><b>%</b><small>Tích lực</small></div>
+              <div class="ck-item"><b>2 NÚT</b><small>Trick Shot</small></div>
             </div>
             <div class="keycap-grid">
               <div class="kc-card"><kbd>K</kbd><span>Đập / Chặn</span></div>
               <div class="kc-card"><kbd>J</kbd><span>Tạt / Nâng</span></div>
               <div class="kc-card"><kbd>L</kbd><span>Bỏ / Kéo lưới</span></div>
               <div class="kc-card"><kbd>Shift</kbd><span>Nhảy đập</span></div>
+            </div>
+            <div class="trick-combo-strip" aria-label="Combo 2 nút Trick Shot">
+              <div class="tc-chip"><b>K + L</b><small>Giả đập bỏ nhỏ</small></div>
+              <div class="tc-chip"><b>J + L</b><small>Giả bỏ đẩy sâu</small></div>
+              <div class="tc-chip"><b>L + Space</b><small>Kéo lưới xoáy</small></div>
+              <div class="tc-chip"><b>K + J</b><small>Chặt lừa biên</small></div>
             </div>
             <button class="btn primary shimmer cta-lg" id="btnStartTrain">Bắt đầu luyện tập <span>▶</span></button>
           </aside>
@@ -984,7 +992,7 @@
                 </div>
               </div>
               <div class="set-row">
-                <div class="set-row-lbl">Phiên bản Smash Arena 27<small>Lưu tự động trên trình duyệt (v35)</small></div>
+                <div class="set-row-lbl">Phiên bản Smash Arena 27<small>Lưu tự động trên trình duyệt (v36)</small></div>
                 <button type="button" class="mini-btn" id="btnResetSettings">Mặc định</button>
               </div>
             </div>
@@ -1009,21 +1017,31 @@
           <h3>4 nút kỹ năng tự thích ứng &amp; Gồng % lực</h3>
           <p><kbd>K</kbd>: <b>Đập / Chặn lưới / Đẩy sâu / Giao nhanh</b> · <kbd>J</kbd>: <b>Tạt / Nâng / Giao cao</b> · <kbd>L</kbd>: <b>Bỏ nhỏ / Bỏ lưới / Kéo lưới</b> · <kbd>Space</kbd>: <b>Giao / Phông / Nâng</b> · <kbd>Shift</kbd>: <b>Nhảy đập</b>. <b>Đè giữ càng lâu, % lực đánh càng tăng!</b></p>
         </div>
+        <div class="help-card trick-guide">
+          <h3>🎭 Trick Shots — Combo 2 nút đồng thời (Chuẩn kỹ thuật ShopVNB)</h3>
+          <p>Bấm cùng lúc 2 phím (hoặc chạm đồng thời 2 nút kỹ năng trên điện thoại trong cửa sổ <b>110ms</b>) để đánh lừa hướng bằng cổ tay. <b>Lưu ý thực chiến:</b> Thuận tay tì ngón cái cạnh lớn, trái tay tì cạnh vát nhỏ. <b>Không lạm dụng:</b> lần 1 hiệu quả <b>100%</b>, lần 2 liên tiếp giảm còn <b>55%</b>, lần 3+ sẽ <b>bị bắt bài (15%)</b> &amp; đánh sai tư thế dễ out/treo cầu!</p>
+          <div class="tg-grid">
+            <div class="tg-item"><b><kbd>K</kbd> + <kbd>L</kbd> · Giả đập bỏ nhỏ</b>Vung vợt giống đập cầu rồi khựng 2 nhịp thả sát lưới góc ngược đối thủ.</div>
+            <div class="tg-item"><b><kbd>J</kbd> + <kbd>L</kbd> · Đẩy lừa sâu</b>Giả sủi bỏ nhỏ sát lưới rồi búng cổ tay đẩy phẳng ra góc cuối sân trống.</div>
+            <div class="tg-item"><b><kbd>L</kbd> + <kbd>Space</kbd> · Kéo lưới xoáy</b>Giả bỏ thẳng rồi kéo xoáy cắt chéo sát mép lưới cực khó đỡ.</div>
+            <div class="tg-item"><b><kbd>K</kbd> + <kbd>J</kbd> · Chặt lừa biên</b>Giả phông/đập thẳng rồi chém cổ tay đưa cầu cắt chéo sát vạch biên.</div>
+          </div>
+        </div>
         <div class="help-card">
           <h3>6 Chỉ số gốc &amp; Cửa hàng Vợt/Giày</h3>
-          <p>Quỹ gốc <b>84 điểm lũy tiến</b> (Power, Swing Speed, Control, Speed, Stamina, Stability). Trang bị <b>10 vợt &amp; 10 giày thật</b> sẽ cộng/trừ (+/-) trực tiếp vào tổng chỉ số, đổi ngay mô hình 3D &amp; VFX trên sân.</p>
+          <p>Quỹ gốc <b>84 điểm lũy tiến</b> (Power, Swing Speed, Control, Speed, Stamina, Stability). Trang bị <b>20 vợt &amp; 20 giày thật</b> sẽ cộng/trừ (+/-) trực tiếp vào tổng chỉ số, đổi ngay mô hình 3D &amp; VFX trên sân.</p>
         </div>
         <div class="help-card">
           <h3>Thay cầu mới (<kbd>T</kbd>) &amp; Luyện tập HLV</h3>
-          <p>Khi độ mòn <b>dưới 90%</b>, bấm nút <b>Yêu cầu thay cầu</b> (hoặc ấn <kbd>T</kbd>) để hẹn thay từ ống 12 quả; <b>dưới 50%</b> tự thay. Mục <b>Luyện tập kỹ năng</b> có Bot HLV mớm cầu theo 6 bài tập chuyên sâu.</p>
+          <p>Khi độ mòn <b>dưới 90%</b>, bấm nút <b>Yêu cầu thay cầu</b> (hoặc ấn <kbd>T</kbd>) để hẹn thay từ ống 12 quả; <b>dưới 50%</b> tự thay. Mục <b>Luyện tập kỹ năng</b> có Bot HLV mớm cầu theo <b>7 bài tập</b> (gồm bài riêng cho Trick Shot).</p>
         </div>
         <div class="help-card">
           <h3>Bản đồ đường cầu, IRS &amp; Online 1v1</h3>
           <p><kbd>H</kbd> mở <b>Bản đồ đường cầu &amp; Phân tích lối đánh đối thủ</b> · <kbd>R</kbd> xem lại pha vừa đánh · <kbd>I</kbd> IRS · <kbd>C</kbd> đổi camera · <kbd>P</kbd> tạm dừng. Đấu <b>Online 1v1</b>: tạm dừng chỉ khi <b>cầm cầu</b> (tối đa <b>3 lần/người</b>).</p>
         </div>
         <div class="help-card">
-          <h3>4 Đấu trường BWF &amp; Bình luận viên Anh</h3>
-          <p>Chọn sân <b>PT NEX</b>, <b>All England</b>, <b>Tokyo Wood</b> (sàn gỗ) hoặc <b>WTF Black</b>. Bình luận viên tiếng Anh đọc liền mạch chuẩn BWF TV kết hợp bảng tốc độ cầu trực tiếp.</p>
+          <h3>8 Đấu trường BWF &amp; Bình luận viên Anh</h3>
+          <p>Chọn sân <b>PT NEX</b>, <b>All England</b>, <b>Tokyo Wood</b>, <b>WTF Black</b>, <b>Regional</b>, <b>SEA Games</b>, <b>Olympic</b> (5 vòng tròn) hoặc <b>Worlds</b>. Bình luận viên tiếng Anh đọc liền mạch chuẩn BWF TV.</p>
         </div>
       </div>
       <button class="btn primary shimmer" data-close="help">Đã hiểu</button>
@@ -1097,6 +1115,6 @@
     </div>
   </section>
 
-  <script type="module" src="js/main.js?v=35"></script>
+  <script type="module" src="js/main.js?v=36"></script>
 </body>
 </html>

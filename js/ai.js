@@ -1,6 +1,6 @@
 'use strict';
-import { PH, clamp } from './physics.js?v=35';
-import { KITS } from './player.js?v=35';
+import { PH, clamp } from './physics.js?v=36';
+import { KITS } from './player.js?v=36';
 
 /* ============================================================
    AI đối thủ 3D — 8 tay vợt đẳng cấp thế giới + 4 nhóm phong cách
@@ -552,6 +552,21 @@ export class AIController3D {
         const accMul = this.mods?.accelMul || 1.0;
         r += 0.075 / accMul;
       }
+      // Phản ứng với Trick Shot (giả động tác / đánh 2 nhịp chuẩn ShopVNB)
+      const trk = game && game.lastTrick;
+      if (trk && trk.side !== this.p.side && Math.abs((game.time || 0) - (trk.at || 0)) < 0.15) {
+        if (trk.readByOpp) {
+          r *= 0.82; // Lạm dụng 3+ lần liên tiếp -> bị đối thủ bắt bài!
+          this.feintFreeze = 0;
+        } else {
+          const dMul = this.level === 'hard' ? 0.78 : this.level === 'normal' ? 0.92 : 1.05;
+          const add = (trk.deception || 0.22) * dMul;
+          r += add;
+          this.feintFreeze = Math.min(0.24, add * 0.58);
+        }
+      } else {
+        this.feintFreeze = 0;
+      }
       this.react = r;
     }
   }
@@ -847,7 +862,13 @@ export class AIController3D {
       }
     } else if (this.react > 0) {
       this.react -= dt;
-      // Split-step giữ nhịp: không vội chạy lùi khi đang đọc hướng cầu vừa đánh (Vừa/Khó)
+      // Split-step / bị lừa hướng (feintFreeze) giữ chân ngắn trước khi bung nước rút
+      if (this.feintFreeze > 0) {
+        this.feintFreeze = Math.max(0, this.feintFreeze - dt);
+        p.moveX = 0;
+        p.moveZ = 0;
+        return;
+      }
       if (this.needPlan && this.tier.dynamicBase) {
         tx = p.x;
         tz = p.z;

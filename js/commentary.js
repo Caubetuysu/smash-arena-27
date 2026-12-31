@@ -118,6 +118,24 @@ export const Commentary = {
     const far = !!sw.farStretch;
     const isBH = !!(sw.backhand || sw.fam === 'backOver' || sw.fam === 'backhand');
     const isJump = hitter.y > 0.14 || !!sw.jump;
+    const trk = game.lastTrick;
+    if (trk && trk.side === hitter.side && Math.abs((game.time || 0) - (trk.at || -99)) < 0.08) {
+      if (trk.readByOpp) {
+        const line = pick([
+          `Read like a book! Overusing the trick shot there!`,
+          `Too predictable with the deception — the opponent was waiting for it!`,
+        ], this._lastPhrase, 'trickRead');
+        return this.speak(line, 3, 'trickRead');
+      }
+      const pool = trk.id === 'trickHoldDrop'
+        ? [`Oh! What an outrageous fake smash hold-and-drop by ${name}!`, `Pure wrist deception from ${name}! Totally froze the defender!`]
+        : trk.id === 'trickFlickPush'
+          ? [`Cheeky flick deception past the shoulder by ${name}!`, `Held it till the last split second and flicked it deep!`]
+          : trk.id === 'trickSpinNet'
+            ? [`Brilliant double-motion spin net from ${name}!`, `Silky deceptive tumble across the tape by ${name}!`]
+            : [`Sublime reverse slice across the court by ${name}!`, `Completely wrong-footed with that late wrist slice!`];
+      return this.speak(pick(pool, this._lastPhrase, 'trick'), 3, 'trick');
+    }
 
     if ((shotKey === 'smash' || shotKey === 'kill') && (isJump && kmh >= 245)) {
       const line = pick([
