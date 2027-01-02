@@ -12,12 +12,12 @@ import {
   stepShuttle3D,
   simulate3D,
   solveShot3D,
-} from './physics.js?v=50';
-import { Player3D, KITS, SW } from './player.js?v=50';
-import { AIController3D, BOT_ROSTER, DIFF_TIERS } from './ai.js?v=50';
-import { Sound } from './audio.js?v=50';
-import { computePlayerMods, computeEffectiveStats, normalizeStats, STAT_PRESETS } from './stats.js?v=50';
-import { getRacket, getShoe, BOT_LOADOUTS, STARTER_COINS, STARTER_OWNED_RACKETS, STARTER_OWNED_SHOES } from './equipment.js?v=50';
+} from './physics.js?v=52';
+import { Player3D, KITS, SW } from './player.js?v=52';
+import { AIController3D, BOT_ROSTER, DIFF_TIERS } from './ai.js?v=52';
+import { Sound } from './audio.js?v=52';
+import { computePlayerMods, computeEffectiveStats, normalizeStats, STAT_PRESETS } from './stats.js?v=52';
+import { getRacket, getShoe, BOT_LOADOUTS, STARTER_COINS, STARTER_OWNED_RACKETS, STARTER_OWNED_SHOES } from './equipment.js?v=52';
 
 export const TRAIN_DRILLS = [
   { id: 'smash', name: 'Đập cầu & Nhảy đập', icon: '⚡', desc: 'HLV nâng cầu cao để bạn căn nhảy đập & gồng % lực xuống 2 góc sân.' },
@@ -194,6 +194,8 @@ export class Game3D {
       new Player3D(0, { name: this.settings.playerName, country: 'VN', kit: KITS.red, maxSpeed: 5.65 }),
       new Player3D(1, { name: BOT_ROSTER.lindan.name, country: BOT_ROSTER.lindan.country, kit: BOT_ROSTER.lindan.kit }),
     ];
+    this.players[0].athleteId = 'player';
+    this.players[1].athleteId = 'lindan';
     this.ai = [
       new AIController3D(this.players[0], 'normal', 'lcw'),
       new AIController3D(this.players[1], 'easy', 'lindan'),
@@ -362,6 +364,7 @@ export class Game3D {
 
     this.players[0].name = this.demo ? 'Lee Chong Wei' : (this.settings.playerName || 'Trần Minh Khoa');
     this.players[0].country = this.demo ? 'MY' : (this.settings.playerCountry || 'VN');
+    this.players[0].athleteId = this.demo ? 'lcw' : 'player';
     this.players[0].kit = KITS.red;
     this.players[0].racketId = racket.id;
     this.players[0].shoeId = shoe.id;
@@ -379,6 +382,7 @@ export class Game3D {
     const botMods = this.demo ? null : computePlayerMods(botEff.total);
     this.players[1].name = bot.name;
     this.players[1].country = bot.country;
+    this.players[1].athleteId = bot.id || this.settings.botId || 'lindan';
     this.players[1].kit = bot.kit;
     this.players[1].racketId = botLoadout.racketId;
     this.players[1].shoeId = botLoadout.shoeId;
@@ -471,8 +475,10 @@ export class Game3D {
       lastMsg: firstPrompt ? `Bài kế: ${firstPrompt.short} (${firstPrompt.keys})` : 'Sẵn sàng! HLV chuẩn bị mớm cầu',
     };
     this.resetMatchState(valid === 'serve' ? 0 : 1);
+    this.players[0].athleteId = 'player';
     this.players[1].name = 'HLV Quốc Gia';
     this.players[1].country = 'VN';
+    this.players[1].athleteId = 'coach';
     this.players[1].kit = KITS.gold;
     this.players[1].maxSpeed = 4.5;
     this.players[1].staminaDrainMul = 0;
@@ -655,6 +661,7 @@ export class Game3D {
 
     this.players[0].name = p0Info.name;
     this.players[0].country = p0Info.country || 'VN';
+    this.players[0].athleteId = this.online.localSide === 0 ? 'player' : 'online_opp';
     this.players[0].kit = KITS.red;
     this.players[0].maxSpeed = 5.5;
     this.players[0].heightScale = 1.0;
@@ -664,6 +671,7 @@ export class Game3D {
 
     this.players[1].name = p1Info.name;
     this.players[1].country = p1Info.country || 'VN';
+    this.players[1].athleteId = this.online.localSide === 1 ? 'player' : 'online_opp';
     this.players[1].kit = KITS.blue;
     this.players[1].maxSpeed = 5.5;
     this.players[1].heightScale = 1.0;

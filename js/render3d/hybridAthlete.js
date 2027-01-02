@@ -3,8 +3,39 @@ import * as THREE from '../../vendor/three/three.module.js';
 import { GLTFLoader } from '../../vendor/three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from '../../vendor/three/addons/loaders/DRACOLoader.js';
 import * as SkeletonUtils from '../../vendor/three/addons/utils/SkeletonUtils.js';
-import { getRacket, getShoe } from '../equipment.js?v=50';
-import { createProRacketMesh, createProShoeMesh } from './equipment3d.js?v=50';
+import { getRacket, getShoe } from '../equipment.js?v=52';
+import { createProRacketMesh, createProShoeMesh } from './equipment3d.js?v=52';
+import { isFemaleAthleteName } from './athleteMesh.js?v=52';
+
+const FEMALE_BOT_IDS = new Set(['tty', 'anseyoung', 'chenyufei', 'nguyenthuylinh']);
+
+/* Hồ sơ nhận diện riêng cho đủ 22 VĐV BWF + người chơi + HLV (màu tóc, da, vóc dáng, băng đô, áo đấu đặc trưng) */
+export const ATHLETE_LIKENESS = {
+  player:          { build: [1.00, 1.00, 1.00] },
+  coach:           { hairHex: 0x1e293b, shirtHex: 0x0f766e, shortsHex: 0x0f172a, build: [1.03, 1.00, 1.03] },
+  lindan:          { hairHex: 0x14161a, shirtHex: 0x18181b, shortsHex: 0x111827, headband: 0xfacc15, build: [1.04, 1.01, 1.03] },
+  lcw:             { hairHex: 0x14161a, skinTint: 0xf5e2d0, shirtHex: 0x111827, shortsHex: 0x0f172a, build: [0.95, 0.97, 0.95] },
+  axelsen:         { hairHex: 0xd4b483, skinTint: 0xfaf0e6, shirtHex: 0xf8fafc, shortsHex: 0xc60c30, headband: 0xffffff, build: [0.99, 1.07, 0.99] },
+  momota:          { hairHex: 0x1c1917, shirtHex: 0xf8fafc, shortsHex: 0x0f172a, build: [0.97, 0.98, 0.97] },
+  ctc:             { hairHex: 0x14161a, shirtHex: 0x1d4ed8, shortsHex: 0x0f172a, headband: 0xf8fafc, build: [1.03, 1.02, 1.03] },
+  tty:             { hairHex: 0x1c1917, shirtHex: 0x1d4ed8, shortsHex: 0x0f172a, headband: 0xf8fafc, build: [0.96, 0.94, 0.96] },
+  lyd:             { hairHex: 0x1c1917, shirtHex: 0x0f172a, shortsHex: 0x1e293b, build: [1.02, 1.01, 1.02] },
+  zsw:             { hairHex: 0x14161a, shirtHex: 0x9f1239, shortsHex: 0x111827, build: [0.98, 0.99, 0.98] },
+  shiyuqi:         { hairHex: 0x14161a, shirtHex: 0x1e293b, shortsHex: 0x0f172a, build: [1.01, 1.02, 1.01] },
+  anthonyginting:  { hairHex: 0x14161a, skinTint: 0xebd0ba, shirtHex: 0xf8fafc, shortsHex: 0xb91c1c, build: [0.95, 0.95, 0.95] },
+  jonatanchristie: { hairHex: 0x14161a, skinTint: 0xedd3be, shirtHex: 0x0f766e, shortsHex: 0x0f172a, build: [1.06, 1.01, 1.05] },
+  kunlavut:        { hairHex: 0x14161a, skinTint: 0xecd2be, shirtHex: 0x1e3a8a, shortsHex: 0x0f172a, build: [1.00, 0.99, 1.00] },
+  anseyoung:       { hairHex: 0x1c1917, skinTint: 0xfff5ee, shirtHex: 0x0f172a, shortsHex: 0x0f172a, build: [0.97, 0.97, 0.97] },
+  chenyufei:       { hairHex: 0x1c1917, skinTint: 0xfff5ee, shirtHex: 0xb91c1c, shortsHex: 0x111827, build: [0.98, 0.98, 0.98] },
+  andersantonsen:  { hairHex: 0x9c7a54, skinTint: 0xfaf0e6, shirtHex: 0xf8fafc, shortsHex: 0x0f172a, build: [1.01, 1.04, 1.01] },
+  kodainaraoka:    { hairHex: 0x18181b, shirtHex: 0xe2e8f0, shortsHex: 0x1e293b, build: [0.97, 0.96, 0.97] },
+  leeziijia:       { hairHex: 0x14161a, shirtHex: 0xca8a04, shortsHex: 0x0f172a, build: [1.04, 1.05, 1.04] },
+  lohkeanyew:      { hairHex: 0x14161a, shirtHex: 0x0284c7, shortsHex: 0x0f172a, build: [0.98, 0.99, 0.98] },
+  nguyentienminh:  { hairHex: 0x14161a, shirtHex: 0xf8fafc, shortsHex: 0x7f1d1d, headband: 0xfacc15, build: [0.96, 0.95, 0.96] },
+  nguyenthuylinh:  { hairHex: 0x1c1917, skinTint: 0xfff5ee, shirtHex: 0xf8fafc, shortsHex: 0x7f1d1d, build: [0.95, 0.95, 0.95] },
+  leducphat:       { hairHex: 0x14161a, shirtHex: 0x1e3a8a, shortsHex: 0x0f172a, build: [1.03, 1.04, 1.03] },
+  nguyenhaidang:   { hairHex: 0x14161a, shirtHex: 0x334155, shortsHex: 0x0f172a, build: [0.95, 0.96, 0.95] },
+};
 
 /* ============================================================
    Bộ nạp Hybrid GLB + DRACO & Retargeter Xương Chuẩn Humanoid (v47)
@@ -51,9 +82,9 @@ const ANIM_ALIASES = {
 
 const BONE_PATTERNS = {
   Hips: /^(mixamorig[:_]?)?(hips|pelvis|root)(?:_\d+)*$/i,
-  Spine: /^(mixamorig[:_]?)?(spine|spine[_.]?01)(?:_\d+)*$/i,
-  Spine1: /^(mixamorig[:_]?)?(spine1|spine[_.]?02)(?:_\d+)*$/i,
-  Spine2: /^(mixamorig[:_]?)?(spine2|spine[_.]?03|chest)(?:_\d+)*$/i,
+  Spine: /^(mixamorig[:_]?)?(spine(?:_\d+)*|spine\.0?1)$/i,
+  Spine1: /^(mixamorig[:_]?)?(spine1(?:_\d+)*|spine\.02)$/i,
+  Spine2: /^(mixamorig[:_]?)?(spine2(?:_\d+)*|spine\.03|chest(?:_\d+)*)$/i,
   Neck: /^(mixamorig[:_]?)?neck([_.]?01)?(?:_\d+)*$/i,
   Head: /^(mixamorig[:_]?)?head(?:_\d+)*$/i,
   LeftShoulder: /^(mixamorig[:_]?)?(leftshoulder|clavicle[_.]?l|shoulder[_.]?l)(?:_\d+)*$/i,
@@ -108,26 +139,35 @@ function getSharedLoader() {
   return loader;
 }
 
+function normalizeManifest(data) {
+  const a = data?.athletes || {};
+  const rawById = a.byId && typeof a.byId === 'object' ? a.byId : {};
+  const byId = {};
+  for (const [k, v] of Object.entries(rawById)) {
+    if (v) byId[String(k).trim().toLowerCase()] = v;
+  }
+  const player = a.player || null;
+  const opponent = a.opponent || null;
+  const male = a.male || player || null;
+  const female = a.female || opponent || null;
+  return {
+    athletes: { player, opponent, male, female, byId },
+    rackets: data?.rackets && typeof data.rackets === 'object' ? data.rackets : {},
+    shoes: data?.shoes && typeof data.shoes === 'object' ? data.shoes : {},
+  };
+}
+
 export function discoverModelManifest() {
   if (_manifestPromise) return _manifestPromise;
   _manifestPromise = (async () => {
-    const empty = { athletes: { player: null, opponent: null }, rackets: {}, shoes: {} };
+    const empty = normalizeManifest(null);
     if (typeof fetch !== 'function') return empty;
     if (!isStaticHost()) {
       try {
         const res = await fetch('/api/models', { cache: 'no-store' });
         if (res.ok) {
           const data = await res.json();
-          if (data && typeof data === 'object') {
-            return {
-              athletes: {
-                player: data.athletes?.player || null,
-                opponent: data.athletes?.opponent || null,
-              },
-              rackets: data.rackets && typeof data.rackets === 'object' ? data.rackets : {},
-              shoes: data.shoes && typeof data.shoes === 'object' ? data.shoes : {},
-            };
-          }
+          if (data && typeof data === 'object') return normalizeManifest(data);
         }
       } catch (e) {}
     }
@@ -135,21 +175,32 @@ export function discoverModelManifest() {
       const res = await fetch('assets/models/manifest.json', { cache: 'no-store' });
       if (res.ok) {
         const data = await res.json();
-        if (data && typeof data === 'object') {
-          return {
-            athletes: {
-              player: data.athletes?.player || null,
-              opponent: data.athletes?.opponent || null,
-            },
-            rackets: data.rackets && typeof data.rackets === 'object' ? data.rackets : {},
-            shoes: data.shoes && typeof data.shoes === 'object' ? data.shoes : {},
-          };
-        }
+        if (data && typeof data === 'object') return normalizeManifest(data);
       }
     } catch (e) {}
     return empty;
   })();
   return _manifestPromise;
+}
+
+export function resolveAthleteModelUrl(manifest, { role = 'opponent', athleteId = '', playerName = '' } = {}) {
+  const a = manifest?.athletes || {};
+  const byId = a.byId || {};
+  const id = String(athleteId || '').trim().toLowerCase();
+  const isFemale = FEMALE_BOT_IDS.has(id) || isFemaleAthleteName(playerName);
+
+  if (id && id !== 'player' && id !== 'online_opp' && byId[id]) {
+    return byId[id];
+  }
+  if (role === 'player') {
+    if (byId.player) return byId.player;
+    if (isFemale && a.female) return a.female;
+    return a.player || a.male || null;
+  }
+  if (isFemale) {
+    return a.female || a.opponent || a.male || null;
+  }
+  return a.male || a.player || a.opponent || null;
 }
 
 export function loadGlbModel(url) {
@@ -212,15 +263,18 @@ function findMatchingClip(clips, targetState) {
 
 export function findHumanoidBones(root) {
   const bones = {};
+  const used = new Set();
   const fingerBones = {};
   const fingerRx = /^(mixamorig[:_]?)?RightHand(Thumb|Index|Middle|Ring|Pinky)([1-4])(?:_\d+)*$/i;
   root.traverse((obj) => {
     if (!obj || !obj.name || obj.isMesh) return;
     for (const [key, rx] of Object.entries(BONE_PATTERNS)) {
-      if (!bones[key] && rx.test(obj.name)) {
+      if (!bones[key] && !used.has(obj) && rx.test(obj.name)) {
         // Tránh node gốc tên "root" bị nhận nhầm làm Hips
         if (key === 'Hips' && /^root(?:_\d+)*$/i.test(obj.name)) continue;
         bones[key] = obj;
+        used.add(obj);
+        break;
       }
     }
     const fm = obj.name.match(fingerRx);
@@ -315,13 +369,17 @@ export function buildHumanoidRetargeter(model, modelScale = 1) {
     currentW[key] = qBindW.clone();
   }
 
-  // Ghi nhận vị trí nghỉ của Hips và hệ số tỉ lệ cha để đẩy lên/xuống chuẩn mét
+  // Ghi nhận vị trí nghỉ & vector trục +Y thế giới quy đổi về không gian cha của Hips (hỗ trợ cả Armature Z-up / scale 100×)
   const hipsRestPos = bones.Hips ? bones.Hips.position.clone() : new THREE.Vector3();
-  let hipsParentScaleY = modelScale || 1;
+  const hipsUpLocal = new THREE.Vector3(0, 1 / Math.max(0.0001, modelScale || 1), 0);
   if (bones.Hips?.parent) {
-    const ps = new THREE.Vector3();
-    bones.Hips.parent.getWorldScale(ps);
-    if (ps.y > 0.0001) hipsParentScaleY = ps.y;
+    const pOrigin = new THREE.Vector3();
+    const pUp = new THREE.Vector3(0, 1, 0);
+    bones.Hips.getWorldPosition(pOrigin);
+    pUp.add(pOrigin);
+    bones.Hips.parent.worldToLocal(pOrigin);
+    bones.Hips.parent.worldToLocal(pUp);
+    hipsUpLocal.subVectors(pUp, pOrigin);
   }
 
   // Xác định vị trí đặt cán vợt nằm gọn trong lòng bàn tay phải (~0.085m dọc bàn tay)
@@ -404,7 +462,8 @@ export function buildHumanoidRetargeter(model, modelScale = 1) {
     // 1. Hông & cột sống (chia đều 35% Spine, 35% Spine1, 30% Spine2)
     applyBone('Hips', qPelvis, null);
     if (bones.Hips && ru.body) {
-      bones.Hips.position.y = hipsRestPos.y + ((ru.body.position.y || 0.895) - 0.895) / hipsParentScaleY;
+      const dy = (ru.body.position.y || 0.895) - 0.895;
+      bones.Hips.position.copy(hipsRestPos).addScaledVector(hipsUpLocal, dy);
     }
 
     let spineParent = records.Hips ? 'Hips' : null;
@@ -566,6 +625,11 @@ export function attachHybridAthlete(rigHolder, role = 'player', opts = {}) {
   const ctrl = {
     ready: false,
     role,
+    activeUrl: null,
+    _loadSeq: 0,
+    _clonedMats: [],
+    _mounted: false,
+    _lastReqKey: '',
     currentState: 'Idle_Ready',
     mixer: null,
     actions: {},
@@ -578,6 +642,13 @@ export function attachHybridAthlete(rigHolder, role = 'player', opts = {}) {
     topMats: [],
     bottomMats: [],
     footwearMats: [],
+    hairMats: [],
+    skinMats: [],
+    headbandGrp: null,
+    headbandMat: null,
+    baseScale: 1,
+    baseCenter: new THREE.Vector3(),
+    baseMinY: 0,
     syncFromProcedural(ru) {
       if (!this.ready || !this.retargeter) return;
       this.retargeter.syncFromProcedural(ru, this.racketHolder);
@@ -619,15 +690,22 @@ export function attachHybridAthlete(rigHolder, role = 'player', opts = {}) {
     },
     applyKit(kitInfo) {
       if (!kitInfo) return;
-      const shirtColor = new THREE.Color(kitInfo.shirtHex ?? 0xe11d48);
-      const shortsColor = new THREE.Color(kitInfo.shortsHex ?? 0x0f172a);
-      const brighten = shirtColor.clone().lerp(new THREE.Color(0xffffff), 0.14);
+      const aid = String(kitInfo.athleteId || '').trim().toLowerCase();
+      const prof = ATHLETE_LIKENESS[aid] || null;
+      const shirtHex = prof?.shirtHex ?? kitInfo.shirtHex ?? 0xe11d48;
+      const shortsHex = prof?.shortsHex ?? kitInfo.shortsHex ?? 0x0f172a;
+      const shirtColor = new THREE.Color(shirtHex);
+      const shortsColor = new THREE.Color(shortsHex);
+      const isNearWhite = shirtColor.r > 0.90 && shirtColor.g > 0.90 && shirtColor.b > 0.90;
+      const brighten = isNearWhite
+        ? shirtColor.clone()
+        : shirtColor.clone().lerp(new THREE.Color(0xffffff), 0.06);
       for (const m of this.topMats) {
         if (!m.color) continue;
         m.color.copy(brighten);
         if (m.emissive) {
           m.emissive.copy(shirtColor);
-          m.emissiveIntensity = 0.08;
+          m.emissiveIntensity = isNearWhite ? 0 : 0.05;
         }
         m.needsUpdate = true;
       }
@@ -635,6 +713,39 @@ export function attachHybridAthlete(rigHolder, role = 'player', opts = {}) {
         if (!m.color) continue;
         m.color.copy(shortsColor).lerp(new THREE.Color(0x94a3b8), 0.18);
         m.needsUpdate = true;
+      }
+      if (this.hairMats.length > 0 && prof?.hairHex != null) {
+        const hc = new THREE.Color(prof.hairHex);
+        for (const m of this.hairMats) {
+          if (m.color) m.color.copy(hc);
+          m.needsUpdate = true;
+        }
+      }
+      if (this.skinMats.length > 0) {
+        const scCol = new THREE.Color(prof?.skinTint ?? 0xffffff);
+        for (const m of this.skinMats) {
+          if (m.color) m.color.copy(scCol);
+          m.needsUpdate = true;
+        }
+      }
+      if (this.headbandGrp && this.headbandMat) {
+        if (prof?.headband != null) {
+          this.headbandGrp.visible = true;
+          this.headbandMat.color.setHex(prof.headband);
+          this.headbandMat.needsUpdate = true;
+        } else {
+          this.headbandGrp.visible = false;
+        }
+      }
+      if (this.model && this._mounted) {
+        const b = prof?.build || [1, 1, 1];
+        const sc = this.baseScale || 1;
+        this.model.scale.set(sc * b[0], sc * b[1], sc * b[2]);
+        this.model.position.set(
+          -this.baseCenter.x * sc * b[0],
+          -this.baseMinY * sc * b[1],
+          -this.baseCenter.z * sc * b[2]
+        );
       }
     },
     applyEquipment(racketId, shoeId) {
@@ -660,24 +771,82 @@ export function attachHybridAthlete(rigHolder, role = 'player', opts = {}) {
     setVisible(flag) {
       if (this.model) this.model.visible = !!flag;
     },
+    setAthlete({ athleteId = '', playerName = '' } = {}) {
+      const reqKey = `${role}|${String(athleteId || '').toLowerCase()}|${playerName || ''}`;
+      if (reqKey === this._lastReqKey) return;
+      this._lastReqKey = reqKey;
+      const mySeq = ++this._loadSeq;
+      (async () => {
+        const manifest = await discoverModelManifest();
+        if (mySeq !== this._loadSeq) return;
+        const url = resolveAthleteModelUrl(manifest, { role, athleteId, playerName });
+        await loadUrl(url, mySeq);
+      })();
+    },
   };
 
-  if (rigHolder?.userData) {
-    rigHolder.userData.glbCtrl = ctrl;
+  function cleanupActiveModel() {
+    if (ctrl.model && rigHolder?.userData?.root) {
+      rigHolder.userData.root.remove(ctrl.model);
+    }
+    if (ctrl.mixer) {
+      try { ctrl.mixer.stopAllAction(); } catch (e) {}
+    }
+    // Chỉ dispose bản clone vật liệu riêng — tuyệt đối không dispose geometry/texture dùng chung trong _gltfCache
+    for (const mt of ctrl._clonedMats) {
+      try { mt?.dispose?.(); } catch (e) {}
+    }
+    if (ctrl.headbandGrp) {
+      ctrl.headbandGrp.traverse((o) => {
+        if (o.geometry?.dispose) o.geometry.dispose();
+        if (o.material?.dispose) o.material.dispose();
+      });
+      ctrl.headbandGrp.parent?.remove(ctrl.headbandGrp);
+    }
+    ctrl._clonedMats = [];
+    ctrl.model = null;
+    ctrl.mixer = null;
+    ctrl.actions = {};
+    ctrl.activeAction = null;
+    ctrl.retargeter = null;
+    ctrl.racketHolder = null;
+    ctrl.racketMesh = null;
+    ctrl.shoeMeshes = [];
+    ctrl.topMats = [];
+    ctrl.bottomMats = [];
+    ctrl.footwearMats = [];
+    ctrl.hairMats = [];
+    ctrl.skinMats = [];
+    ctrl.headbandGrp = null;
+    ctrl.headbandMat = null;
+    ctrl._mounted = false;
   }
 
-  (async () => {
-    const manifest = await discoverModelManifest();
-    const url = manifest?.athletes?.[role];
-    if (!url) return;
+  async function loadUrl(url, seq) {
+    if (url === ctrl.activeUrl && ctrl._mounted) return;
+    if (!url) {
+      cleanupActiveModel();
+      ctrl.activeUrl = null;
+      ctrl.ready = false;
+      if (rigHolder?.userData?.body) rigHolder.userData.body.visible = true;
+      return;
+    }
+
     const gltf = await loadGlbModel(url);
-    if (!gltf || !gltf.scene || !rigHolder?.userData?.root) return;
+    if (seq !== ctrl._loadSeq) return;
+    if (!gltf || !gltf.scene || !rigHolder?.userData?.root) {
+      if (!ctrl._mounted && rigHolder?.userData?.body) rigHolder.userData.body.visible = true;
+      return;
+    }
 
     const model = SkeletonUtils.clone(gltf.scene);
     const clonedMatCache = new Map();
+    const clonedMats = [];
     const topMats = [];
     const bottomMats = [];
     const footwearMats = [];
+    const hairMats = [];
+    const skinMats = [];
     let hasBuiltInFootwear = false;
 
     model.traverse((obj) => {
@@ -693,15 +862,24 @@ export function attachHybridAthlete(rigHolder, role = 'player', opts = {}) {
           cl = mt.clone();
           if ('envMapIntensity' in cl) cl.envMapIntensity = 1.05;
           clonedMatCache.set(mt, cl);
+          clonedMats.push(cl);
         }
-        const tag = `${obj.name || ''} ${cl.name || ''}`;
-        if (/outfit_top|shirt|jersey|torso_cloth|t0163_0mat/i.test(tag)) {
-          if (!topMats.includes(cl)) topMats.push(cl);
-        } else if (/outfit_bottom|shorts|pants|t0162_0mat/i.test(tag)) {
-          if (!bottomMats.includes(cl)) bottomMats.push(cl);
-        } else if (/footwear|shoe|sneaker|t0167_0mat/i.test(tag)) {
-          hasBuiltInFootwear = true;
-          if (!footwearMats.includes(cl)) footwearMats.push(cl);
+        const matName = String(cl.name || '');
+        const tag = `${obj.name || ''} ${matName}`;
+        // Không nhuộm vật liệu atlas đơn (Wolf3D_Avatar) để tránh ám màu cả mặt/tóc/áo
+        if (!/wolf3d_avatar/i.test(matName)) {
+          if (/outfit_top|shirt|jersey|torso_cloth|t0163_0mat/i.test(tag)) {
+            if (!topMats.includes(cl)) topMats.push(cl);
+          } else if (/outfit_bottom|shorts|pants|t0162_0mat/i.test(tag)) {
+            if (!bottomMats.includes(cl)) bottomMats.push(cl);
+          } else if (/footwear|shoe|sneaker|t0167_0mat/i.test(tag)) {
+            hasBuiltInFootwear = true;
+            if (!footwearMats.includes(cl)) footwearMats.push(cl);
+          } else if (/wolf3d_hair|t0078_0mat|\bhair\b|ponytail/i.test(tag)) {
+            if (!hairMats.includes(cl)) hairMats.push(cl);
+          } else if (/wolf3d_skin|wolf3d_body|t0168_0mat|t0166_0mat|\bskin\b/i.test(tag)) {
+            if (!skinMats.includes(cl)) skinMats.push(cl);
+          }
         }
         return cl;
       });
@@ -730,7 +908,6 @@ export function attachHybridAthlete(rigHolder, role = 'player', opts = {}) {
 
     // Xây dựng retargeter trước khi gắn vợt (ghi nhận đúng bind pose)
     const retargeter = buildHumanoidRetargeter(model, sc);
-    // Nếu chưa nhận diện được giày qua tên vật liệu nhưng mesh kéo xuống thấp dưới cổ chân -> coi như đã có sẵn giày
     if (!hasBuiltInFootwear && retargeter.bones.LeftFoot) {
       model.updateMatrixWorld(true);
       const footWP = new THREE.Vector3();
@@ -738,62 +915,127 @@ export function attachHybridAthlete(rigHolder, role = 'player', opts = {}) {
       const normBox = new THREE.Box3().setFromObject(model);
       if (footWP.y - normBox.min.y >= 0.05) hasBuiltInFootwear = true;
     }
+
     const initRkId = rigHolder.userData._pendingEquip?.racketId || opts.racketId || 'drivex12';
     const initShId = rigHolder.userData._pendingEquip?.shoeId || opts.shoeId || 'pc65z4';
 
     let racketHolder = null;
+    let racketMesh = null;
     if (retargeter.bones.RightHand) {
       racketHolder = new THREE.Group();
       racketHolder.name = 'GlbRacketHolder';
       const invHandSc = 1 / Math.max(0.001, retargeter.handWorldScaleY);
       racketHolder.scale.setScalar(invHandSc);
       racketHolder.position.copy(retargeter.racketLocalOffset);
-      const rkMesh = createProRacketMesh(getRacket(initRkId), { castShadow: true });
-      racketHolder.add(rkMesh);
+      racketMesh = createProRacketMesh(getRacket(initRkId), { castShadow: true });
+      racketHolder.add(racketMesh);
       retargeter.bones.RightHand.add(racketHolder);
-      ctrl.racketHolder = racketHolder;
-      ctrl.racketMesh = rkMesh;
-      tryLoadEquipmentGlb('rackets', initRkId, rkMesh);
+      tryLoadEquipmentGlb('rackets', initRkId, racketMesh);
     }
 
+    const shoeMeshes = [];
     if (!hasBuiltInFootwear) {
       for (const key of ['LeftFoot', 'RightFoot']) {
         if (retargeter.bones[key]) {
           const shMesh = createProShoeMesh(getShoe(initShId));
           retargeter.bones[key].add(shMesh);
-          ctrl.shoeMeshes.push(shMesh);
+          shoeMeshes.push(shMesh);
           tryLoadEquipmentGlb('shoes', initShId, shMesh);
         }
       }
     }
 
-    const mixer = new THREE.AnimationMixer(model);
-    const clips = Array.isArray(gltf.animations) ? gltf.animations : [];
-    for (const st of ATHLETE_ANIM_STATES) {
-      const clip = findMatchingClip(clips, st);
-      if (clip) ctrl.actions[st] = mixer.clipAction(clip);
-    }
-    if (ctrl.actions.Idle_Ready) {
-      ctrl.actions.Idle_Ready.play();
-      ctrl.activeAction = ctrl.actions.Idle_Ready;
+    let headbandGrp = null;
+    let headbandMat = null;
+    if (retargeter.bones.Head) {
+      const hBone = retargeter.bones.Head;
+      const hs = new THREE.Vector3();
+      hBone.getWorldScale(hs);
+      const invHeadSc = 1 / Math.max(0.001, hs.y);
+      const qBindHeadInv = retargeter.records.Head.qBindW.clone().invert();
+      headbandGrp = new THREE.Group();
+      headbandGrp.name = 'AthleteHeadband';
+      headbandGrp.scale.setScalar(invHeadSc);
+      headbandGrp.quaternion.copy(qBindHeadInv);
+      headbandGrp.position.copy(new THREE.Vector3(0, 0.112, 0.012).applyQuaternion(qBindHeadInv).multiplyScalar(invHeadSc));
+      headbandMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.72, metalness: 0.05 });
+      const bandMesh = new THREE.Mesh(new THREE.TorusGeometry(0.086, 0.012, 8, 28), headbandMat);
+      bandMesh.rotation.x = Math.PI / 2;
+      bandMesh.scale.set(1.0, 1.0, 1.12);
+      bandMesh.castShadow = true;
+      headbandGrp.add(bandMesh);
+      headbandGrp.visible = false;
+      hBone.add(headbandGrp);
     }
 
+    const mixer = new THREE.AnimationMixer(model);
+    const clips = Array.isArray(gltf.animations) ? gltf.animations : [];
+    const actions = {};
+    let activeAction = null;
+    for (const st of ATHLETE_ANIM_STATES) {
+      const clip = findMatchingClip(clips, st);
+      if (clip) actions[st] = mixer.clipAction(clip);
+    }
+    if (actions.Idle_Ready) {
+      actions.Idle_Ready.play();
+      activeAction = actions.Idle_Ready;
+    }
+
+    // Hoán đổi an toàn (tránh race condition & ghost mesh)
+    if (seq !== ctrl._loadSeq) {
+      for (const mt of clonedMats) {
+        try { mt?.dispose?.(); } catch (e) {}
+      }
+      if (headbandGrp) {
+        headbandGrp.traverse((o) => {
+          if (o.geometry?.dispose) o.geometry.dispose();
+          if (o.material?.dispose) o.material.dispose();
+        });
+      }
+      return;
+    }
+
+    cleanupActiveModel();
     rigHolder.userData.root.add(model);
     if (rigHolder.userData.body) rigHolder.userData.body.visible = false;
 
     ctrl.model = model;
     ctrl.mixer = mixer;
+    ctrl.actions = actions;
+    ctrl.activeAction = activeAction;
     ctrl.retargeter = retargeter;
+    ctrl.racketHolder = racketHolder;
+    ctrl.racketMesh = racketMesh;
+    ctrl.shoeMeshes = shoeMeshes;
     ctrl.topMats = topMats;
     ctrl.bottomMats = bottomMats;
     ctrl.footwearMats = footwearMats;
+    ctrl.hairMats = hairMats;
+    ctrl.skinMats = skinMats;
+    ctrl.headbandGrp = headbandGrp;
+    ctrl.headbandMat = headbandMat;
+    ctrl.baseScale = sc;
+    ctrl.baseCenter = center.clone();
+    ctrl.baseMinY = box.min.y;
+    ctrl._clonedMats = clonedMats;
+    ctrl.activeUrl = url;
+    ctrl.currentState = 'Idle_Ready';
+    ctrl._mounted = true;
     ctrl.ready = true;
 
-    // Áp ngay màu áo & trang bị chờ (nếu applyKit/applyEquipment được gọi trước khi GLB tải xong)
     if (rigHolder.userData._pendingKit) ctrl.applyKit(rigHolder.userData._pendingKit);
     ctrl.applyEquipment(initRkId, initShId);
     retargeter.syncFromProcedural(rigHolder.userData, racketHolder);
-  })();
+  }
+
+  if (rigHolder?.userData) {
+    rigHolder.userData.glbCtrl = ctrl;
+  }
+
+  ctrl.setAthlete({
+    athleteId: opts.athleteId || (role === 'player' ? 'player' : 'lindan'),
+    playerName: opts.playerName || '',
+  });
 
   return ctrl;
 }

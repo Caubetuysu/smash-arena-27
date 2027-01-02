@@ -1,8 +1,8 @@
 'use strict';
 import * as THREE from '../../vendor/three/three.module.js';
-import { getRacket, getShoe } from '../equipment.js?v=50';
-import { getCountryCode3 } from '../stats.js?v=50';
-import { createProRacketMesh, createProShoeMesh } from './equipment3d.js?v=50';
+import { getRacket, getShoe } from '../equipment.js?v=52';
+import { getCountryCode3 } from '../stats.js?v=52';
+import { createProRacketMesh, createProShoeMesh } from './equipment3d.js?v=52';
 
 /* ============================================================
    VĐV 3D Chuẩn Badminton 27 — SkinnedMesh Liền Khối & Giải Phẫu Thật (v45)

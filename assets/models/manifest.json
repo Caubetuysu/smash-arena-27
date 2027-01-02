@@ -1,7 +1,34 @@
 {
   "athletes": {
     "player": "assets/models/player.glb",
-    "opponent": "assets/models/opponent.glb"
+    "opponent": "assets/models/opponent.glb",
+    "male": "assets/models/player.glb",
+    "female": "assets/models/opponent.glb",
+    "byId": {
+      "axelsen": "assets/models/athletes/male_euro.glb",
+      "andersantonsen": "assets/models/athletes/male_euro.glb",
+      "lindan": "assets/models/player.glb",
+      "lcw": "assets/models/player.glb",
+      "momota": "assets/models/player.glb",
+      "ctc": "assets/models/player.glb",
+      "lyd": "assets/models/player.glb",
+      "zsw": "assets/models/player.glb",
+      "shiyuqi": "assets/models/player.glb",
+      "anthonyginting": "assets/models/player.glb",
+      "jonatanchristie": "assets/models/player.glb",
+      "kunlavut": "assets/models/player.glb",
+      "kodainaraoka": "assets/models/player.glb",
+      "leeziijia": "assets/models/player.glb",
+      "lohkeanyew": "assets/models/player.glb",
+      "nguyentienminh": "assets/models/player.glb",
+      "leducphat": "assets/models/player.glb",
+      "nguyenhaidang": "assets/models/player.glb",
+      "anseyoung": "assets/models/athletes/female_asian.glb",
+      "chenyufei": "assets/models/athletes/female_asian.glb",
+      "tty": "assets/models/athletes/female_pony.glb",
+      "nguyenthuylinh": "assets/models/athletes/female_pony.glb",
+      "coach": "assets/models/player.glb"
+    }
   },
   "rackets": {},
   "shoes": {}

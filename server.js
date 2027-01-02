@@ -512,8 +512,32 @@ const server = http.createServer((req, res) => {
       } catch {}
       return out;
     };
+    const athletesScanRaw = scanSub('athletes');
+    const athletesScan = {};
+    for (const [k, v] of Object.entries(athletesScanRaw)) {
+      athletesScan[k.toLowerCase()] = v;
+    }
     const playerPath = fs.existsSync(path.join(modelsDir, 'player.glb')) ? 'assets/models/player.glb' : null;
     const oppPath = fs.existsSync(path.join(modelsDir, 'opponent.glb')) ? 'assets/models/opponent.glb' : null;
+    const malePath = athletesScan.male || playerPath;
+    const femalePath = athletesScan.female || oppPath;
+    const byId = {};
+    // Nạp ánh xạ archetype mặc định từ manifest.json để local & GitHub Pages giống hệt nhau
+    try {
+      const mPath = path.join(modelsDir, 'manifest.json');
+      if (fs.existsSync(mPath)) {
+        const mf = JSON.parse(fs.readFileSync(mPath, 'utf8'));
+        if (mf?.athletes?.byId && typeof mf.athletes.byId === 'object') {
+          for (const [k, v] of Object.entries(mf.athletes.byId)) {
+            if (v) byId[String(k).toLowerCase()] = v;
+          }
+        }
+      }
+    } catch {}
+    // File thực tế <id>.glb thả vào thư mục athletes/ sẽ luôn ghi đè manifest
+    for (const [k, v] of Object.entries(athletesScan)) {
+      if (k !== 'male' && k !== 'female') byId[k] = v;
+    }
     res.writeHead(200, {
       'Content-Type': 'application/json; charset=utf-8',
       'Access-Control-Allow-Origin': '*',
@@ -521,7 +545,7 @@ const server = http.createServer((req, res) => {
     });
     return res.end(JSON.stringify({
       ok: true,
-      athletes: { player: playerPath, opponent: oppPath },
+      athletes: { player: playerPath, opponent: oppPath, male: malePath, female: femalePath, byId },
       rackets: scanSub('rackets'),
       shoes: scanSub('shoes'),
     }));

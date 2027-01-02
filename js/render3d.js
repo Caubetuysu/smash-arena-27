@@ -1,42 +1,42 @@
 'use strict';
 import * as THREE from '../vendor/three/three.module.js';
-import { PH, clamp, lerp } from './physics.js?v=50';
-import { getCountryCode3 } from './stats.js?v=50';
-import { getRacket, getShoe } from './equipment.js?v=50';
+import { PH, clamp, lerp } from './physics.js?v=52';
+import { getCountryCode3 } from './stats.js?v=52';
+import { getRacket, getShoe } from './equipment.js?v=52';
 import {
   QUALITY_PRESETS,
   normalizeQuality,
   configureRenderer,
   setupArenaEnvironment,
   createPostProcessing,
-} from './render3d/pipeline.js?v=50';
+} from './render3d/pipeline.js?v=52';
 import {
   makeCourtPbrMaps,
   makeVolumetricConeMaterial,
   createLedBoardTextures,
   createNetSystem,
   createCameraFlashSystem,
-} from './render3d/arenaPbr.js?v=50';
+} from './render3d/arenaPbr.js?v=52';
 import {
   createProRacketMesh,
   createProShoeMesh,
-} from './render3d/equipment3d.js?v=50';
+} from './render3d/equipment3d.js?v=52';
 import {
   attachHybridAthlete,
   tryLoadEquipmentGlb,
-} from './render3d/hybridAthlete.js?v=50';
+} from './render3d/hybridAthlete.js?v=52';
 import {
   createProAthleteRig,
   makeProJerseyTexture,
   makeProFaceTexture,
   isFemaleAthleteName,
-} from './render3d/athleteMesh.js?v=50';
+} from './render3d/athleteMesh.js?v=52';
 import {
   createShuttleRibbonTrail,
   createImpactShockwave,
   createHawkEyeMarker,
-} from './render3d/shuttleFx.js?v=50';
-import { CameraDirector } from './render3d/cameraDirector.js?v=50';
+} from './render3d/shuttleFx.js?v=52';
+import { CameraDirector } from './render3d/cameraDirector.js?v=52';
 
 export { QUALITY_PRESETS, normalizeQuality };
 
@@ -2892,7 +2892,7 @@ export class Renderer3D {
     this.scene.add(this.reachZoneGrp);
   }
 
-  applyKit(idx, kit, countryCode = 'VN', playerName = '') {
+  applyKit(idx, kit, countryCode = 'VN', playerName = '', athleteId = '') {
     const cc = String(countryCode || 'VN').toUpperCase();
     const code3 = getCountryCode3(cc);
     const nat = NATIONAL_KITS[cc] || NATIONAL_KITS.VN;
@@ -2902,11 +2902,12 @@ export class Renderer3D {
     const accentHex = isSameCountryAway ? nat.shirt : nat.accent;
     const shortsHex = isSameCountryAway ? nat.shorts : nat.shorts;
     const bandHex = isSameCountryAway ? nat.shirt : (nat.band || nat.accent);
-    const cacheKey = `${shirtHex}-${accentHex}-${shortsHex}-${kit.skin}-${code3}-${cc}-${nat.pattern}-${playerName}`;
+    const cacheKey = `${shirtHex}-${accentHex}-${shortsHex}-${kit.skin}-${code3}-${cc}-${nat.pattern}-${playerName}-${athleteId}`;
     if (this._lastKits[idx] === cacheKey) return;
     this._lastKits[idx] = cacheKey;
     const rigUD = this.playerRigs[idx].userData;
-    rigUD._pendingKit = { shirtHex, accentHex, shortsHex, skinHex: kit.skin };
+    rigUD._pendingKit = { shirtHex, accentHex, shortsHex, skinHex: kit.skin, athleteId, playerName };
+    rigUD.glbCtrl?.setAthlete?.({ athleteId, playerName });
     rigUD.glbCtrl?.applyKit?.(rigUD._pendingKit);
     const m = rigUD.mats;
     m.shirtMat.color.setHex(shirtHex);
@@ -4467,8 +4468,8 @@ export class Renderer3D {
       this.projectedTexts.length = 0;
       return;
     }
-    this.applyKit(0, game.players[0].kit, game.players[0].country, game.players[0].name);
-    this.applyKit(1, game.players[1].kit, game.players[1].country, game.players[1].name);
+    this.applyKit(0, game.players[0].kit, game.players[0].country, game.players[0].name, game.players[0].athleteId);
+    this.applyKit(1, game.players[1].kit, game.players[1].country, game.players[1].name, game.players[1].athleteId);
     this.applyEquipment(0, game.players[0].racketId, game.players[0].shoeId);
     this.applyEquipment(1, game.players[1].racketId, game.players[1].shoeId);
     this.updateScoreboard3D(game);
