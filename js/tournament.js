@@ -1,5 +1,5 @@
 'use strict';
-import { BOT_LIST, BOT_ROSTER } from './ai.js?v=41';
+import { BOT_LIST, BOT_ROSTER } from './ai.js?v=50';
 
 /* ============================================================
    Hệ thống Tạo Giải Đấu & Nghi thức Trao giải (Smash Arena 27 v35)
@@ -175,6 +175,254 @@ function sortStandingList(list) {
 
 function isBracketMode(mode) {
   return ['regional', 'seagames', 'knockout', 'olympic', 'worlds'].includes(mode);
+}
+
+function finishRemainingBracket(t) {
+  if (!t || !Array.isArray(t.rounds) || t.rounds.length === 0) return { champEntry: null, runnerEntry: null };
+  for (let r = t.roundIdx; r < t.rounds.length; r++) {
+    const rd = t.rounds[r];
+    if (!rd) continue;
+    if (r > t.roundIdx && (!Array.isArray(rd.matches) || rd.matches.length === 0)) {
+      const prevRd = t.rounds[r - 1];
+      const winners = (prevRd?.matches || []).map((x) => (x.winnerId === x.a.id ? x.a : x.b));
+      rd.matches = [];
+      for (let i = 0; i < winners.length; i += 2) {
+        if (!winners[i] || !winners[i + 1]) continue;
+        rd.matches.push({
+          id: `r${r}_${i / 2}`,
+          round: rd.name,
+          a: winners[i],
+          b: winners[i + 1],
+          winnerId: null,
+          scoreStr: '',
+        });
+      }
+    }
+    for (const m of rd.matches || []) {
+      if (m.winnerId) continue;
+      const sim = simBotMatch(m.a.id, m.b.id, t.diff, t.points);
+      m.winnerId = sim.winnerId;
+      m.scoreStr = sim.scoreStr;
+    }
+  }
+  const finalRd = t.rounds[t.rounds.length - 1];
+  const fm = finalRd?.matches?.[0];
+  if (!fm || !fm.winnerId) return { champEntry: null, runnerEntry: null };
+  const champEntry = fm.winnerId === fm.a.id ? fm.a : fm.b;
+  const runnerEntry = fm.winnerId === fm.a.id ? fm.b : fm.a;
+  t.championId = champEntry.id;
+  return { champEntry, runnerEntry };
+}
+
+function finishRemainingWorldTour(t) {
+  if (!t) return { champEntry: null, runnerEntry: null };
+  const findEntry = (list, id) => (Array.isArray(list) ? list.find((e) => e.id === id) : null);
+  const allEntries = [...(Array.isArray(t.group) ? t.group : []), ...(Array.isArray(t.groupB) ? t.groupB : [])];
+
+  if (Array.isArray(t.standingsB) && Array.isArray(t.groupB)) {
+    if (!Array.isArray(t.semiMatches) || t.semiMatches.length < 2) {
+      const top2A = (t.standings || []).slice(0, 2);
+      const top2B = t.standingsB.slice(0, 2);
+      const a1 = findEntry(t.group, top2A[0]?.id);
+      const a2 = findEntry(t.group, top2A[1]?.id);
+      const b1 = findEntry(t.groupB, top2B[0]?.id);
+      const b2 = findEntry(t.groupB, top2B[1]?.id);
+      if (a1 && a2 && b1 && b2) {
+        t.semiMatches = [
+          { id: 'wt_sf0', a: a1, b: b2, winnerId: null, scoreStr: '' },
+          { id: 'wt_sf1', a: b1, b: a2, winnerId: null, scoreStr: '' },
+        ];
+      }
+    }
+    for (const sm of t.semiMatches || []) {
+      if (sm.winnerId) continue;
+      const sim = simBotMatch(sm.a.id, sm.b.id, t.diff, t.points);
+      sm.winnerId = sim.winnerId;
+      sm.scoreStr = sim.scoreStr;
+    }
+    if ((!t.finalMatch || !t.finalMatch.winnerId) && Array.isArray(t.semiMatches) && t.semiMatches.length >= 2) {
+      const w0 = t.semiMatches[0].winnerId === t.semiMatches[0].a.id ? t.semiMatches[0].a : t.semiMatches[0].b;
+      const w1 = t.semiMatches[1].winnerId === t.semiMatches[1].a.id ? t.semiMatches[1].a : t.semiMatches[1].b;
+      if (!t.finalMatch) {
+        t.finalMatch = { a: w0, b: w1, winnerId: null, scoreStr: '' };
+      }
+    }
+  } else if (!t.finalMatch) {
+    const top2A = (t.standings || []).slice(0, 2);
+    const eA = findEntry(allEntries, top2A[0]?.id);
+    const eB = findEntry(allEntries, top2A[1]?.id);
+    if (eA && eB) {
+      t.finalMatch = { a: eA, b: eB, winnerId: null, scoreStr: '' };
+    }
+  }
+
+  if (t.finalMatch && !t.finalMatch.winnerId) {
+    const sim = simBotMatch(t.finalMatch.a.id, t.finalMatch.b.id, t.diff, t.points);
+    t.finalMatch.winnerId = sim.winnerId;
+    t.finalMatch.scoreStr = sim.scoreStr;
+  }
+  if (!t.finalMatch || !t.finalMatch.winnerId) return { champEntry: null, runnerEntry: null };
+  const champEntry = t.finalMatch.winnerId === t.finalMatch.a.id ? t.finalMatch.a : t.finalMatch.b;
+  const runnerEntry = t.finalMatch.winnerId === t.finalMatch.a.id ? t.finalMatch.b : t.finalMatch.a;
+  t.championId = champEntry.id;
+  return { champEntry, runnerEntry };
+}
+
+function isBotEntry(e) {
+  return !!e && !e.isPlayer && e.id && e.id !== 'player';
+}
+
+function collectBracketBotResults(t) {
+  const map = new Map();
+  const ensure = (e) => {
+    if (!isBotEntry(e)) return null;
+    if (!map.has(e.id)) {
+      map.set(e.id, { botId: e.id, place: 9, wins: 0, losses: 0, trophy: false });
+    }
+    return map.get(e.id);
+  };
+  const rounds = Array.isArray(t?.rounds) ? t.rounds : [];
+  const totalRds = rounds.length;
+  for (let rIdx = 0; rIdx < totalRds; rIdx++) {
+    const rd = rounds[rIdx];
+    const fromEnd = totalRds - 1 - rIdx;
+    const loserPlace = fromEnd === 0 ? 2 : fromEnd === 1 ? 3 : fromEnd === 2 ? 5 : 9;
+    for (const m of rd?.matches || []) {
+      const aRec = ensure(m.a);
+      const bRec = ensure(m.b);
+      if (!m.winnerId) continue;
+      const aWon = m.winnerId === m.a.id;
+      if (aWon) {
+        if (aRec) { aRec.wins++; if (fromEnd === 0) aRec.place = 1; }
+        if (bRec) { bRec.losses++; bRec.place = Math.min(bRec.place, loserPlace); }
+      } else {
+        if (bRec) { bRec.wins++; if (fromEnd === 0) bRec.place = 1; }
+        if (aRec) { aRec.losses++; aRec.place = Math.min(aRec.place, loserPlace); }
+      }
+    }
+  }
+  const list = Array.from(map.values()).map((r) => ({ ...r, trophy: r.place <= 3 }));
+  list.sort((a, b) => a.place - b.place || b.wins - a.wins);
+  return list;
+}
+
+function collectWorldTourBotResults(t) {
+  const map = new Map();
+  const ensure = (e) => {
+    if (!isBotEntry(e)) return null;
+    if (!map.has(e.id)) {
+      map.set(e.id, { botId: e.id, place: 9, wins: 0, losses: 0, trophy: false });
+    }
+    return map.get(e.id);
+  };
+  for (const e of [...(t?.group || []), ...(t?.groupB || [])]) ensure(e);
+
+  const countMatch = (m) => {
+    if (!m || !m.winnerId) return;
+    const aRec = ensure(m.a);
+    const bRec = ensure(m.b);
+    if (m.winnerId === m.a.id) {
+      if (aRec) aRec.wins++;
+      if (bRec) bRec.losses++;
+    } else {
+      if (bRec) bRec.wins++;
+      if (aRec) aRec.losses++;
+    }
+  };
+  for (const m of t?.fixtures || []) countMatch(m);
+  for (const m of t?.fixturesB || []) countMatch(m);
+  for (const m of t?.semiMatches || []) countMatch(m);
+  if (t?.finalMatch) countMatch(t.finalMatch);
+
+  const applyStandingPlaces = (standings) => {
+    if (!Array.isArray(standings)) return;
+    standings.forEach((s, idx) => {
+      if (!isBotEntry(s)) return;
+      const rec = map.get(s.id);
+      if (!rec) return;
+      if (idx === 2) rec.place = 5;
+      else if (idx >= 3) rec.place = 9;
+      else rec.place = Math.min(rec.place, 5);
+    });
+  };
+  applyStandingPlaces(t?.standings);
+  applyStandingPlaces(t?.standingsB);
+
+  for (const m of t?.semiMatches || []) {
+    if (!m?.winnerId) continue;
+    const loser = m.winnerId === m.a.id ? m.b : m.a;
+    if (isBotEntry(loser)) {
+      const rec = ensure(loser);
+      if (rec) rec.place = 3;
+    }
+  }
+  if (t?.finalMatch?.winnerId) {
+    const winner = t.finalMatch.winnerId === t.finalMatch.a.id ? t.finalMatch.a : t.finalMatch.b;
+    const loser = t.finalMatch.winnerId === t.finalMatch.a.id ? t.finalMatch.b : t.finalMatch.a;
+    if (isBotEntry(loser)) {
+      const rec = ensure(loser);
+      if (rec) rec.place = 2;
+    }
+    if (isBotEntry(winner)) {
+      const rec = ensure(winner);
+      if (rec) rec.place = 1;
+    }
+  }
+
+  const list = Array.from(map.values()).map((r) => ({ ...r, trophy: r.place <= 3 }));
+  list.sort((a, b) => a.place - b.place || b.wins - a.wins);
+  return list;
+}
+
+function collectLadderBotResults(t) {
+  const stages = Array.isArray(t?.stages) ? t.stages : [];
+  if (stages.length === 0) return [];
+  const isChamp = t.status === 'champion';
+  const elimIdx = isChamp ? -1 : Math.min(stages.length - 1, Math.max(0, Number(t.stageIdx) || 0));
+
+  const records = stages.map((st, idx) => {
+    const botId = st.bot?.id;
+    let wins = 0;
+    let losses = 0;
+    if (isChamp) {
+      losses = 1;
+    } else if (idx < elimIdx) {
+      losses = 1;
+    } else if (idx === elimIdx) {
+      wins = 1;
+    }
+    return { botId, idx, place: 9, wins, losses, trophy: false };
+  }).filter((r) => !!r.botId);
+
+  if (isChamp) {
+    const byTop = [...records].sort((a, b) => b.idx - a.idx);
+    byTop.forEach((r, rankIdx) => {
+      if (rankIdx === 0) r.place = 2;
+      else if (rankIdx === 1) r.place = 3;
+      else if (rankIdx <= 3) r.place = 5;
+      else r.place = 9;
+    });
+  } else {
+    const champRec = records.find((r) => r.idx === elimIdx);
+    if (champRec) champRec.place = 1;
+    const others = records.filter((r) => r.idx !== elimIdx).sort((a, b) => b.idx - a.idx);
+    others.forEach((r, rankIdx) => {
+      if (rankIdx === 0) r.place = 2;
+      else if (rankIdx === 1) r.place = 3;
+      else if (rankIdx <= 3) r.place = 5;
+      else r.place = 9;
+    });
+  }
+
+  const list = records.map(({ botId, place, wins, losses }) => ({
+    botId,
+    place,
+    wins,
+    losses,
+    trophy: place <= 3,
+  }));
+  list.sort((a, b) => a.place - b.place || b.wins - a.wins);
+  return list;
 }
 
 function pickBotsByRegion(allBots, count, regionId) {
@@ -458,18 +706,17 @@ export function recordPlayerMatchResult(t, playerWon, scoreStr = '') {
 
     if (!playerWon) {
       t.status = 'eliminated';
-      t.championId = opp.id;
       if (isFinalRd) {
+        t.championId = opp.id;
         const ceremony = buildCeremony(t, 2, opp, getThirdEntry());
-        return { bonusCoins: Math.round(modeInfo.bonusChampion * 0.25), event: 'eliminated', roundLabel: 'Á quân Chung kết', ceremony };
+        return { bonusCoins: Math.round(modeInfo.bonusChampion * 0.25), event: 'eliminated', roundLabel: 'Á quân Chung kết', ceremony, botResults: collectBracketBotResults(t) };
       }
+      const { champEntry, runnerEntry } = finishRemainingBracket(t);
       if (isSemiRd) {
-        const other = rd.matches.find((x) => x !== m);
-        const champRef = other ? (other.winnerId === other.a.id ? other.a : other.b) : opp;
-        const ceremony = buildCeremony(t, 3, opp, champRef);
-        return { bonusCoins: Math.round(modeInfo.bonusChampion * 0.12), event: 'eliminated', roundLabel: 'Hạng 3 Bán kết', ceremony };
+        const ceremony = buildCeremony(t, 3, champEntry || opp, runnerEntry || opp);
+        return { bonusCoins: Math.round(modeInfo.bonusChampion * 0.12), event: 'eliminated', roundLabel: 'Hạng 3 Bán kết', ceremony, botResults: collectBracketBotResults(t) };
       }
-      return { bonusCoins: 0, event: 'eliminated', roundLabel: rd.name, ceremony: null };
+      return { bonusCoins: 0, event: 'eliminated', roundLabel: rd.name, ceremony: null, botResults: collectBracketBotResults(t) };
     }
 
     if (isFinalRd) {
@@ -477,7 +724,7 @@ export function recordPlayerMatchResult(t, playerWon, scoreStr = '') {
       t.championId = 'player';
       t.bonusClaimed = true;
       const ceremony = buildCeremony(t, 1, opp, getThirdEntry());
-      return { bonusCoins: modeInfo.bonusChampion, event: 'champion', roundLabel: 'Chung kết', ceremony };
+      return { bonusCoins: modeInfo.bonusChampion, event: 'champion', roundLabel: 'Chung kết', ceremony, botResults: collectBracketBotResults(t) };
     }
 
     const winners = rd.matches.map((x) => (x.winnerId === x.a.id ? x.a : x.b));
@@ -494,7 +741,7 @@ export function recordPlayerMatchResult(t, playerWon, scoreStr = '') {
       });
     }
     t.roundIdx++;
-    return { bonusCoins: modeInfo.bonusStage, event: 'advance', roundLabel: nextRd.name, ceremony: null };
+    return { bonusCoins: modeInfo.bonusStage, event: 'advance', roundLabel: nextRd.name, ceremony: null, botResults: null };
   }
 
   if (t.mode === 'worldtour') {
@@ -536,8 +783,9 @@ export function recordPlayerMatchResult(t, playerWon, scoreStr = '') {
         const playerInKO = top2A.some((s) => s.isPlayer);
         if (!playerInKO) {
           t.status = 'eliminated';
-          t.championId = top2A[0].id;
-          return { bonusCoins: 0, event: 'eliminated', roundLabel: 'Vòng bảng', ceremony: null };
+          finishRemainingWorldTour(t);
+          if (!t.championId) t.championId = top2A[0].id;
+          return { bonusCoins: 0, event: 'eliminated', roundLabel: 'Vòng bảng', ceremony: null, botResults: collectWorldTourBotResults(t) };
         }
         if (Array.isArray(t.standingsB) && Array.isArray(t.groupB)) {
           const top2B = t.standingsB.slice(0, 2);
@@ -551,20 +799,20 @@ export function recordPlayerMatchResult(t, playerWon, scoreStr = '') {
             { id: 'wt_sf0', a: a1, b: b2, winnerId: null, scoreStr: '' },
             { id: 'wt_sf1', a: b1, b: a2, winnerId: null, scoreStr: '' },
           ];
-          return { bonusCoins: modeInfo.bonusStage, event: 'advance', roundLabel: 'Bán kết World Tour', ceremony: null };
+          return { bonusCoins: modeInfo.bonusStage, event: 'advance', roundLabel: 'Bán kết World Tour', ceremony: null, botResults: null };
         }
         const eA = t.group.find((e) => e.id === top2A[0].id);
         const eB = t.group.find((e) => e.id === top2A[1].id);
         t.phase = 'final';
         t.finalMatch = { a: eA, b: eB, winnerId: null, scoreStr: '' };
-        return { bonusCoins: modeInfo.bonusStage, event: 'advance', roundLabel: 'Chung kết World Tour', ceremony: null };
+        return { bonusCoins: modeInfo.bonusStage, event: 'advance', roundLabel: 'Chung kết World Tour', ceremony: null, botResults: null };
       }
-      return { bonusCoins: playerWon ? modeInfo.bonusStage : 0, event: 'group_next', roundLabel: `Lượt ${m.round + 1}/3`, ceremony: null };
+      return { bonusCoins: playerWon ? modeInfo.bonusStage : 0, event: 'group_next', roundLabel: `Lượt ${m.round + 1}/3`, ceremony: null, botResults: null };
     }
 
     if (t.phase === 'semi' && Array.isArray(t.semiMatches)) {
       const m = t.semiMatches.find((x) => !x.winnerId && (x.a?.isPlayer || x.b?.isPlayer));
-      if (!m) return { bonusCoins: 0, event: 'none', ceremony: null };
+      if (!m) return { bonusCoins: 0, event: 'none', ceremony: null, botResults: null };
       const opp = m.a.isPlayer ? m.b : m.a;
       m.winnerId = playerWon ? 'player' : opp.id;
       m.scoreStr = scoreStr || (playerWon ? `${t.points}–15` : `15–${t.points}`);
@@ -579,17 +827,18 @@ export function recordPlayerMatchResult(t, playerWon, scoreStr = '') {
 
       if (!playerWon) {
         t.status = 'eliminated';
-        t.championId = opp.id;
+        const { champEntry, runnerEntry } = finishRemainingWorldTour(t);
+        if (!t.championId) t.championId = opp.id;
         const other = t.semiMatches.find((x) => x !== m);
         const otherWin = other ? (other.winnerId === other.a.id ? other.a : other.b) : opp;
-        const ceremony = buildCeremony(t, 3, opp, otherWin);
-        return { bonusCoins: 300, event: 'eliminated', roundLabel: 'Hạng 3–4 Bán kết', ceremony };
+        const ceremony = buildCeremony(t, 3, champEntry || opp, runnerEntry || otherWin);
+        return { bonusCoins: 300, event: 'eliminated', roundLabel: 'Hạng 3–4 Bán kết', ceremony, botResults: collectWorldTourBotResults(t) };
       }
       const w0 = t.semiMatches[0].winnerId === t.semiMatches[0].a.id ? t.semiMatches[0].a : t.semiMatches[0].b;
       const w1 = t.semiMatches[1].winnerId === t.semiMatches[1].a.id ? t.semiMatches[1].a : t.semiMatches[1].b;
       t.phase = 'final';
       t.finalMatch = { a: w0, b: w1, winnerId: null, scoreStr: '' };
-      return { bonusCoins: modeInfo.bonusStage, event: 'advance', roundLabel: 'Chung kết World Tour', ceremony: null };
+      return { bonusCoins: modeInfo.bonusStage, event: 'advance', roundLabel: 'Chung kết World Tour', ceremony: null, botResults: null };
     }
 
     if (t.phase === 'final' && t.finalMatch) {
@@ -604,18 +853,18 @@ export function recordPlayerMatchResult(t, playerWon, scoreStr = '') {
         t.championId = 'player';
         t.bonusClaimed = true;
         const ceremony = buildCeremony(t, 1, opp, third);
-        return { bonusCoins: modeInfo.bonusChampion, event: 'champion', roundLabel: 'Chung kết', ceremony };
+        return { bonusCoins: modeInfo.bonusChampion, event: 'champion', roundLabel: 'Chung kết', ceremony, botResults: collectWorldTourBotResults(t) };
       }
       t.status = 'eliminated';
       t.championId = opp.id;
       const ceremony = buildCeremony(t, 2, opp, third);
-      return { bonusCoins: 450, event: 'eliminated', roundLabel: 'Á quân Chung kết', ceremony };
+      return { bonusCoins: 450, event: 'eliminated', roundLabel: 'Á quân Chung kết', ceremony, botResults: collectWorldTourBotResults(t) };
     }
   }
 
   if (t.mode === 'ladder') {
     const st = t.stages[t.stageIdx];
-    if (!st) return { bonusCoins: 0, event: 'none', ceremony: null };
+    if (!st) return { bonusCoins: 0, event: 'none', ceremony: null, botResults: null };
     st.scoreStr = scoreStr || (playerWon ? `${t.points}–14` : `14–${t.points}`);
     t.history.push(`${st.title}: ${playerWon ? 'Thắng' : 'Thua'} ${st.bot.name} (${st.scoreStr})`);
     if (!playerWon) {
@@ -623,9 +872,9 @@ export function recordPlayerMatchResult(t, playerWon, scoreStr = '') {
       t.championId = st.bot.id;
       if (t.stageIdx === t.stages.length - 1) {
         const ceremony = buildCeremony(t, 2, st.bot, t.stages[t.stageIdx - 1]?.bot || null);
-        return { bonusCoins: 600, event: 'eliminated', roundLabel: 'Á quân Đỉnh tháp', ceremony };
+        return { bonusCoins: 600, event: 'eliminated', roundLabel: 'Á quân Đỉnh tháp', ceremony, botResults: collectLadderBotResults(t) };
       }
-      return { bonusCoins: 0, event: 'eliminated', roundLabel: st.title, ceremony: null };
+      return { bonusCoins: 0, event: 'eliminated', roundLabel: st.title, ceremony: null, botResults: collectLadderBotResults(t) };
     }
     st.cleared = true;
     if (t.stageIdx >= t.stages.length - 1) {
@@ -633,13 +882,13 @@ export function recordPlayerMatchResult(t, playerWon, scoreStr = '') {
       t.championId = 'player';
       t.bonusClaimed = true;
       const ceremony = buildCeremony(t, 1, st.bot, t.stages[t.stageIdx - 1]?.bot || null);
-      return { bonusCoins: modeInfo.bonusChampion + st.reward, event: 'champion', roundLabel: 'Đỉnh tháp', ceremony };
+      return { bonusCoins: modeInfo.bonusChampion + st.reward, event: 'champion', roundLabel: 'Đỉnh tháp', ceremony, botResults: collectLadderBotResults(t) };
     }
     t.stageIdx++;
-    return { bonusCoins: st.reward, event: 'advance', roundLabel: t.stages[t.stageIdx].title, ceremony: null };
+    return { bonusCoins: st.reward, event: 'advance', roundLabel: t.stages[t.stageIdx].title, ceremony: null, botResults: null };
   }
 
-  return { bonusCoins: 0, event: 'none', ceremony: null };
+  return { bonusCoins: 0, event: 'none', ceremony: null, botResults: null };
 }
 
 export function getTournamentSummary(t) {

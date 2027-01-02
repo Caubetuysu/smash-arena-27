@@ -42,6 +42,14 @@ export const angNear = (a, b) => a + ((((b - a) % (Math.PI * 2)) + Math.PI * 3) 
 export const netHeightAt = (x) => PH.NET_H_CENTER + (PH.NET_H - PH.NET_H_CENTER) * Math.min(1, Math.abs(x) / PH.HALF_W);
 export const wearToDragMul = (wear) => 1 + (clamp(100 - wear, 0, 80) / 100) * 0.14;
 
+/** Hệ số cản khí động phụ thuộc tốc độ (váy lông ép gọn ở tốc độ đập cao, xòe khi rơi chậm). */
+export function shuttleDragK(v, wearMul = 1) {
+  let dyn = 1;
+  if (v > 22) dyn = 1 - Math.min(0.11, (v - 22) * 0.0045);
+  else if (v < 14) dyn = 1 + Math.min(0.06, Math.max(0, 14 - v) * 0.006);
+  return PH.K * wearMul * dyn;
+}
+
 /** Kiểm tra điểm rơi trong sân đơn. */
 export function isInSingles(x, z) {
   return Math.abs(x) <= PH.SINGLES_HALF_W && Math.abs(z) <= PH.HALF_L;
@@ -84,32 +92,37 @@ export function checkServeBox(x, z, serverSide, serverScore) {
 }
 
 export function stepShuttle3D(s, dt, wearMul = 1) {
-  const v = Math.hypot(s.vx, s.vy, s.vz);
-  const k = PH.K * wearMul * v;
-  s.vx -= k * s.vx * dt;
-  s.vy -= (PH.G + k * s.vy) * dt;
-  s.vz -= k * s.vz * dt;
-  s.x += s.vx * dt;
-  s.y += s.vy * dt;
-  s.z += s.vz * dt;
+  const halfDt = dt * 0.5;
+  const v1 = Math.hypot(s.vx, s.vy, s.vz);
+  const k1 = shuttleDragK(v1, wearMul) * v1;
+  const vxM = s.vx - k1 * s.vx * halfDt;
+  const vyM = s.vy - (PH.G + k1 * s.vy) * halfDt;
+  const vzM = s.vz - k1 * s.vz * halfDt;
+  const v2 = Math.hypot(vxM, vyM, vzM);
+  const k2 = shuttleDragK(v2, wearMul) * v2;
+  s.x += vxM * dt;
+  s.y += vyM * dt;
+  s.z += vzM * dt;
+  s.vx -= k2 * vxM * dt;
+  s.vy -= (PH.G + k2 * vyM) * dt;
+  s.vz -= k2 * vzM * dt;
 }
 
 /** Mô phỏng nhanh trong mặt phẳng thẳng đứng (r, y) bằng RK2 (dt = 1/36s). */
 function simPlane2D(y0, vr0, vy0, netR, wearMul = 1, maxT = 6.5) {
   const dt = 1 / 36;
   const halfDt = dt * 0.5;
-  const km = PH.K * wearMul;
   const G = PH.G;
   let r = 0, y = y0, vr = vr0, vy = vy0, t = 0, netY = null;
 
   while (t < maxT) {
     const pr = r, py = y;
     const v1 = Math.hypot(vr, vy);
-    const k1 = km * v1;
+    const k1 = shuttleDragK(v1, wearMul) * v1;
     const vrM = vr - k1 * vr * halfDt;
     const vyM = vy - (G + k1 * vy) * halfDt;
     const v2 = Math.hypot(vrM, vyM);
-    const k2 = km * v2;
+    const k2 = shuttleDragK(v2, wearMul) * v2;
     r += vrM * dt;
     y += vyM * dt;
     vr -= k2 * vrM * dt;

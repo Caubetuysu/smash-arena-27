@@ -6,6 +6,8 @@ export const Sound = {
   ctx: null,
   master: null,
   compressor: null,
+  reverb: null,
+  reverbGain: null,
   noise: null,
   crowdNoise: null,
   enabled: true,
@@ -31,6 +33,38 @@ export const Sound = {
 
       this.master.connect(this.compressor);
       this.compressor.connect(this.ctx.destination);
+
+      // Reverb âm học nhà thi đấu (stereo IR 1.15s + early reflections)
+      try {
+        const sr = this.ctx.sampleRate;
+        const irLen = Math.floor(sr * 1.15);
+        const ir = this.ctx.createBuffer(2, irLen, sr);
+        const taps = [0.018, 0.034, 0.056, 0.083];
+        for (let ch = 0; ch < 2; ch++) {
+          const d = ir.getChannelData(ch);
+          let lp = 0;
+          for (let i = 0; i < irLen; i++) {
+            const t = i / sr;
+            const env = Math.pow(1 - t / 1.15, 2.8) * (t < 0.012 ? t / 0.012 : 1);
+            const raw = Math.random() * 2 - 1;
+            lp = lp * 0.62 + raw * 0.38;
+            d[i] = lp * env * 0.42;
+          }
+          for (let ti = 0; ti < taps.length; ti++) {
+            const idx = Math.floor((taps[ti] + ch * 0.003) * sr);
+            if (idx < irLen) d[idx] += (0.34 - ti * 0.06) * (ti % 2 === 0 ? 1 : -0.8);
+          }
+        }
+        this.reverb = this.ctx.createConvolver();
+        this.reverb.buffer = ir;
+        this.reverbGain = this.ctx.createGain();
+        this.reverbGain.gain.value = 0.22;
+        this.reverb.connect(this.reverbGain);
+        this.reverbGain.connect(this.compressor);
+      } catch (e) {
+        this.reverb = null;
+        this.reverbGain = null;
+      }
 
       const len = Math.floor(this.ctx.sampleRate * 3.0);
       const b = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
@@ -58,7 +92,14 @@ export const Sound = {
       this.ctx = null;
     }
   },
-  nz(freq, q, dur, vol, type = 'bandpass', attack = 0.002, delay = 0) {
+  sendReverb(node, amount = 0.22) {
+    if (!this.reverb || !this.ctx || amount <= 0.001) return;
+    const g = this.ctx.createGain();
+    g.gain.value = amount;
+    node.connect(g);
+    g.connect(this.reverb);
+  },
+  nz(freq, q, dur, vol, type = 'bandpass', attack = 0.002, delay = 0, reverbAmt = 0) {
     const c = this.ctx, t = c.currentTime + delay;
     const s = c.createBufferSource(); s.buffer = this.noise; s.loop = true;
     const f = c.createBiquadFilter(); f.type = type; f.frequency.value = freq; f.Q.value = q;
@@ -69,6 +110,7 @@ export const Sound = {
     g.gain.exponentialRampToValueAtTime(Math.max(0.0002, vol), t + atk);
     g.gain.exponentialRampToValueAtTime(0.0001, end);
     s.connect(f); f.connect(g); g.connect(this.master);
+    if (reverbAmt > 0) this.sendReverb(g, reverbAmt);
     s.start(t, Math.random() * 1.5); s.stop(end + 0.05);
   },
   crowdFormant(f0, f1, q, dur, vol, delay = 0, attack = 0.18, release = 0.65) {
@@ -189,7 +231,7 @@ export const Sound = {
       }
     }
   },
-  tone(f0, f1, dur, vol, type = 'sine', delay = 0) {
+  tone(f0, f1, dur, vol, type = 'sine', delay = 0, reverbAmt = 0) {
     const c = this.ctx, t = c.currentTime + delay;
     const o = c.createOscillator(), g = c.createGain();
     o.type = type;
@@ -199,29 +241,86 @@ export const Sound = {
     g.gain.exponentialRampToValueAtTime(Math.max(0.0002, vol), t + 0.005);
     g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
     o.connect(g); g.connect(this.master);
+    if (reverbAmt > 0) this.sendReverb(g, reverbAmt);
     o.start(t); o.stop(t + dur + 0.05);
+  },
+  sneakerSqueak(intensity = 1) {
+    const c = this.ctx, t0 = c.currentTime;
+    const s = Math.max(0.55, Math.min(1.25, intensity));
+    const dur = 0.068 + Math.random() * 0.048;
+    const fStart = 2380 + Math.random() * 520;
+    const fEnd = fStart * (0.86 + Math.random() * 0.24);
+    const osc = c.createOscillator();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(fStart, t0);
+    osc.frequency.exponentialRampToValueAtTime(fEnd, t0 + dur);
+    // Điều biến FM nhẹ tạo tiếng ma sát đế cao su rít trên thảm Taraflex
+    const fm = c.createOscillator();
+    const fmG = c.createGain();
+    fm.frequency.value = 34 + Math.random() * 18;
+    fmG.gain.value = 140 + Math.random() * 70;
+    fm.connect(fmG);
+    fmG.connect(osc.frequency);
+    const bp = c.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.value = fStart * 1.02;
+    bp.Q.value = 4.2;
+    const g = c.createGain();
+    const peak = 0.052 * s;
+    g.gain.setValueAtTime(0.0001, t0);
+    g.gain.exponentialRampToValueAtTime(peak, t0 + 0.008);
+    g.gain.setValueAtTime(peak * 0.85, t0 + dur * 0.62);
+    g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+    osc.connect(bp); bp.connect(g); g.connect(this.master);
+    this.sendReverb(g, 0.20);
+    osc.start(t0); fm.start(t0);
+    osc.stop(t0 + dur + 0.04); fm.stop(t0 + dur + 0.04);
+    // Chút ma sát khô mịn
+    this.nz(3900 + Math.random() * 600, 3.0, dur * 0.72, 0.036 * s, 'bandpass', 0.004, 0, 0.14);
   },
   play(name, p = 1) {
     if (!this.enabled || !this.ctx || this.ctx.state !== 'running') return;
     if (!this.crowdEnabled && (name === 'cheer' || name === 'crowd_gasp' || name === 'crowd_cheer' || name === 'crowd_roar' || name === 'crowd_tension')) return;
     switch (name) {
-      case 'hit':
-        this.nz(2400 + p * 1600, 1.3, 0.06 + 0.05 * p, 0.28 + 0.38 * p);
-        this.tone(1500, 520, 0.045, 0.12 * p + 0.03, 'triangle');
+      case 'hit': {
+        const s = Math.max(0.35, Math.min(1.2, p));
+        this.nz(2200 + s * 1650, 1.35, 0.055 + 0.045 * s, 0.26 + 0.34 * s, 'bandpass', 0.001, 0, 0.18);
+        this.tone(1320 + s * 340, 480, 0.048, 0.12 * s + 0.03, 'triangle', 0, 0.16);
         break;
-      case 'soft':
-        this.nz(1700, 1.6, 0.05, 0.2);
-        this.tone(1100, 600, 0.03, 0.05, 'triangle');
+      }
+      case 'soft': {
+        const s = Math.max(0.3, Math.min(0.9, p));
+        this.nz(1650 + s * 400, 1.8, 0.046, 0.18 * (0.7 + s * 0.5), 'bandpass', 0.002, 0, 0.10);
+        this.tone(1060, 580, 0.032, 0.048 * (0.7 + s * 0.5), 'triangle', 0, 0.08);
         break;
-      case 'smash':
-        this.nz(3300, 0.8, 0.14, 0.9);
-        this.tone(1050, 150, 0.11, 0.28, 'triangle');
+      }
+      case 'drive': {
+        const s = Math.max(0.65, Math.min(1.25, p));
+        this.nz(2850 + s * 950, 1.05, 0.075, 0.44 * s, 'bandpass', 0.001, 0, 0.24);
+        this.tone(1680 + s * 220, 540, 0.055, 0.20 * s, 'triangle', 0, 0.22);
+        this.tone(320, 130, 0.048, 0.11 * s, 'sine', 0, 0.12);
+        break;
+      }
+      case 'smash': {
+        const s = Math.max(0.75, Math.min(1.4, p));
+        // 3 lớp: tiếng quất cước sắc bén + tiếng nổ mặt vợt + âm bass dội ngực nhà thi đấu
+        this.nz(3550 + s * 550, 0.85, 0.11, 0.72 * s, 'bandpass', 0.001, 0, 0.36);
+        this.tone(1420 + s * 180, 420, 0.068, 0.24 * s, 'triangle', 0, 0.32);
+        this.tone(245, 74, 0.12, 0.32 * s, 'sine', 0, 0.28);
+        this.nz(980, 1.2, 0.095, 0.34 * s, 'lowpass', 0.002, 0.006, 0.34);
+        break;
+      }
+      case 'squeak':
+        this.sneakerSqueak(p);
         break;
       case 'whoosh':
         this.nz(900 + p * 700, 0.7, 0.13, 0.06 + 0.06 * p, 'bandpass', 0.05);
         break;
       case 'net':
-        this.nz(450, 0.7, 0.2, 0.35, 'lowpass');
+        // Tiếng bật dây căng mép lưới + sột soạt mắt lưới
+        this.tone(295, 178, 0.14, 0.16, 'triangle', 0, 0.22);
+        this.nz(480, 0.9, 0.18, 0.32, 'lowpass', 0.004, 0, 0.20);
+        this.nz(1950, 2.2, 0.075, 0.09, 'bandpass', 0.006, 0.012, 0.16);
         break;
       case 'land':
         this.nz(800, 1, 0.06, 0.22, 'lowpass');
@@ -309,21 +408,21 @@ export const Sound = {
         break;
       }
       case 'whistle':
-        this.tone(2700, 2650, 0.45, 0.09, 'sine');
-        this.tone(2820, 2780, 0.45, 0.05, 'sine');
+        this.tone(2700, 2650, 0.45, 0.09, 'sine', 0, 0.32);
+        this.tone(2820, 2780, 0.45, 0.05, 'sine', 0, 0.30);
         break;
       case 'hawk':
-        this.tone(520, 980, 0.18, 0.08, 'triangle');
-        this.tone(980, 1320, 0.22, 0.09, 'sine', 0.16);
+        this.tone(520, 980, 0.18, 0.08, 'triangle', 0, 0.18);
+        this.tone(980, 1320, 0.22, 0.09, 'sine', 0.16, 0.22);
         break;
       case 'click':
         this.tone(700, 500, 0.04, 0.05, 'triangle');
         break;
       case 'racket_tap':
         // Tiếng 2 khung vợt carbon chạm nhẹ chào đối thủ đầu trận
-        this.tone(2150, 1280, 0.055, 0.16, 'triangle');
-        this.nz(3600, 2.8, 0.032, 0.24, 'bandpass', 0.001);
-        this.tone(1750, 980, 0.048, 0.10, 'sine', 0.06);
+        this.tone(2150, 1280, 0.055, 0.16, 'triangle', 0, 0.28);
+        this.nz(3600, 2.8, 0.032, 0.24, 'bandpass', 0.001, 0, 0.26);
+        this.tone(1750, 980, 0.048, 0.10, 'sine', 0.06, 0.24);
         break;
       case 'hug_pat':
         // Tiếng vỗ vai ấm áp trong nghi thức ôm nhau cuối trận

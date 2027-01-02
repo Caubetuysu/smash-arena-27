@@ -1,8 +1,44 @@
 'use strict';
 import * as THREE from '../vendor/three/three.module.js';
-import { PH, clamp, lerp } from './physics.js?v=41';
-import { getCountryCode3 } from './stats.js?v=41';
-import { getRacket, getShoe } from './equipment.js?v=41';
+import { PH, clamp, lerp } from './physics.js?v=50';
+import { getCountryCode3 } from './stats.js?v=50';
+import { getRacket, getShoe } from './equipment.js?v=50';
+import {
+  QUALITY_PRESETS,
+  normalizeQuality,
+  configureRenderer,
+  setupArenaEnvironment,
+  createPostProcessing,
+} from './render3d/pipeline.js?v=50';
+import {
+  makeCourtPbrMaps,
+  makeVolumetricConeMaterial,
+  createLedBoardTextures,
+  createNetSystem,
+  createCameraFlashSystem,
+} from './render3d/arenaPbr.js?v=50';
+import {
+  createProRacketMesh,
+  createProShoeMesh,
+} from './render3d/equipment3d.js?v=50';
+import {
+  attachHybridAthlete,
+  tryLoadEquipmentGlb,
+} from './render3d/hybridAthlete.js?v=50';
+import {
+  createProAthleteRig,
+  makeProJerseyTexture,
+  makeProFaceTexture,
+  isFemaleAthleteName,
+} from './render3d/athleteMesh.js?v=50';
+import {
+  createShuttleRibbonTrail,
+  createImpactShockwave,
+  createHawkEyeMarker,
+} from './render3d/shuttleFx.js?v=50';
+import { CameraDirector } from './render3d/cameraDirector.js?v=50';
+
+export { QUALITY_PRESETS, normalizeQuality };
 
 /* ============================================================
    Bộ dựng 3D Three.js: Nhà thi đấu chuẩn BWF — PHUOC THANH OPEN / PT NEX
@@ -1177,23 +1213,88 @@ function makeOpenCuffGeo(topR, botR, len, segs = 14) {
   return g;
 }
 
+let _jerseyNormalTex = null;
+function makeJerseyFabricNormalMap() {
+  if (_jerseyNormalTex) return _jerseyNormalTex;
+  const s = 256;
+  const cv = document.createElement('canvas');
+  cv.width = s; cv.height = s;
+  const ctx = cv.getContext('2d');
+  const img = ctx.createImageData(s, s);
+  const d = img.data;
+  const hBuf = new Float32Array(s * s);
+  for (let y = 0; y < s; y++) {
+    for (let x = 0; x < s; x++) {
+      // Micro athletic polyester weave + gentle vertical drape folds
+      const weave = ((x & 1) ^ (y & 1)) ? 0.14 : -0.14;
+      const drape = Math.sin((x / s) * Math.PI * 10 + Math.sin((y / s) * Math.PI * 2) * 0.6) * 0.32;
+      hBuf[y * s + x] = weave + drape;
+    }
+  }
+  for (let y = 0; y < s; y++) {
+    const yU = ((y - 1) & (s - 1)) * s;
+    const yD = ((y + 1) & (s - 1)) * s;
+    const wy = y * s;
+    for (let x = 0; x < s; x++) {
+      const dx = (hBuf[wy + ((x + 1) & (s - 1))] - hBuf[wy + ((x - 1) & (s - 1))]) * 1.4;
+      const dy = (hBuf[yD + x] - hBuf[yU + x]) * 1.4;
+      const inv = 1 / Math.hypot(dx, dy, 1);
+      const o = (wy + x) * 4;
+      d[o] = Math.round((-dx * inv * 0.5 + 0.5) * 255);
+      d[o + 1] = Math.round((-dy * inv * 0.5 + 0.5) * 255);
+      d[o + 2] = Math.round((inv * 0.5 + 0.5) * 255);
+      d[o + 3] = 255;
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+  const tex = new THREE.CanvasTexture(cv);
+  tex.colorSpace = THREE.NoColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(2, 2);
+  _jerseyNormalTex = tex;
+  return tex;
+}
+
 function makeSculptedTorsoGeo() {
+  // Athletic V-taper profile (broad deltoid shelf, defined tapered waist)
   const pts = [
     new THREE.Vector2(0.004, -0.025),
-    new THREE.Vector2(0.118, -0.01),
-    new THREE.Vector2(0.126, 0.06),
-    new THREE.Vector2(0.122, 0.13),
-    new THREE.Vector2(0.134, 0.21),
-    new THREE.Vector2(0.156, 0.29),
-    new THREE.Vector2(0.172, 0.36),
-    new THREE.Vector2(0.178, 0.415),
-    new THREE.Vector2(0.158, 0.456),
-    new THREE.Vector2(0.096, 0.478),
+    new THREE.Vector2(0.116, -0.01),
+    new THREE.Vector2(0.120, 0.06),
+    new THREE.Vector2(0.118, 0.135),
+    new THREE.Vector2(0.136, 0.215),
+    new THREE.Vector2(0.162, 0.295),
+    new THREE.Vector2(0.180, 0.365),
+    new THREE.Vector2(0.188, 0.418),
+    new THREE.Vector2(0.166, 0.456),
+    new THREE.Vector2(0.098, 0.478),
     new THREE.Vector2(0.056, 0.486),
     new THREE.Vector2(0.004, 0.49),
   ];
-  const g = new THREE.LatheGeometry(pts, 22);
-  g.scale(1.19, 1.0, 0.70);
+  const g = new THREE.LatheGeometry(pts, 26);
+  g.scale(1.22, 1.0, 0.72);
+  // Subtle anterior pectoral & posterior scapulae athletic contour modulation
+  const p = g.attributes.position;
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i);
+    const y = p.getY(i);
+    const z = p.getZ(i);
+    if (y > 0.22 && y < 0.44) {
+      const chestBand = Math.sin(((y - 0.22) / 0.22) * Math.PI);
+      const ax = Math.abs(x);
+      if (z > 0.02) {
+        // Pectoral fullness slightly off-center
+        const pec = Math.exp(-Math.pow((ax - 0.075) / 0.075, 2)) * 0.014 * chestBand;
+        p.setZ(i, z + pec);
+      } else if (z < -0.02) {
+        // Upper back / scapulae athletic definition
+        const back = Math.exp(-Math.pow((ax - 0.085) / 0.078, 2)) * 0.010 * chestBand;
+        p.setZ(i, z - back);
+      }
+    }
+  }
+  p.needsUpdate = true;
   g.computeVertexNormals();
   return g;
 }
@@ -1321,206 +1422,16 @@ function makeSculptedHeadGroup(skinMat, faceMat, hairMat, bandMat, opts = {}) {
   return headGrp;
 }
 
-function createPlayerRig(kit, countryCode = 'VN') {
-  const root = new THREE.Group();
-  const body = new THREE.Group();
-  body.position.y = 0.895;
-  root.add(body);
-
-  const skinTex = makeSkinTexture(kit.skin);
-  const skinMat = new THREE.MeshPhysicalMaterial({ map: skinTex, roughness: 0.48, metalness: 0.0, clearcoat: 0.08, clearcoatRoughness: 0.65 });
-  const faceTex = makeFaceTexture(kit.skin);
-  const faceMat = new THREE.MeshPhysicalMaterial({ map: faceTex, roughness: 0.50, metalness: 0.0, clearcoat: 0.06, clearcoatRoughness: 0.68 });
-  const jerseyTex = makeJerseyTexture(kit.shirt, kit.accent, getCountryCode3(countryCode));
-  const shirtMat = new THREE.MeshStandardMaterial({ color: kit.shirt, roughness: 0.52 });
-  const jerseyMat = new THREE.MeshStandardMaterial({ map: jerseyTex, roughness: 0.50 });
-  const accentMat = new THREE.MeshStandardMaterial({ color: kit.accent, roughness: 0.44 });
-  const shortsTex = makeShortsTexture(kit.shorts, kit.accent);
-  const shortMat = new THREE.MeshStandardMaterial({ map: shortsTex, roughness: 0.58 });
-  const sockMat = new THREE.MeshStandardMaterial({ color: kit.shoe, roughness: 0.54 });
-  const shoeUpperMat = new THREE.MeshStandardMaterial({ color: kit.shoe, roughness: 0.34, metalness: 0.14 });
-  const shoeAccentMat = new THREE.MeshStandardMaterial({ color: kit.accent, roughness: 0.30, metalness: 0.35, emissive: kit.accent, emissiveIntensity: 0.10 });
-  const shoeSoleMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.72 });
-  const hairMat = new THREE.MeshStandardMaterial({ color: kit.hair, roughness: 0.72 });
-  const bandMat = new THREE.MeshStandardMaterial({ color: kit.band, roughness: 0.48 });
-
-  // Khớp hông/chậu bo tròn liền khối (tách khỏi ngực để xoay hông dẫn trước vai)
-  const pelvis = new THREE.Group();
-  body.add(pelvis);
-  const hips = new THREE.Mesh(makeSculptedPelvisGeo(), shortMat);
-  hips.castShadow = true;
-  pelvis.add(hips);
-  const waistband = new THREE.Mesh(new THREE.TorusGeometry(0.125, 0.015, 6, 18), accentMat);
-  waistband.rotation.x = Math.PI / 2;
-  waistband.scale.set(1.13, 0.79, 1.0);
-  waistband.position.y = 0.072;
-  pelvis.add(waistband);
-
-  // Thân áo V-taper liền khối in họa tiết thể thao + mã quốc gia phía sau lưng
-  const torso = new THREE.Group();
-  torso.position.y = 0.08;
-  pelvis.add(torso);
-  const torsoMesh = new THREE.Mesh(makeSculptedTorsoGeo(), jerseyMat);
-  torsoMesh.castShadow = true;
-  torso.add(torsoMesh);
-
-  // Cơ cầu vai (trapezius collar) + cổ áo V-neck đội tuyển
-  const trapGeo = new THREE.CylinderGeometry(0.056, 0.148, 0.085, 16);
-  trapGeo.scale(1.18, 1.0, 0.74);
-  const trapMesh = new THREE.Mesh(trapGeo, shirtMat);
-  trapMesh.position.y = 0.468;
-  const collarTrim = new THREE.Mesh(new THREE.TorusGeometry(0.062, 0.0085, 6, 16), accentMat);
-  collarTrim.rotation.x = Math.PI / 2;
-  collarTrim.scale.set(1.16, 0.90, 1.0);
-  collarTrim.position.y = 0.494;
-  torso.add(trapMesh, collarTrim);
-
-  // Cổ, đầu, khuôn mặt, tai & tóc tạo hình người thật
-  const headGrp = makeSculptedHeadGroup(skinMat, faceMat, hairMat, bandMat, { headband: true });
-  headGrp.position.y = 0.52;
-  torso.add(headGrp);
-
-  const upperArmGeo = makeSculptedLimbGeo(0.052, 0.047, 0.036, 0.295, 14);
-  const forearmGeo = makeSculptedLimbGeo(0.036, 0.034, 0.024, 0.268, 12);
-  const lForearmGeo = makeSculptedLimbGeo(0.036, 0.033, 0.023, 0.258, 12);
-  const sleeveGeo = makeOpenCuffGeo(0.062, 0.053, 0.135, 14);
-
-  // Tay cầm vợt (giữ nguyên độ dài & pivot: rSh (-0.22,0.41,0), rElb (0,-0.28,0), racket (0,-0.26,0))
-  const rSh = new THREE.Group();
-  rSh.position.set(-0.22, 0.41, 0);
-  torso.add(rSh);
-  const rCap = new THREE.Mesh(new THREE.SphereGeometry(0.058, 14, 10), shirtMat);
-  rCap.scale.set(1.06, 0.88, 0.90);
-  rCap.position.set(0.012, -0.008, 0);
-  rCap.castShadow = true;
-  const rSleeve = new THREE.Mesh(sleeveGeo, shirtMat);
-  rSleeve.position.y = -0.006;
-  const rUp = new THREE.Mesh(upperArmGeo, skinMat);
-  rUp.position.y = 0.012;
-  rUp.castShadow = true;
-  const rElb = new THREE.Group();
-  rElb.position.y = -0.28;
-  const rElbJoint = new THREE.Mesh(new THREE.SphereGeometry(0.031, 12, 8), skinMat);
-  rElbJoint.scale.set(0.95, 1.08, 0.92);
-  const rFore = new THREE.Mesh(forearmGeo, skinMat);
-  rFore.position.y = 0.008;
-  rFore.castShadow = true;
-  const rWristBand = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.027, 0.032, 10), bandMat);
-  rWristBand.position.y = -0.22;
-  const rHand = new THREE.Mesh(new THREE.CapsuleGeometry(0.022, 0.032, 5, 8), skinMat);
-  rHand.position.set(0, -0.262, 0.008);
-  rHand.rotation.x = Math.PI / 2;
-  const racket = createRacketRig(kit);
-  racket.position.y = -0.26;
-  const swoosh = new THREE.Mesh(
-    new THREE.RingGeometry(0.12, 0.34, 18, 1, -Math.PI * 0.25, Math.PI * 0.92),
-    new THREE.MeshBasicMaterial({ color: 0xe0f2fe, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false })
-  );
-  swoosh.position.set(0, 0.54, 0);
-  swoosh.rotation.y = Math.PI / 2;
-  racket.add(swoosh);
-  rElb.add(rElbJoint, rFore, rWristBand, rHand, racket);
-  rSh.add(rCap, rSleeve, rUp, rElb);
-
-  // Tay trái (cân bằng: +x local)
-  const lSh = new THREE.Group();
-  lSh.position.set(0.22, 0.41, 0);
-  torso.add(lSh);
-  const lCap = new THREE.Mesh(new THREE.SphereGeometry(0.058, 14, 10), shirtMat);
-  lCap.scale.set(1.06, 0.88, 0.90);
-  lCap.position.set(-0.012, -0.008, 0);
-  lCap.castShadow = true;
-  const lSleeve = new THREE.Mesh(sleeveGeo, shirtMat);
-  lSleeve.position.y = -0.006;
-  const lUp = new THREE.Mesh(upperArmGeo, skinMat);
-  lUp.position.y = 0.012;
-  const lElb = new THREE.Group();
-  lElb.position.y = -0.28;
-  const lElbJoint = new THREE.Mesh(new THREE.SphereGeometry(0.031, 12, 8), skinMat);
-  lElbJoint.scale.set(0.95, 1.08, 0.92);
-  const lFore = new THREE.Mesh(lForearmGeo, skinMat);
-  lFore.position.y = 0.008;
-  const lHand = new THREE.Mesh(new THREE.CapsuleGeometry(0.022, 0.036, 5, 8), skinMat);
-  lHand.position.set(0, -0.265, 0.008);
-  lElb.add(lElbJoint, lFore, lHand);
-  lSh.add(lCap, lSleeve, lUp, lElb);
-
-  // Chân cơ bắp liền khối (giữ nguyên độ dài & pivot: hip y=-0.06, knee y=-0.42, ankle y=-0.34)
-  const shortLegGeo = makeOpenCuffGeo(0.082, 0.072, 0.20, 14);
-  const thighGeo = makeSculptedLimbGeo(0.073, 0.066, 0.048, 0.436, 14);
-  const calfGeo = makeSculptedLimbGeo(0.047, 0.054, 0.033, 0.354, 14);
-  const makeLeg = (sx) => {
-    const hip = new THREE.Group();
-    hip.position.set(sx * 0.1, -0.06, 0);
-    const hipJoint = new THREE.Mesh(new THREE.SphereGeometry(0.064, 12, 8), shortMat);
-    hipJoint.position.y = 0.01;
-    const sLeg = new THREE.Mesh(shortLegGeo, shortMat);
-    sLeg.position.y = -0.005;
-    const thigh = new THREE.Mesh(thighGeo, skinMat);
-    thigh.position.y = 0.014;
-    thigh.castShadow = true;
-    const knee = new THREE.Group();
-    knee.position.y = -0.42;
-    const kneeJoint = new THREE.Mesh(new THREE.SphereGeometry(0.042, 12, 8), skinMat);
-    kneeJoint.scale.set(0.92, 1.12, 0.94);
-    const shin = new THREE.Mesh(calfGeo, skinMat);
-    shin.position.y = 0.012;
-    shin.castShadow = true;
-    const ankle = new THREE.Group();
-    ankle.position.y = -0.34;
-    const ankleJoint = new THREE.Mesh(new THREE.SphereGeometry(0.032, 10, 8), sockMat);
-    const sock = new THREE.Mesh(new THREE.CylinderGeometry(0.038, 0.035, 0.088, 12), sockMat);
-    sock.position.y = 0.018;
-    const sockTrim = new THREE.Mesh(new THREE.TorusGeometry(0.038, 0.006, 5, 12), shoeAccentMat);
-    sockTrim.rotation.x = Math.PI / 2;
-    sockTrim.position.y = 0.056;
-    const shoe = makeSculptedShoeGroup(shoeUpperMat, shoeAccentMat, shoeSoleMat);
-    ankle.add(ankleJoint, sock, sockTrim, shoe);
-    knee.add(kneeJoint, shin, ankle);
-    hip.add(hipJoint, sLeg, thigh, knee);
-    pelvis.add(hip);
-    return { hip, knee, ankle };
-  };
-  const legR = makeLeg(-1); // Chân phải giải phẫu cùng bên tay cầm vợt (-X local)
-  const legL = makeLeg(1);  // Chân trái không cầm vợt (+X local)
-
-  // Bóng tiếp xúc mềm (radial gradient AO) dưới chân
-  const blobTex = makeSoftShadowTexture();
-  const blob = new THREE.Mesh(
-    new THREE.PlaneGeometry(1.12, 1.12),
-    new THREE.MeshBasicMaterial({ map: blobTex, transparent: true, opacity: 0.78, depthWrite: false })
-  );
-  blob.rotation.x = -Math.PI / 2;
-  blob.position.y = 0.008;
-
-  // Thanh thể lực phát sáng dưới chân
-  const stamBg = new THREE.Mesh(
-    new THREE.PlaneGeometry(0.68, 0.065),
-    new THREE.MeshBasicMaterial({ color: 0x022c22, transparent: true, opacity: 0.72, side: THREE.DoubleSide })
-  );
-  stamBg.rotation.x = -Math.PI / 2;
-  stamBg.position.set(0, 0.015, 0.44);
-  const stamFill = new THREE.Mesh(
-    new THREE.PlaneGeometry(0.62, 0.04),
-    new THREE.MeshBasicMaterial({ color: 0x4ade80, side: THREE.DoubleSide })
-  );
-  stamFill.position.z = 0.001;
-  stamBg.add(stamFill);
-
-  const holder = new THREE.Group();
-  holder.add(root, blob, stamBg);
-
-  holder.userData = {
-    root, body, pelvis, torso, headGrp, rSh, rElb, lSh, lElb, racket, legR, legL,
-    blob, stamBg, stamFill, swoosh,
-    mats: {
-      shirtMat, jerseyMat, accentMat, shortMat, skinMat, faceMat, hairMat, bandMat,
-      sockMat, shoeUpperMat, shoeAccentMat, shoeSoleMat,
-      racketMats: racket.userData.mats,
-      swooshMat: swoosh.material,
-    },
-  };
-  return holder;
+function createPlayerRig(kit, countryCode = 'VN', opts = {}) {
+  const cc = String(countryCode || 'VN').toUpperCase();
+  const nat = NATIONAL_KITS[cc] || NATIONAL_KITS.VN;
+  return createProAthleteRig(kit, cc, {
+    playerName: opts.playerName || '',
+    pattern: opts.pattern || nat.pattern || 'diag',
+    drawFlagFn: drawFlagCanvas,
+    softShadowTex: makeSoftShadowTexture(),
+    jerseyNormalMap: makeJerseyFabricNormalMap(),
+  });
 }
 
 function drawFlagCanvas(ctx, code, x, y, w, h) {
@@ -1871,20 +1782,23 @@ export class Renderer3D {
     this.scene.background = new THREE.Color(0x160a14);
     this.scene.fog = new THREE.FogExp2(0x1a0b15, 0.013);
 
-    this.quality = 'smooth';
+    this.quality = null;
+    this.qualityPreset = QUALITY_PRESETS.medium;
     this.arenaId = 'ptnex';
     this._arenaTexCache = new Map();
     this.camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 120);
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-    this.renderer.setPixelRatio(Math.min(1.25, window.devicePixelRatio || 1));
+    this.renderer.setPixelRatio(Math.min(QUALITY_PRESETS.medium.dprCap, window.devicePixelRatio || 1));
     this.renderer.setSize(window.innerWidth, window.innerHeight);
-    this.renderer.shadowMap.enabled = true;
-    this.renderer.shadowMap.type = THREE.PCFShadowMap;
-    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.1;
+    configureRenderer(this.renderer);
+    this._envRT = setupArenaEnvironment(this.renderer, this.scene);
+    this.postProcess = createPostProcessing(this.renderer, this.scene, this.camera, window.innerWidth, window.innerHeight);
 
-    this.camPos = new THREE.Vector3(0, 10.6, 15.1);
-    this.camLook = new THREE.Vector3(0, 0.15, 0);
+    this.camPos = new THREE.Vector3(0, 9.8, 14.5);
+    this.camLook = new THREE.Vector3(0, 0.22, -0.35);
+    this.cameraDirector = new CameraDirector(this.camera, this.camPos, this.camLook);
+    this._hitStopTimer = 0;
+    this._smashFovBoost = 0;
     // Scratch vectors tái sử dụng để tránh GC gây giật lag
     this._vPos = new THREE.Vector3();
     this._vLook = new THREE.Vector3();
@@ -1915,6 +1829,11 @@ export class Renderer3D {
     this.sjHead = null;
     this.volumetricCones = [];
     this.lampMat = null;
+    this.ledBoards = null;
+    this.ledTrimMat = null;
+    this.courtPbrMaps = null;
+    this.netSystem = null;
+    this.cameraFlashes = null;
     this.racketSpark = null;
     this.shoeWindMeshes = [];
     this.shoeLandRings = [];
@@ -1944,44 +1863,96 @@ export class Renderer3D {
     this.buildProps();
     this.buildEntities();
     this.buildIndicators();
+    this.setQuality('medium');
 
     window.addEventListener('resize', () => this.resize());
   }
 
-  setQuality(mode = 'smooth') {
-    const q = mode === 'high' ? 'high' : 'smooth';
+  setQuality(mode = 'medium') {
+    const q = normalizeQuality(mode);
+    const preset = QUALITY_PRESETS[q];
     if (this.quality === q) return;
     this.quality = q;
-    this.renderer.setPixelRatio(Math.min(q === 'high' ? 1.75 : 1.25, window.devicePixelRatio || 1));
+    this.qualityPreset = preset;
+
+    const dpr = Math.min(preset.dprCap, window.devicePixelRatio || 1);
+    this.renderer.setPixelRatio(dpr);
     this.renderer.setSize(window.innerWidth, window.innerHeight);
+
+    this.renderer.shadowMap.enabled = !!preset.shadows;
     if (this.keyLight) {
-      const sz = q === 'high' ? 1536 : 1024;
-      this.keyLight.shadow.mapSize.set(sz, sz);
-      if (this.keyLight.shadow.map) {
-        this.keyLight.shadow.map.dispose();
-        this.keyLight.shadow.map = null;
+      const prevSize = this.keyLight.shadow.mapSize.x;
+      this.keyLight.castShadow = !!preset.shadows;
+      if (prevSize !== preset.shadowSize) {
+        this.keyLight.shadow.mapSize.set(preset.shadowSize, preset.shadowSize);
+        if (this.keyLight.shadow.map) {
+          this.keyLight.shadow.map.dispose();
+          this.keyLight.shadow.map = null;
+        }
       }
     }
-    this.renderer.shadowMap.type = q === 'high' ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap;
+    this.renderer.shadowMap.type = preset.id === 'low' ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
     this.renderer.shadowMap.needsUpdate = true;
+
+    if ('environmentIntensity' in this.scene) {
+      this.scene.environmentIntensity = preset.envIntensity;
+    }
+
+    const maxAniso = this.renderer.capabilities?.getMaxAnisotropy?.() || 8;
+    const aniso = Math.min(preset.anisotropy || 8, maxAniso);
+    for (const pack of this._arenaTexCache.values()) {
+      for (const tex of Object.values(pack)) {
+        if (tex) { tex.anisotropy = aniso; tex.needsUpdate = true; }
+      }
+    }
+    if (this.courtPbrMaps) {
+      if (this.courtPbrMaps.normalMap) this.courtPbrMaps.normalMap.anisotropy = aniso;
+      if (this.courtPbrMaps.roughnessMap) this.courtPbrMaps.roughnessMap.anisotropy = aniso;
+    }
+    if (this.ledBoards) {
+      if (this.ledBoards.backTex) this.ledBoards.backTex.anisotropy = aniso;
+      if (this.ledBoards.sideTex) this.ledBoards.sideTex.anisotropy = aniso;
+    }
+
+    if (this.postProcess) {
+      this.postProcess.applyPreset(preset);
+      this.postProcess.setSize(window.innerWidth, window.innerHeight, dpr);
+    }
+
+    if (Array.isArray(this.volumetricCones)) {
+      for (const cone of this.volumetricCones) cone.visible = !!preset.volumetric;
+    }
+
+    if (this.crowdMesh && this.crowdCount) {
+      const targetCrowd = Math.max(40, Math.round(this.crowdCount * preset.crowdRatio));
+      this.crowdMesh.count = targetCrowd;
+      if (this.stickLMesh) this.stickLMesh.count = targetCrowd;
+      if (this.stickRMesh) this.stickRMesh.count = targetCrowd;
+    }
+
+    if (this.cameraFlashes) {
+      this.cameraFlashes.setEnabled(!!preset.flashes);
+    }
   }
 
   resize() {
     const w = window.innerWidth;
     const h = window.innerHeight;
+    const dpr = Math.min(this.qualityPreset?.dprCap || 1.35, window.devicePixelRatio || 1);
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
-    this.renderer.setPixelRatio(Math.min(this.quality === 'high' ? 1.75 : 1.25, window.devicePixelRatio || 1));
+    this.renderer.setPixelRatio(dpr);
     this.renderer.setSize(w, h);
+    if (this.postProcess) this.postProcess.setSize(w, h, dpr);
   }
 
   setupLights() {
-    const hemi = new THREE.HemisphereLight(0xeef9ff, 0x3b0c19, 1.38);
+    const hemi = new THREE.HemisphereLight(0xeef9ff, 0x3b0c19, 0.95);
     this.hemiLight = hemi;
     this.scene.add(hemi);
 
     // Đèn chính trên trần chuẩn nhà thi đấu giải Super 1000
-    const key = new THREE.DirectionalLight(0xf8fafc, 2.0);
+    const key = new THREE.DirectionalLight(0xf8fafc, 1.65);
     key.position.set(3.2, 16, 7.5);
     key.castShadow = true;
     key.shadow.mapSize.set(1024, 1024);
@@ -2013,12 +1984,14 @@ export class Renderer3D {
     const id = ARENA_THEMES[arenaId] ? arenaId : 'ptnex';
     if (this._arenaTexCache.has(id)) return this._arenaTexCache.get(id);
     const theme = ARENA_THEMES[id];
-    const pack = {
-      floorTex: makeCanvasTex(512, 512, (ctx, W, H) => drawArenaFloor(ctx, W, H, theme)).tex,
-      mainTex: makeCanvasTex(1024, 2048, (ctx, w, h) => drawCourtTexture(ctx, w, h, true, theme)).tex,
-      sideTex: makeCanvasTex(512, 1024, (ctx, w, h) => drawCourtTexture(ctx, w, h, false, theme)).tex,
-      backdropTex: makeCanvasTex(1024, 512, (ctx, w, h) => drawBackdrop(ctx, w, h, theme)).tex,
-    };
+    const maxAniso = this.renderer.capabilities?.getMaxAnisotropy?.() || 8;
+    const aniso = Math.min(this.qualityPreset?.anisotropy || 16, maxAniso);
+    const floorTex = makeCanvasTex(512, 512, (ctx, W, H) => drawArenaFloor(ctx, W, H, theme)).tex;
+    const mainTex = makeCanvasTex(2048, 4096, (ctx, w, h) => drawCourtTexture(ctx, w, h, true, theme)).tex;
+    const sideTex = makeCanvasTex(512, 1024, (ctx, w, h) => drawCourtTexture(ctx, w, h, false, theme)).tex;
+    const backdropTex = makeCanvasTex(1024, 512, (ctx, w, h) => drawBackdrop(ctx, w, h, theme)).tex;
+    for (const tex of [floorTex, mainTex, sideTex, backdropTex]) tex.anisotropy = aniso;
+    const pack = { floorTex, mainTex, sideTex, backdropTex };
     this._arenaTexCache.set(id, pack);
     return pack;
   }
@@ -2037,9 +2010,20 @@ export class Renderer3D {
     if (this.keyLight) this.keyLight.color.setHex(theme.keyHex);
     if (this.fillLight) this.fillLight.color.setHex(theme.fillHex);
     if (this.rimLight) this.rimLight.color.setHex(theme.rimHex);
-    if (this.lampMat) this.lampMat.color.setHex(theme.lampHex);
+    if (this.lampMat) {
+      this.lampMat.color.setHex(theme.lampHex);
+      if (this.lampMat.emissive) this.lampMat.emissive.setHex(theme.lampHex);
+    }
     if (this.volumetricCones) {
-      this.volumetricCones.forEach((c) => c.material.color.setHex(theme.coneHex));
+      this.volumetricCones.forEach((c) => {
+        if (c.material?.uniforms?.uColor) c.material.uniforms.uColor.value.setHex(theme.coneHex);
+        else if (c.material?.color) c.material.color.setHex(theme.coneHex);
+      });
+    }
+    if (this.ledBoards) this.ledBoards.redraw(theme);
+    if (this.ledTrimMat) {
+      this.ledTrimMat.color.setHex(theme.accentHex);
+      this.ledTrimMat.emissive.setHex(theme.accentHex);
     }
     if (this.floorMesh) {
       this.floorMesh.material.map = tex.floorTex;
@@ -2085,22 +2069,23 @@ export class Renderer3D {
     this.floorMesh = floor;
     this.scene.add(floor);
 
-    // Thảm sân chính PBR Taraflex PVC (bumpMap + roughnessMap + clearcoat satin)
+    // Thảm sân chính PBR Taraflex PVC (normalMap hạt cao su + roughnessMap mòn ma sát + aniso tối đa)
     const padX = 0.75, padZ = 1.05;
     const courtW = PH.COURT_W + padX * 2;
     const courtL = PH.COURT_L + padZ * 2;
-    const { bumpTex, roughTex } = makeCourtMicroMaps();
+    const maxAniso = this.renderer.capabilities?.getMaxAnisotropy?.() || 8;
+    const { normalMap, roughnessMap } = makeCourtPbrMaps(maxAniso);
+    this.courtPbrMaps = { normalMap, roughnessMap };
     const mainCourt = new THREE.Mesh(
       new THREE.PlaneGeometry(courtW, courtL),
-      new THREE.MeshPhysicalMaterial({
+      new THREE.MeshStandardMaterial({
         map: initTex.mainTex,
-        bumpMap: bumpTex,
-        bumpScale: 0.009,
-        roughnessMap: roughTex,
-        roughness: 0.46,
+        normalMap,
+        normalScale: new THREE.Vector2(0.35, 0.35),
+        roughnessMap,
+        roughness: 0.52,
         metalness: 0.04,
-        clearcoat: 0.22,
-        clearcoatRoughness: 0.40,
+        envMapIntensity: 0.85,
       })
     );
     mainCourt.rotation.x = -Math.PI / 2;
@@ -2119,53 +2104,64 @@ export class Renderer3D {
       this.scene.add(sc);
     }
 
-    // Bảng LED nhà tài trợ bao quanh sân
-    const backSponsors = [
-      { text: 'Telara', bg: '#b91c1c' },
-      { text: 'NUSADAYA', bg: '#0f766e' },
-      { text: 'BNR', bg: '#c2410c' },
-      { text: 'BRK', bg: '#1d4ed8' },
-      { text: 'mandara', bg: '#1e3a8a' },
-      { text: 'BRK', bg: '#1d4ed8' },
-      { text: 'mandara', bg: '#0f172a' },
-      { text: 'Voltara', bg: '#0e7490', fg: '#bef264' },
-    ];
-    const sideSponsors = [
-      { text: 'Miloka', bg: '#be123c' },
-      { text: 'PT NEX', bg: '#0369a1' },
-      { text: 'PHUOC THANH', bg: '#991b1b' },
-      { text: 'BKS', bg: '#1d4ed8' },
-      { text: 'PT NEX', bg: '#0284c7' },
-      { text: 'Voltara', bg: '#0f766e', fg: '#bef264' },
-    ];
-    const bTex = makeCanvasTex(2048, 128, (ctx, w, h) => drawSponsorStrip(ctx, w, h, backSponsors)).tex;
-    const sTex = makeCanvasTex(2048, 128, (ctx, w, h) => drawSponsorStrip(ctx, w, h, sideSponsors)).tex;
+    // Bảng LED A-board chạy chữ SMASH ARENA 27 (UV scroll mượt, 0 chi phí vẽ lại)
+    this.ledBoards = createLedBoardTextures(theme, maxAniso);
+    const ledTrimMat = new THREE.MeshStandardMaterial({
+      color: theme.accentHex,
+      emissive: theme.accentHex,
+      emissiveIntensity: 1.25,
+      roughness: 0.2,
+      toneMapped: false,
+    });
+    this.ledTrimMat = ledTrimMat;
 
     const bezelMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, metalness: 0.72, roughness: 0.28 });
     const backBoard = new THREE.Mesh(
       new THREE.BoxGeometry(11.86, 0.78, 0.16),
-      new THREE.MeshStandardMaterial({ map: bTex, emissiveMap: bTex, emissive: 0xffffff, emissiveIntensity: 0.44, roughness: 0.34 })
+      new THREE.MeshStandardMaterial({
+        map: this.ledBoards.backTex,
+        emissiveMap: this.ledBoards.backTex,
+        emissive: 0xffffff,
+        emissiveIntensity: 0.62,
+        roughness: 0.30,
+      })
     );
     backBoard.position.set(0, 0.39, -8.5);
     const backCap = new THREE.Mesh(new THREE.BoxGeometry(11.9, 0.045, 0.20), bezelMat);
     backCap.position.set(0, 0.79, -8.5);
-    this.scene.add(backBoard, backCap);
+    const backTrim = new THREE.Mesh(new THREE.BoxGeometry(11.9, 0.028, 0.19), ledTrimMat);
+    backTrim.position.set(0, 0.755, -8.5);
+    this.scene.add(backBoard, backCap, backTrim);
 
-    const sideMatLED = new THREE.MeshStandardMaterial({ map: sTex, emissiveMap: sTex, emissive: 0xffffff, emissiveIntensity: 0.42, roughness: 0.34 });
+    const sideMatLED = new THREE.MeshStandardMaterial({
+      map: this.ledBoards.sideTex,
+      emissiveMap: this.ledBoards.sideTex,
+      emissive: 0xffffff,
+      emissiveIntensity: 0.60,
+      roughness: 0.30,
+    });
     for (const sx of [-5.85, 5.85]) {
       const sb = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.74, 16.84), sideMatLED);
       sb.position.set(sx, 0.37, 0.0);
       const scCap = new THREE.Mesh(new THREE.BoxGeometry(0.20, 0.045, 16.88), bezelMat);
       scCap.position.set(sx, 0.75, 0.0);
-      this.scene.add(sb, scCap);
+      const scTrim = new THREE.Mesh(new THREE.BoxGeometry(0.19, 0.028, 16.88), ledTrimMat);
+      scTrim.position.set(sx, 0.718, 0.0);
+      this.scene.add(sb, scCap, scTrim);
     }
 
-    // Dàn giàn thép đèn pha nhà thi đấu + cáp treo + cụm LED floodlights + tia sáng volumetric nhẹ
+    // Dàn giàn thép đèn pha nhà thi đấu + cáp treo + cụm LED floodlights HDR (bắt Selective Bloom) + nón sáng volumetric Fresnel
     const trussMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.78, roughness: 0.32 });
-    const lampMat = new THREE.MeshBasicMaterial({ color: theme.lampHex });
+    const lampMat = new THREE.MeshStandardMaterial({
+      color: theme.lampHex,
+      emissive: theme.lampHex,
+      emissiveIntensity: 3.2,
+      roughness: 0.15,
+      toneMapped: false,
+    });
     this.lampMat = lampMat;
     this.volumetricCones = [];
-    const coneGeo = new THREE.ConeGeometry(2.6, 8.8, 16, 1, true);
+    const coneGeo = new THREE.ConeGeometry(2.85, 8.8, 20, 1, true);
     for (const lz of [-9.5, -2.5, 4.4]) {
       const barTop = new THREE.Mesh(new THREE.BoxGeometry(22, 0.16, 0.22), trussMat);
       barTop.position.set(0, 8.95, lz);
@@ -2183,15 +2179,8 @@ export class Renderer3D {
         const lamp = new THREE.Mesh(new THREE.BoxGeometry(0.88, 0.07, 0.30), lampMat);
         lamp.position.set(lx, 8.39, lz);
         this.scene.add(housing, lamp);
-        if (lz === -2.5) {
-          const cMat = new THREE.MeshBasicMaterial({
-            color: theme.coneHex,
-            transparent: true,
-            opacity: 0.035,
-            depthWrite: false,
-            side: THREE.DoubleSide,
-            blending: THREE.AdditiveBlending,
-          });
+        if (lz === -2.5 || lz === 4.4) {
+          const cMat = makeVolumetricConeMaterial(theme.coneHex);
           const cone = new THREE.Mesh(coneGeo, cMat);
           cone.position.set(lx, 4.15, lz);
           this.scene.add(cone);
@@ -2333,49 +2322,13 @@ export class Renderer3D {
     this.crowdCount = count;
     this._crowdDummy = dummy;
     this.scene.add(crowd, stickL, stickR);
+    this.cameraFlashes = createCameraFlashSystem(this.crowdData, this.scene);
   }
 
   buildNet() {
-    this.netGroup = new THREE.Group();
-    const netTex = makeCanvasTex(1024, 160, drawNetTexture).tex;
-    const netMesh = new THREE.Mesh(
-      new THREE.PlaneGeometry(PH.COURT_W + 0.06, 0.76, 16, 2),
-      new THREE.MeshBasicMaterial({ map: netTex, transparent: true, opacity: 0.94, side: THREE.DoubleSide, depthWrite: false })
-    );
-    // Độ võng nhẹ tự nhiên ở giữa lưới (1.55m -> 1.524m)
-    const pos = netMesh.geometry.attributes.position;
-    for (let i = 0; i < pos.count; i++) {
-      const x = pos.getX(i);
-      const frac = Math.min(1, Math.abs(x) / PH.HALF_W);
-      const sag = (1 - frac * frac) * 0.026;
-      pos.setY(i, pos.getY(i) - sag);
-    }
-    pos.needsUpdate = true;
-    netMesh.position.set(0, PH.NET_H - 0.38, 0);
-    this.netMesh = netMesh;
-    this.netGroup.add(netMesh);
-
-    // Thanh mép trắng trên cùng sắc nét
-    const tapeMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, emissive: 0xffffff, emissiveIntensity: 0.25, roughness: 0.4 });
-    const tape = new THREE.Mesh(new THREE.BoxGeometry(PH.COURT_W + 0.08, 0.055, 0.022), tapeMat);
-    tape.position.set(0, PH.NET_H - 0.02, 0);
-    this.netGroup.add(tape);
-
-    // Cột lưới xanh đậm & đế nặng
-    const postMat = new THREE.MeshStandardMaterial({ color: 0x1e3a8a, metalness: 0.45, roughness: 0.35 });
-    const baseMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.7 });
-    for (const sx of [-1, 1]) {
-      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.032, PH.NET_H + 0.04, 12), postMat);
-      post.position.set(sx * (PH.HALF_W + 0.06), (PH.NET_H + 0.04) / 2, 0);
-      post.castShadow = true;
-      const base = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.22, 0.65), baseMat);
-      base.position.set(sx * (PH.HALF_W + 0.28), 0.11, 0);
-      base.castShadow = true;
-      base.receiveShadow = true;
-      const arm = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.045, 0.045), postMat);
-      arm.position.set(sx * (PH.HALF_W + 0.18), 0.18, 0);
-      this.netGroup.add(post, base, arm);
-    }
+    this.netSystem = createNetSystem(PH);
+    this.netGroup = this.netSystem.netGroup;
+    this.netMesh = this.netSystem.netMesh;
     this.scene.add(this.netGroup);
   }
 
@@ -2712,6 +2665,9 @@ export class Renderer3D {
       createPlayerRig({ shirt: 0x1d4ed8, accent: 0x93c5fd, shorts: 0x0f172a, skin: 0xe8b896, hair: 0x172554, shoe: 0xf8fafc, racket: 0x22d3ee, grip: 0x0e7490, band: 0xfacc15 }, 'CN'),
     ];
     this.scene.add(this.playerRigs[0], this.playerRigs[1]);
+    // Nạp model người thật (.glb) nếu có sẵn trong assets/models/ (fallback về procedural rig nâng cấp)
+    attachHybridAthlete(this.playerRigs[0], 'player', { racketId: 'drivex12', shoeId: 'pc65z4' });
+    attachHybridAthlete(this.playerRigs[1], 'opponent', { racketId: 'drivex12', shoeId: 'pc65z4' });
 
     this.shuttleRig = createShuttleRig();
     this.scene.add(this.shuttleRig);
@@ -2725,16 +2681,10 @@ export class Renderer3D {
     this.shShadow.position.y = 0.012;
     this.scene.add(this.shShadow);
 
-    // Vệt quỹ đạo cầu 3D (dùng Line + Tube đơn giản nhẹ)
+    // Dải lụa quỹ đạo cầu 3D hướng camera (Badminton 27 silk ribbon + HDR bloom khi Smash)
     this.maxTrail = 28;
-    const positions = new Float32Array(this.maxTrail * 3);
-    const geom = new THREE.BufferGeometry();
-    geom.setAttribute('position', new THREE.BufferAttribute(positions, 3));
-    this.trailLine = new THREE.Line(
-      geom,
-      new THREE.LineBasicMaterial({ color: 0xfef08a, transparent: true, opacity: 0.72 })
-    );
-    this.scene.add(this.trailLine);
+    this.shuttleTrail = createShuttleRibbonTrail(this.scene, this.maxTrail);
+    this.trailLine = this.shuttleTrail.mesh;
 
     // 2 nhân viên lau sân giải PHUOC THANH + vệt bóng sàn khi lau
     this.moppers = [createMopperRig(0xe6bc98, 0x1e293b), createMopperRig(0xdfaf8c, 0x0f172a)];
@@ -2811,12 +2761,12 @@ export class Renderer3D {
     this.landMark.visible = false;
     this.scene.add(this.landMark);
 
-    // Vòng sóng xung kích khi đập cầu
-    this.impactRing = new THREE.Mesh(
-      new THREE.RingGeometry(0.18, 0.25, 24),
-      new THREE.MeshBasicMaterial({ color: 0xfde68a, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false })
-    );
-    this.scene.add(this.impactRing);
+    // Vòng sóng xung kích kép (dual-ring shockwave) khi Perfect Timing / Jump Smash
+    this.impactFx = createImpactShockwave(this.scene);
+    this.impactRing = this.impactFx.group;
+
+    // Vòng định vị Mini Hawk-Eye + tia quét laser sát vạch biên
+    this.hawkMarker = createHawkEyeMarker(this.scene);
 
     // Vòng mục tiêu luyện tập cùng HLV (trên sân phía trên)
     this.trainTargetRing = new THREE.Group();
@@ -2942,7 +2892,7 @@ export class Renderer3D {
     this.scene.add(this.reachZoneGrp);
   }
 
-  applyKit(idx, kit, countryCode = 'VN') {
+  applyKit(idx, kit, countryCode = 'VN', playerName = '') {
     const cc = String(countryCode || 'VN').toUpperCase();
     const code3 = getCountryCode3(cc);
     const nat = NATIONAL_KITS[cc] || NATIONAL_KITS.VN;
@@ -2952,15 +2902,21 @@ export class Renderer3D {
     const accentHex = isSameCountryAway ? nat.shirt : nat.accent;
     const shortsHex = isSameCountryAway ? nat.shorts : nat.shorts;
     const bandHex = isSameCountryAway ? nat.shirt : (nat.band || nat.accent);
-    const cacheKey = `${shirtHex}-${accentHex}-${shortsHex}-${kit.skin}-${code3}-${cc}-${nat.pattern}`;
+    const cacheKey = `${shirtHex}-${accentHex}-${shortsHex}-${kit.skin}-${code3}-${cc}-${nat.pattern}-${playerName}`;
     if (this._lastKits[idx] === cacheKey) return;
     this._lastKits[idx] = cacheKey;
-    const m = this.playerRigs[idx].userData.mats;
+    const rigUD = this.playerRigs[idx].userData;
+    rigUD._pendingKit = { shirtHex, accentHex, shortsHex, skinHex: kit.skin };
+    rigUD.glbCtrl?.applyKit?.(rigUD._pendingKit);
+    const m = rigUD.mats;
     m.shirtMat.color.setHex(shirtHex);
     m.accentMat.color.setHex(accentHex);
     m.shortMat.color.setHex(0xffffff);
     m.hairMat.color.setHex(kit.hair);
     m.bandMat.color.setHex(bandHex);
+    if (rigUD.ponytailGrp) {
+      rigUD.ponytailGrp.visible = isFemaleAthleteName(playerName);
+    }
     if (m.shortMat) {
       const sk = `${shortsHex}-${accentHex}`;
       let st = this._shortsCache.get(sk);
@@ -2982,10 +2938,10 @@ export class Renderer3D {
       m.skinMat.needsUpdate = true;
     }
     if (m.jerseyMat) {
-      const jk = `${shirtHex}-${accentHex}-${code3}-${cc}-${nat.pattern}`;
+      const jk = `${shirtHex}-${accentHex}-${code3}-${cc}-${nat.pattern}-${playerName}`;
       let jt = this._jerseyCache.get(jk);
       if (!jt) {
-        jt = makeJerseyTexture(shirtHex, accentHex, code3, cc, nat.pattern);
+        jt = makeProJerseyTexture(shirtHex, accentHex, code3, cc, nat.pattern, playerName, drawFlagCanvas);
         this._jerseyCache.set(jk, jt);
       }
       m.jerseyMat.map = jt;
@@ -2994,7 +2950,7 @@ export class Renderer3D {
     if (m.faceMat) {
       let ft = this._faceCache.get(kit.skin);
       if (!ft) {
-        ft = makeFaceTexture(kit.skin);
+        ft = makeProFaceTexture(kit.skin);
         this._faceCache.set(kit.skin, ft);
       }
       m.faceMat.map = ft;
@@ -3006,11 +2962,16 @@ export class Renderer3D {
     const key = `${racketId || 'drivex12'}|${shoeId || 'pc65z4'}`;
     if (this._lastEquip[idx] === key) return;
     this._lastEquip[idx] = key;
-    const m = this.playerRigs[idx]?.userData?.mats;
+    const u = this.playerRigs[idx]?.userData;
+    if (u) u._pendingEquip = { racketId, shoeId };
+    const m = u?.mats;
     if (!m) return;
     const rk = getRacket(racketId);
     const sh = getShoe(shoeId);
-    if (m.racketMats && rk) {
+    if (u.racket?.userData?.applyRacket && rk) {
+      u.racket.userData.applyRacket(rk);
+      tryLoadEquipmentGlb('rackets', racketId, u.racket);
+    } else if (m.racketMats && rk) {
       const rm = m.racketMats;
       rm.frameMatL.color.setHex(rk.frameL);
       rm.frameMatL.emissive.setHex(rk.frameL);
@@ -3027,6 +2988,12 @@ export class Renderer3D {
       m.swooshMat.color.setHex(swCol);
     }
     if (sh) {
+      if (Array.isArray(u.shoeGroups) && u.shoeGroups.length) {
+        for (const sg of u.shoeGroups) {
+          sg?.userData?.applyShoe?.(sh);
+          tryLoadEquipmentGlb('shoes', shoeId, sg);
+        }
+      }
       if (m.shoeUpperMat) {
         m.shoeUpperMat.color.setHex(sh.upper);
         m.shoeUpperMat.emissive.setHex(sh.upper);
@@ -3039,6 +3006,7 @@ export class Renderer3D {
       }
       if (m.shoeSoleMat) m.shoeSoleMat.color.setHex(sh.sole);
     }
+    u.glbCtrl?.applyEquipment?.(racketId, shoeId);
   }
 
   startIntro() {
@@ -3054,10 +3022,17 @@ export class Renderer3D {
   skipIntro() {
     this.introActive = false;
     this.introTime = this.introDur;
-    this.renderer.toneMappingExposure = 1.1;
-    if (this.lampMat) this.lampMat.color.setHex(0xe0f2fe);
+    this.renderer.toneMappingExposure = 1.14;
+    const lampHex = ARENA_THEMES[this.arenaId]?.lampHex ?? 0xe0f2fe;
+    if (this.lampMat) {
+      this.lampMat.color.setHex(lampHex);
+      if (this.lampMat.emissive) this.lampMat.emissive.setHex(lampHex);
+      if ('emissiveIntensity' in this.lampMat) this.lampMat.emissiveIntensity = 3.2;
+    }
     for (let i = 0; i < this.volumetricCones.length; i++) {
-      this.volumetricCones[i].material.opacity = 0.025;
+      const m = this.volumetricCones[i].material;
+      if (m?.uniforms?.uOpacity) m.uniforms.uOpacity.value = 0.085;
+      else if (m) m.opacity = 0.025;
     }
   }
 
@@ -3252,7 +3227,7 @@ export class Renderer3D {
     }
   }
 
-  animatePlayerRig(rigHolder, state, dirZ, stamina, isHumanServeTarget, heightScale = 1.0, shuttlePos = null) {
+  animatePlayerRig(rigHolder, state, dirZ, stamina, isHumanServeTarget, heightScale = 1.0, shuttlePos = null, dt = 0.016, extra = null) {
     const u = rigHolder.userData;
     const sx = Number.isFinite(state.x) ? state.x : 0;
     const sy = Number.isFinite(state.y) ? state.y : 0;
@@ -3279,22 +3254,18 @@ export class Renderer3D {
     const chasseYaw = isChasse ? -sLean * 0.35 : -sLean * 0.55;
 
     const splitHop = sSplit > 0 ? Math.sin(sSplit * Math.PI) * 0.075 : 0;
-    const splitDip = sSplit > 0 ? (1 - sSplit) * sSplit * 0.14 : 0;
+    // Chuỗi động lực học Split-Step, Lunge sâu & Jump Smash chuẩn VĐV pro + đế giày bám mặt sân
+    const splitDip = sSplit > 0 ? Math.sin(sSplit * Math.PI) * 0.105 : 0;
     const landDip = sLand > 0 ? Math.sin(sLand * Math.PI) * 0.16 : 0;
 
     u.root.position.y = sy + (state.onGround ? splitHop : 0);
     u.root.rotation.y = baseYaw + chasseYaw + retreatPivot;
     u.root.rotation.z = sLean * 0.18;
 
-    // Tư thế thủ thấp chuẩn pro: bàn chân sát thảm khi đứng, hạ thấp trọng tâm khi split/lunge/hạ cánh
-    const readySquat = 0.025;
-    const bob = state.onGround
-      ? -readySquat + Math.sin(this.time * 5.8) * 0.012 * (1 - mv) - Math.abs(Math.sin(sGait)) * (isChasse ? 0.055 : 0.042) * mv - sLunge * 0.31 - splitDip - landDip
-      : 0.05;
-    u.body.position.y = 0.895 + bob;
+    u.body.position.y = 0.895;
     let pelvisY = 0;
     let chestY = 0;
-    u.torso.rotation.x = 0.22 + mv * 0.16 + sLunge * 0.46 + landDip * 0.52;
+    u.torso.rotation.x = 0.24 + mv * 0.15 + sLunge * 0.48 + sSplit * 0.16 + landDip * 0.52;
 
     const sw = state.sw || { active: false };
     const aimYaw = Number.isFinite(sw.aimYaw) ? clamp(sw.aimYaw, -0.95, 0.95) : 0;
@@ -3310,7 +3281,7 @@ export class Renderer3D {
     let faceW = 0;
 
     // Chân giải phẫu đúng bên: legR (-X cùng bên tay vợt -> dang ngoài là âm -Z), legL (+X -> dang ngoài là dương +Z)
-    const wideBase = 0.11 + sSplit * 0.11;
+    const wideBase = 0.12 + sSplit * 0.16;
     let rHipZ = -wideBase;
     let lHipZ = wideBase;
 
@@ -3361,20 +3332,20 @@ export class Renderer3D {
         lShX = shUp; lShZ = -0.36; lElbX = -0.22;
       }
     } else if (sLunge > 0.08) {
-      // Lao lưới chân thuận (racket leg = legR) gập sâu về trước, chân trái duỗi thẳng kéo mũi giày
+      // Lao lưới sâu: chân thuận gập phẳng đế bám thảm, chân sau duỗi dài kéo má trong mũi giày
       const lc = clamp(sLunge, 0, 1);
-      u.legR.hip.rotation.x = -1.04 * sLunge - 0.14;
-      u.legR.knee.rotation.x = 0.96 * sLunge + 0.18;
-      u.legL.hip.rotation.x = 0.8 * sLunge;
-      u.legL.knee.rotation.x = Math.max(0.14, 0.28 - 0.12 * sLunge);
-      rAnkX = -0.22 * lc;
-      lAnkX = 0.68 * lc;
-      lAnkZ = 0.28 * lc;
-      rHipZ = -0.14; lHipZ = 0.18;
+      u.legR.hip.rotation.x = -1.12 * sLunge - 0.14;
+      u.legR.knee.rotation.x = 1.06 * sLunge + 0.18;
+      u.legL.hip.rotation.x = 0.86 * sLunge;
+      u.legL.knee.rotation.x = Math.max(0.12, 0.26 - 0.12 * sLunge);
+      rAnkX = clamp(-(u.legR.hip.rotation.x + u.legR.knee.rotation.x) * 0.90, -0.45, 0.45);
+      lAnkX = 0.72 * lc;
+      lAnkZ = 0.34 * lc;
+      rHipZ = -0.15; lHipZ = 0.20;
       // Tay trái duỗi thẳng ra sau làm đối trọng giữ thăng bằng
-      lShX = lerp(lShX, 0.92, lc);
-      lShZ = lerp(lShZ, -0.62, lc);
-      lElbX = lerp(lElbX, -0.16, lc);
+      lShX = lerp(lShX, 1.05, lc);
+      lShZ = lerp(lShZ, -0.68, lc);
+      lElbX = lerp(lElbX, -0.12, lc);
     } else if (isChasse) {
       // Bước trượt ngang Chasse: hai chân mở - khép nhịp nhàng không bắt chéo
       const ch = (Math.sin(sGait * 1.15) * 0.5 + 0.5) * mv;
@@ -3396,18 +3367,29 @@ export class Renderer3D {
       rAnkX = clamp(Math.sin(sGait) * 0.38 * mv, -0.18, 0.38);
       lAnkX = clamp(-Math.sin(sGait) * 0.38 * mv, -0.18, 0.38);
     } else {
-      const kneeBase = 0.34 + splitDip * 1.8 + landDip * 1.6;
+      const kneeBase = 0.36 + splitDip * 2.1 + landDip * 1.65;
       u.legR.hip.rotation.x = -kneeBase * 0.62;
       u.legR.knee.rotation.x = kneeBase;
       u.legL.hip.rotation.x = -kneeBase * 0.62;
       u.legL.knee.rotation.x = kneeBase;
-      rAnkX = 0.28 * sSplit;
-      lAnkX = 0.28 * sSplit;
+      // Giữ mặt đế giày phẳng bám thảm trong tư thế thủ & Split-Step
+      rAnkX = clamp(-(u.legR.hip.rotation.x + u.legR.knee.rotation.x) * 0.85, -0.5, 0.5);
+      lAnkX = clamp(-(u.legL.hip.rotation.x + u.legL.knee.rotation.x) * 0.85, -0.5, 0.5);
     }
     u.legR.hip.rotation.z = rHipZ;
     u.legL.hip.rotation.z = lHipZ;
     u.legR.ankle.rotation.set(rAnkX, 0, rAnkZ);
     u.legL.ankle.rotation.set(lAnkX, 0, lAnkZ);
+
+    // Chống trượt/lơ lửng: tự tính chiều cao thân để đế giày thấp nhất bám chuẩn mặt thảm (y ≈ 0.004)
+    if (state.onGround) {
+      const dropR = 0.06 + 0.42 * Math.cos(u.legR.hip.rotation.x) * Math.cos(rHipZ) + 0.34 * Math.cos(u.legR.hip.rotation.x + u.legR.knee.rotation.x) * Math.cos(rHipZ) + 0.072;
+      const dropL = 0.06 + 0.42 * Math.cos(u.legL.hip.rotation.x) * Math.cos(lHipZ) + 0.34 * Math.cos(u.legL.hip.rotation.x + u.legL.knee.rotation.x) * Math.cos(lHipZ) + 0.072;
+      const breathe = Math.sin(this.time * 5.8) * 0.008 * (1 - mv);
+      u.body.position.y = Math.max(dropR, dropL) + 0.004 + breathe;
+    } else {
+      u.body.position.y = 0.945;
+    }
 
     // Chuỗi động lực học hông xoay dẫn trước vai (kinetic chain: -Y rút vai phải ra sau, +Y quất vai phải về trước)
     if (sw.active) {
@@ -3420,37 +3402,37 @@ export class Renderer3D {
         const sliceRoll = isDrop ? (aimYaw >= 0 ? 0.34 : -0.34) : 0;
         if (phase === 'wind') {
           const e = easeOutQ(p);
-          rShX = lerp(-0.92, isJump ? -3.02 : -2.88, e);
-          rShZ = lerp(0.32, 0.68, e);
-          rElbX = lerp(-1.05, -1.25, e);
-          rElbY = lerp(0, -0.35, e);
-          rkY = lerp(0, -1.1 + aimYaw * 0.2, e);
-          rkX = lerp(-0.22, -0.58, e);
-          lShX = lerp(-0.48, isJump ? -2.25 : -1.85, e);
-          lShZ = lerp(-0.46, -0.58, e);
-          lElbX = lerp(-0.62, -0.15, e);
-          pelvisY = lerp(0, (isJump ? -0.30 : -0.24) + aimYaw * 0.12, e);
-          chestY = lerp(0, (isJump ? -0.44 : -0.36) + aimYaw * 0.12, e);
-          u.torso.rotation.x -= (isJump ? 0.28 : 0.2) * e;
-          ikW = 0.32 * easeInQ(p);
+          rShX = lerp(-0.92, isJump ? -3.08 : -2.88, e);
+          rShZ = lerp(0.32, isJump ? 0.72 : 0.68, e);
+          rElbX = lerp(-1.05, -1.28, e);
+          rElbY = lerp(0, isJump ? -0.42 : -0.35, e);
+          rkY = lerp(0, -1.16 + aimYaw * 0.2, e);
+          rkX = lerp(-0.22, -0.62, e);
+          lShX = lerp(-0.48, isJump ? -2.32 : -1.85, e);
+          lShZ = lerp(-0.46, -0.62, e);
+          lElbX = lerp(-0.62, -0.14, e);
+          pelvisY = lerp(0, (isJump ? -0.34 : -0.24) + aimYaw * 0.12, e);
+          chestY = lerp(0, (isJump ? -0.50 : -0.36) + aimYaw * 0.12, e);
+          u.torso.rotation.x -= (isJump ? 0.34 : 0.22) * e;
+          ikW = 0.34 * easeInQ(p);
         } else if (phase === 'strike') {
           const e = easeInQ(p);
           const eHip = easeOutQ(p); // Hông quay mở trước vai!
-          rShX = lerp(isJump ? -3.02 : -2.88, -1.35, e);
-          rShZ = lerp(0.68, 0.08 - aimYaw * 0.25, e);
-          rElbX = lerp(-1.25, -0.06, e);
-          rElbY = lerp(-0.35, 0.35 + aimYaw * 0.35, e);
-          rkY = lerp(-1.1, aimYaw * 0.95, e);
-          rkX = lerp(-0.58, impactPitch, e);
+          rShX = lerp(isJump ? -3.08 : -2.88, -1.32, e);
+          rShZ = lerp(isJump ? 0.72 : 0.68, 0.06 - aimYaw * 0.25, e);
+          rElbX = lerp(-1.28, -0.04, e);
+          rElbY = lerp(isJump ? -0.42 : -0.35, (isJump ? 0.58 : 0.42) + aimYaw * 0.35, e);
+          rkY = lerp(-1.16, aimYaw * 1.0, e);
+          rkX = lerp(-0.62, impactPitch, e);
           rkZ = lerp(0, sliceRoll, e);
-          lShX = lerp(isJump ? -2.25 : -1.85, 0.35, e);
-          lShZ = lerp(-0.58, -0.22, e);
-          lElbX = lerp(-0.15, -0.95, e);
-          pelvisY = lerp((isJump ? -0.30 : -0.24), (isJump ? 0.28 : 0.22) + aimYaw * 0.22, eHip);
-          chestY = lerp((isJump ? -0.44 : -0.36), (isJump ? 0.24 : 0.18) + aimYaw * 0.2, e);
-          u.torso.rotation.x += (isJump ? 0.42 : 0.26) * e;
-          swooOp = isJump ? 0.68 : (isDrop ? 0.26 : 0.52);
-          ikW = lerp(0.32, 1.0, eHip);
+          lShX = lerp(isJump ? -2.32 : -1.85, 0.42, e);
+          lShZ = lerp(-0.62, -0.22, e);
+          lElbX = lerp(-0.14, -0.98, e);
+          pelvisY = lerp((isJump ? -0.34 : -0.24), (isJump ? 0.32 : 0.22) + aimYaw * 0.22, eHip);
+          chestY = lerp((isJump ? -0.50 : -0.36), (isJump ? 0.28 : 0.18) + aimYaw * 0.2, e);
+          u.torso.rotation.x += (isJump ? 0.48 : 0.28) * e;
+          swooOp = isJump ? 0.72 : (isDrop ? 0.26 : 0.52);
+          ikW = lerp(0.34, 1.0, eHip);
           faceW = sw.launchDir ? eHip : 0;
         } else if (phase === 'follow') {
           const e = easeOutC(p);
@@ -3673,6 +3655,14 @@ export class Renderer3D {
 
     u.swoosh.material.opacity = swooOp;
 
+    // Đuôi tóc nữ VĐV đung đưa tự nhiên theo tốc độ chạy và độ nghiêng thân
+    if (u.ponytailGrp && u.ponytailGrp.visible) {
+      const swayX = clamp(mv * 0.42 + (state.onGround ? 0 : 0.28) + Math.sin(sGait * 2) * 0.14 * mv, -0.1, 0.85);
+      const swayZ = clamp(-sLean * 0.55 + Math.cos(this.time * 6.4) * 0.08 * (0.35 + mv), -0.45, 0.45);
+      u.ponytailGrp.rotation.x = lerp(u.ponytailGrp.rotation.x, swayX, clamp(dt * 12, 0, 1));
+      u.ponytailGrp.rotation.z = lerp(u.ponytailGrp.rotation.z, swayZ, clamp(dt * 12, 0, 1));
+    }
+
     // Bóng đổ co giãn theo độ cao nhảy
     const bs = 1 / (1 + state.y * 0.7);
     u.blob.scale.setScalar(bs);
@@ -3684,6 +3674,11 @@ export class Renderer3D {
     u.stamFill.position.x = -(1 - sf) * 0.31;
     u.stamFill.material.color.setHex(sf > 0.5 ? 0x4ade80 : sf > 0.25 ? 0xfacc15 : 0xf87171);
     u.stamBg.visible = !isHumanServeTarget;
+
+    // Cập nhật AnimationMixer hoặc retarget trực tiếp xương người thật (.glb)
+    if (u.glbCtrl?.ready) {
+      u.glbCtrl.update(dt, state, extra || {}, u);
+    }
   }
 
   updateCutsceneVisuals(game) {
@@ -3893,6 +3888,7 @@ export class Renderer3D {
         ru.legL.knee.rotation.x = Math.max(0.14, stride * 0.55 + 0.16);
         ru.swoosh.material.opacity = 0;
         ru.stamBg.visible = false;
+        ru.glbCtrl?.syncFromProcedural?.(ru);
       }
       if (this.racketSpark) {
         this.racketSpark.visible = sparkAmt > 0.02;
@@ -3996,135 +3992,36 @@ export class Renderer3D {
         ru.legL.knee.rotation.x = Math.max(0.12, stride * 0.55 + 0.14);
         ru.swoosh.material.opacity = 0;
         ru.stamBg.visible = false;
+        ru.glbCtrl?.syncFromProcedural?.(ru);
       }
     }
   }
 
   updateCamera(dt, game) {
-    const localSide = game.online && game.online.active ? game.online.localSide : 0;
-    const zSign = localSide === 0 ? 1 : -1;
-    const pLocal = game.players[localSide] || game.players[0];
-    const narrowBoost = Math.max(0, 1.62 - this.camera.aspect) * 18;
-    const targetPos = this._vPos;
-    const targetLook = this._vLook;
-    let targetFov = 45;
-
-    if (this.introActive) {
-      this.introTime += dt;
-      const p = clamp(this.introTime / Math.max(0.01, this.introDur), 0, 1);
-      const e = easeInOut(p);
-      // Camera fly-through từ trên khán đài quét xuống góc toàn cảnh sân đấu
-      const ang = lerp(-0.82, 0.0, e);
-      const rad = lerp(22.5, 15.1, e);
-      targetPos.set(Math.sin(ang) * rad, lerp(14.5, 10.6, e), Math.cos(ang) * rad);
-      targetLook.set(0, lerp(1.9, 0.15, e), lerp(-2.2, 0, e));
-      targetFov = lerp(52, 45, e);
-      // Đèn trần nhà thi đấu bật sáng dần kèm tia sáng volumetric nhẹ
-      const glow = easeOutC(clamp((p - 0.08) / 0.72, 0, 1));
-      this.renderer.toneMappingExposure = lerp(0.42, 1.10, glow);
-      if (this.lampMat) {
-        const lum = Math.round(lerp(60, 240, glow));
-        this.lampMat.color.setRGB(lum / 255 * 0.9, lum / 255 * 0.96, lum / 255);
-      }
-      for (let i = 0; i < this.volumetricCones.length; i++) {
-        this.volumetricCones[i].material.opacity = lerp(0.005, 0.075, Math.sin(clamp(p / 0.9, 0, 1) * Math.PI)) + glow * 0.02;
-      }
-      if (p >= 1) this.skipIntro();
-    } else if (this.ceremonyActive) {
-      const t = this.ceremonyTime;
-      const e = easeOutC(clamp(t / 1.6, 0, 1));
-      const ang = Math.sin(Math.max(0, t - 1.0) * 0.30) * 0.34;
-      const rad = lerp(11.4, 5.9, e);
-      targetPos.set(Math.sin(ang) * rad, lerp(6.6, 2.25, e), Math.cos(ang) * rad - 0.15);
-      targetLook.set(0, 1.68, -0.45);
-      targetFov = lerp(45, 40, e);
-    } else if (game.cutscene && game.cutscene.type === 'prematch') {
-      const cu = clamp(game.cutscene.t / Math.max(0.01, game.cutscene.dur), 0, 1);
-      if (cu < 0.62) {
-        // Cận cảnh 2 cây vợt đang cầm khi chạm vợt đầu trận
-        targetPos.set(-2.35, 2.08, 2.25);
-        targetLook.set(0, 1.56, 0);
-        targetFov = 36;
-      } else if (cu < 0.86) {
-        // Pan sang trọng tài chính gật đầu ra hiệu bắt đầu
-        targetPos.set(-2.8, 2.35, 3.6);
-        targetLook.set(2.3, 1.72, 0);
-        targetFov = 39;
-      } else {
-        targetPos.set(0, 10.6, zSign * 15.1);
-        targetLook.set(0, 0.15, 0);
-        targetFov = 45;
-      }
-    } else if (game.cutscene && game.cutscene.type === 'postmatch') {
-      const cu = clamp(game.cutscene.t / Math.max(0.01, game.cutscene.dur), 0, 1);
-      if (cu < 0.30) {
-        const w = game.players[game.cutscene.winnerSide ?? 0] || game.players[0];
-        targetPos.set(w.x * 0.4 + 2.8, 3.1, w.z + 4.4 * zSign);
-        targetLook.set(w.x, 1.25, w.z);
-        targetFov = 38;
-      } else {
-        const orb = (cu - 0.30) * 0.85;
-        targetPos.set(3.55 - Math.cos(orb) * 3.4, 2.15, Math.sin(orb) * 2.8 + 2.2);
-        targetLook.set(3.55, 1.25, 0);
-        targetFov = 36;
-      }
-    } else if (game.cutscene && game.cutscene.type === 'mop') {
-      const zz = Number.isFinite(game.cutscene.zoneZ) ? game.cutscene.zoneZ : 1.6;
-      const zx = Number.isFinite(game.cutscene.zoneX) ? game.cutscene.zoneX : 0;
-      targetPos.set(-5.6, 3.1, zz + 4.8);
-      targetLook.set(zx * 0.35, 0.75, zz);
-      targetFov = 39;
-    } else if (game.cutscene && game.cutscene.type === 'shuttle') {
-      const srv = game.players[game.cutscene.serverSide] || game.server || game.players[0];
-      targetPos.set(-4.9, 2.7, srv.z + 3.6 * zSign);
-      targetLook.set((srv.x - 3.95) * 0.45, 1.25, (srv.z + 0.95) * 0.5);
-      targetFov = 38;
-    } else if (game.irsActive && game.lastCall) {
-      const c = game.lastCall;
-      const sx = Math.sign(c.x || 1) * 1.4;
-      const sz = c.z + (c.z < 0 ? 1.8 : -1.8);
-      targetPos.set(c.x + sx, 1.35, sz);
-      targetLook.set(c.x, 0.05, c.z);
-      targetFov = 32;
-    } else if (game.replaying) {
-      const rf = game.getReplayFrame();
-      const hl = game.replayHighlight;
-      const ang = game.replayTime * (hl ? 0.52 : 0.65) + (hl ? 0.55 : 0);
-      const radius = hl ? 8.8 : 9.8;
-      const fx = rf ? clamp(rf.sx * 0.45, -2.0, 2.0) : 0;
-      const fy = rf ? clamp(rf.sy * 0.45 + 0.55, 0.85, 2.2) : 1.0;
-      const fz = rf ? clamp(rf.sz * 0.35, -2.8, 2.8) : 0;
-      targetPos.set(Math.sin(ang) * radius + fx * 0.4, hl ? 4.4 : 5.2, Math.cos(ang) * radius * zSign + fz * 0.3);
-      targetLook.set(fx, fy, fz);
-      targetFov = hl ? 38 : 41;
-    } else if (game.settings.camera === 'action') {
-      targetPos.set(pLocal.x * 0.22, 8.8, zSign * 13.9);
-      targetLook.set(pLocal.x * 0.1, 0.2, 0);
-      targetFov = clamp(47 + narrowBoost, 47, 60);
-    } else if (game.settings.camera === 'side') {
-      targetPos.set(-15.2, 6.4, 0.6);
-      targetLook.set(0, 0.9, 0);
-      targetFov = clamp(42 + narrowBoost * 0.7, 42, 54);
-    } else {
-      targetPos.set(pLocal.x * 0.1, 10.6, zSign * 15.1);
-      targetLook.set(pLocal.x * 0.04, 0.15, 0);
-      targetFov = clamp(45 + narrowBoost, 45, 58);
-    }
-
-    const k = 1 - Math.exp(-dt * (game.irsActive ? 5.5 : game.replaying ? 4.0 : 3.2));
-    this.camPos.lerp(targetPos, k);
-    this.camLook.lerp(targetLook, k);
-
-    const sh = game.fx.shake;
-    const ox = sh ? (Math.random() - 0.5) * sh * 0.18 : 0;
-    const oy = sh ? (Math.random() - 0.5) * sh * 0.18 : 0;
-
-    this.camera.position.set(this.camPos.x + ox, this.camPos.y + oy, this.camPos.z);
-    this.camera.lookAt(this.camLook);
-    if (Math.abs(this.camera.fov - targetFov) > 0.1) {
-      this.camera.fov = lerp(this.camera.fov, targetFov, k);
-      this.camera.updateProjectionMatrix();
-    }
+    if (this.introActive) this.introTime += dt;
+    this.cameraDirector.update(dt, game, {
+      introActive: this.introActive,
+      introTime: this.introTime,
+      introDur: this.introDur,
+      ceremonyActive: this.ceremonyActive,
+      ceremonyTime: this.ceremonyTime,
+      smashFovBoost: this._smashFovBoost || 0,
+      onIntroStep: (p, glow) => {
+        this.renderer.toneMappingExposure = lerp(0.42, 1.14, glow);
+        if (this.lampMat) {
+          const lum = Math.round(lerp(60, 240, glow));
+          this.lampMat.color.setRGB(lum / 255 * 0.9, lum / 255 * 0.96, lum / 255);
+          if ('emissiveIntensity' in this.lampMat) this.lampMat.emissiveIntensity = lerp(0.18, 3.2, glow);
+        }
+        for (let i = 0; i < this.volumetricCones.length; i++) {
+          const m = this.volumetricCones[i].material;
+          const op = lerp(0.01, 0.14, Math.sin(clamp(p / 0.9, 0, 1) * Math.PI)) + glow * 0.055;
+          if (m?.uniforms?.uOpacity) m.uniforms.uOpacity.value = op;
+          else if (m) m.opacity = op;
+        }
+      },
+      onIntroDone: () => this.skipIntro(),
+    });
   }
 
   updateCrowdVisuals(game, dt) {
@@ -4140,7 +4037,8 @@ export class Renderer3D {
     const syncW = isTension ? 0.85 : isRoar ? 0.55 : isCheer ? 0.35 : 0.08;
     const clapAmp = energy > 0.22 ? clamp((energy - 0.12) * 1.15, 0, 1) : 0;
 
-    for (let i = 0; i < this.crowdCount; i++) {
+    const activeCrowd = this.crowdMesh.count || this.crowdCount;
+    for (let i = 0; i < activeCrowd; i++) {
       const sp = this.crowdData[i];
       const waveOff = isRoar ? sp.x * 0.24 : 0;
       const localPhase = phase + sp.phaseOff * (1 - syncW) - waveOff;
@@ -4355,7 +4253,7 @@ export class Renderer3D {
         racket: nat.accent,
         grip: 0x111827,
         band: nat.band || nat.accent,
-      }, cc);
+      }, cc, { playerName: pInfo.name, pattern: nat.pattern });
       rig.position.set(st.x, st.h + 0.052, 0.15);
       // Mặt VĐV hướng về +Z phía camera truyền hình
       rig.userData.root.rotation.y = 0;
@@ -4558,13 +4456,19 @@ export class Renderer3D {
     if (this.ceremonyActive) {
       this.updateCeremonyVisuals(dt, game);
       this.updateCrowdVisuals(game, dt);
+      if (this.ledBoards && this.qualityPreset?.ledScroll) {
+        this.ledBoards.backTex.offset.x = (this.ledBoards.backTex.offset.x + dt * 0.028) % 1;
+        this.ledBoards.sideTex.offset.x = (this.ledBoards.sideTex.offset.x + dt * 0.022) % 1;
+      }
+      this.cameraFlashes?.update(dt, { mode: 'roar', energy: 0.9 }, this.qualityPreset?.flashes);
       this.updateCamera(dt, game);
-      this.renderer.render(this.scene, this.camera);
+      if (this.postProcess) this.postProcess.render();
+      else this.renderer.render(this.scene, this.camera);
       this.projectedTexts.length = 0;
       return;
     }
-    this.applyKit(0, game.players[0].kit, game.players[0].country);
-    this.applyKit(1, game.players[1].kit, game.players[1].country);
+    this.applyKit(0, game.players[0].kit, game.players[0].country, game.players[0].name);
+    this.applyKit(1, game.players[1].kit, game.players[1].country, game.players[1].name);
     this.applyEquipment(0, game.players[0].racketId, game.players[0].shoeId);
     this.applyEquipment(1, game.players[1].racketId, game.players[1].shoeId);
     this.updateScoreboard3D(game);
@@ -4584,12 +4488,30 @@ export class Renderer3D {
     if (this.lastTrailReset !== game.fx.trailReset) {
       this.lastTrailReset = game.fx.trailReset;
       this._trailCount = 0;
+      this.shuttleTrail?.reset();
     }
+
+    // Visual-only micro hit-stop (30-42ms) khi Perfect Timing / Jump Smash — không làm lệch đồng bộ mạng
+    if (game.fx.hitStop && game.fx.hitStop > 0) {
+      this._hitStopTimer = Math.max(this._hitStopTimer, game.fx.hitStop);
+      game.fx.hitStop = 0;
+    }
+    let effDt = dt;
+    if (this._hitStopTimer > 0) {
+      this._hitStopTimer = Math.max(0, this._hitStopTimer - dt);
+      effDt = dt * 0.12;
+    }
+
+    // Nới nhẹ FOV (+2.4°) khi tung cú Jump Smash / Smash tốc độ cao
+    if (game.fx.shake > 0.35 && (game.lastShot === 'smash' || game.lastShot === 'kill') && !game.replaying && !game.demo) {
+      this._smashFovBoost = Math.max(this._smashFovBoost, 2.4);
+    }
+    this._smashFovBoost = Math.max(0, this._smashFovBoost - dt * 5.2);
 
     if (rf) {
       const shR = { x: rf.sx, y: rf.sy, z: rf.sz };
-      this.animatePlayerRig(this.playerRigs[0], rf.p0, -1, game.players[0].stamina, false, game.players[0].heightScale, shR);
-      this.animatePlayerRig(this.playerRigs[1], rf.p1, 1, game.players[1].stamina, false, game.players[1].heightScale, shR);
+      this.animatePlayerRig(this.playerRigs[0], rf.p0, -1, game.players[0].stamina, false, game.players[0].heightScale, shR, effDt, { cutsceneType: game.cutscene?.type });
+      this.animatePlayerRig(this.playerRigs[1], rf.p1, 1, game.players[1].stamina, false, game.players[1].heightScale, shR, effDt, { cutsceneType: game.cutscene?.type });
       this.updateShuttleVisual(rf.sx, rf.sy, rf.sz, rf.ox, rf.oy, rf.oz, rf.inFlight, rf.speed ?? 16, rf.shot || '');
     } else {
       const shLive = game.shuttle;
@@ -4598,17 +4520,28 @@ export class Renderer3D {
         this.animatePlayerRig(this.playerRigs[i], {
           x: p.x, y: p.y, z: p.z, vx: p.vx, vy: p.vy, vz: p.vz,
           gait: p.gait, lunge: p.lunge, facingLean: p.facingLean, onGround: p.onGround,
-          landT: p.landT, splitT: p.splitT,
+          landT: p.landT, splitT: p.splitT, isServe: game.serving && game.server === p,
           sw: p.getSwingState(),
-        }, p.dirZ, p.stamina, false, p.heightScale, shLive);
+        }, p.dirZ, p.stamina, false, p.heightScale, shLive, effDt, {
+          cutsceneType: game.cutscene?.type,
+          isVictory: game.state === 'over' && game.matchWinner === p,
+        });
       }
       const s = game.shuttle;
       const spd = Math.hypot(s.vx, s.vy, s.vz);
       this.updateShuttleVisual(s.x, s.y, s.z, s.ox, s.oy, s.oz, s.inFlight, spd, game.lastShot || '');
     }
 
-    const wob = Math.sin(this.time * 42) * game.fx.netWobble * 0.045;
-    this.netMesh.position.z = wob;
+    if (this.ledBoards && this.qualityPreset?.ledScroll) {
+      this.ledBoards.backTex.offset.x = (this.ledBoards.backTex.offset.x + dt * 0.024) % 1;
+      this.ledBoards.sideTex.offset.x = (this.ledBoards.sideTex.offset.x + dt * 0.019) % 1;
+    }
+    this.cameraFlashes?.update(dt, game.fx?.crowd, this.qualityPreset?.flashes);
+    if (this.netSystem) {
+      this.netSystem.update(this.time, game.fx.netWobble || 0, game.fx.netHitX || 0);
+    } else if (this.netMesh) {
+      this.netMesh.position.z = Math.sin(this.time * 42) * game.fx.netWobble * 0.045;
+    }
     this.updateCutsceneVisuals(game);
 
     const showAim = !game.demo && !game.replaying && !game.irsActive && !game.cutscene && game.state === 'rally';
@@ -4655,15 +4588,8 @@ export class Renderer3D {
       this.landMark.visible = false;
     }
 
-    if (game.fx.rings.length) {
-      const r = game.fx.rings[game.fx.rings.length - 1];
-      this.impactRing.position.set(r.x, r.y, r.z);
-      this.impactRing.lookAt(this.camera.position);
-      this.impactRing.scale.setScalar(1 + r.r * 2.5);
-      this.impactRing.material.opacity = clamp(r.life / r.max, 0, 0.85);
-    } else {
-      this.impactRing.material.opacity = 0;
-    }
+    this.impactFx?.update(game.fx.rings, this.camera);
+    this.hawkMarker?.update(game, this.time);
 
     if (this.trainTargetRing) {
       const tgt = game.training?.active ? game.training.target : null;
@@ -4720,7 +4646,8 @@ export class Renderer3D {
     }
 
     this.updateCamera(dt, game);
-    this.renderer.render(this.scene, this.camera);
+    if (this.postProcess) this.postProcess.render();
+    else this.renderer.render(this.scene, this.camera);
 
     const texts = this.projectedTexts;
     texts.length = 0;
@@ -4754,37 +4681,6 @@ export class Renderer3D {
     this.shShadow.scale.setScalar(s + 0.25);
     this.shShadow.material.opacity = 0.42 * s;
 
-    const attr = this.trailLine.geometry.attributes.position;
-    const arr = attr.array;
-    if (inFlight) {
-      if (this._trailCount < this.maxTrail) {
-        const o = this._trailCount * 3;
-        arr[o] = x; arr[o + 1] = y; arr[o + 2] = z;
-        this._trailCount++;
-      } else {
-        arr.copyWithin(0, 3, this.maxTrail * 3);
-        const o = (this.maxTrail - 1) * 3;
-        arr[o] = x; arr[o + 1] = y; arr[o + 2] = z;
-      }
-      if (shotKey === 'netCross') {
-        this.trailLine.material.color.setHex(0x5eead4);
-        this.trailLine.material.opacity = 0.85;
-      } else if (shotKey === 'drive') {
-        this.trailLine.material.color.setHex(0x38bdf8);
-        this.trailLine.material.opacity = 0.88;
-      } else if (speed > 34) {
-        this.trailLine.material.color.setHex(0xfb923c);
-        this.trailLine.material.opacity = 0.88;
-      } else {
-        this.trailLine.material.color.setHex(0xfef9c3);
-        this.trailLine.material.opacity = 0.56;
-      }
-      this.trailLine.geometry.setDrawRange(0, this._trailCount);
-      attr.needsUpdate = true;
-    } else if (this._trailCount > 0) {
-      this._trailCount = Math.max(0, this._trailCount - 1);
-      this.trailLine.geometry.setDrawRange(0, this._trailCount);
-      attr.needsUpdate = true;
-    }
+    this.shuttleTrail?.update(x, y, z, inFlight, speed, shotKey, this.camera);
   }
 }

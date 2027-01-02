@@ -125,7 +125,10 @@ export class OnlineClient {
           this.emit('onRematchStart');
           break;
         case 'rank_board':
-          this.emit('onLeaderboard', Array.isArray(msg.list) ? msg.list : []);
+          this.emit('onLeaderboard', Array.isArray(msg.list) ? msg.list : [], Array.isArray(msg.bots) ? msg.bots : null);
+          break;
+        case 'bot_board':
+          this.emit('onBotLeaderboard', Array.isArray(msg.bots) ? msg.bots : []);
           break;
         case 'error':
           this.emit('onError', msg.message || 'Lỗi máy chủ');
@@ -214,4 +217,5 @@ export class OnlineClient {
   sendEvent(event, data) { return this.send({ type: 'event', event, data }); }
   requestRematch() { return this.send({ type: 'rematch' }); }
   syncRank(payload) { return this.send({ type: 'rank_sync', payload }); }
+  syncTournamentBots(payload) { return this.send({ type: 'tourn_bots_sync', payload }); }
 }

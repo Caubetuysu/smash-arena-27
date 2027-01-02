@@ -1,6 +1,9 @@
 'use strict';
 import * as THREE from '../vendor/three/three.module.js';
-import { getRacket, getShoe } from './equipment.js?v=41';
+import { RoomEnvironment } from '../vendor/three/addons/environments/RoomEnvironment.js';
+import { getRacket, getShoe } from './equipment.js?v=50';
+import { createProRacketMesh, createProShoeMesh } from './render3d/equipment3d.js?v=50';
+import { tryLoadEquipmentGlb } from './render3d/hybridAthlete.js?v=50';
 
 /* ============================================================
    3D Dream Locker Room & 3D Championship Podium Ceremony (v35)
@@ -239,11 +242,13 @@ export class LockerRoom3D {
     this.dataKey = '';
 
     try {
-      this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: false, powerPreference: 'low-power' });
-      this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
-      this.renderer.shadowMap.enabled = false;
+      this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: false, powerPreference: 'high-performance' });
+      this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      this.renderer.outputColorSpace = THREE.SRGBColorSpace;
+      this.renderer.shadowMap.enabled = true;
+      this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
       this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-      this.renderer.toneMappingExposure = 1.15;
+      this.renderer.toneMappingExposure = 1.16;
       this.ok = true;
     } catch (e) {
       this.ok = false;
@@ -253,6 +258,18 @@ export class LockerRoom3D {
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color(0x090f1d);
     this.scene.fog = new THREE.Fog(0x090f1d, 9, 18);
+
+    // RoomEnvironment IBL giúp khung carbon, gen cước và đế giày nổi bật rõ chất liệu PBR
+    try {
+      const pmrem = new THREE.PMREMGenerator(this.renderer);
+      const envScene = new RoomEnvironment();
+      this._envRT = pmrem.fromScene(envScene, 0.04);
+      this.scene.environment = this._envRT.texture;
+      if ('environmentIntensity' in this.scene) this.scene.environmentIntensity = 1.05;
+      envScene.dispose?.();
+      pmrem.dispose();
+    } catch (e) {}
+
     this.camera = new THREE.PerspectiveCamera(42, 16 / 9, 0.1, 40);
 
     this.racketGroup = new THREE.Group();
@@ -268,34 +285,56 @@ export class LockerRoom3D {
   }
 
   buildRoom() {
-    // Ánh sáng studio ấm - lạnh chuẩn phòng trưng bày lông thủ
-    const hemi = new THREE.HemisphereLight(0xe0f2fe, 0x2b1d12, 0.9);
+    // Ánh sáng studio 3 điểm (Key + Fill + Rim) kết hợp RoomEnvironment IBL
+    const hemi = new THREE.HemisphereLight(0xe0f2fe, 0x2b1d12, 0.65);
     this.scene.add(hemi);
-    const key = new THREE.DirectionalLight(0xffffff, 1.4);
-    key.position.set(2.5, 4.8, 5.0);
+
+    const key = new THREE.DirectionalLight(0xfff8ee, 2.2);
+    key.position.set(3.2, 4.6, 4.5);
+    key.castShadow = true;
+    key.shadow.mapSize.set(1024, 1024);
+    key.shadow.camera.near = 1;
+    key.shadow.camera.far = 14;
+    key.shadow.camera.left = -4.5;
+    key.shadow.camera.right = 4.5;
+    key.shadow.camera.top = 4.0;
+    key.shadow.camera.bottom = -1.5;
+    key.shadow.bias = -0.0005;
+    key.shadow.radius = 2.6;
     this.scene.add(key);
-    const cyanL = new THREE.PointLight(0x38bdf8, 2.2, 8);
-    cyanL.position.set(-2.3, 2.4, -0.3);
-    this.scene.add(cyanL);
-    const goldL = new THREE.PointLight(0xfacc15, 2.4, 8);
+
+    const fill = new THREE.DirectionalLight(0xcce7ff, 0.95);
+    fill.position.set(-3.8, 2.8, 3.6);
+    this.scene.add(fill);
+
+    const rim = new THREE.DirectionalLight(0x7dd3fc, 1.85);
+    rim.position.set(0.4, 3.6, -2.8);
+    this.scene.add(rim);
+
+    // Đèn chiếu tâm điểm bục vợt hero + ánh vàng tủ cúp
+    const heroSpot = new THREE.SpotLight(0xffffff, 6.5, 9, Math.PI / 5, 0.55, 1.2);
+    heroSpot.position.set(0, 3.6, 1.8);
+    heroSpot.target.position.set(0, 1.25, 0.35);
+    this.scene.add(heroSpot, heroSpot.target);
+
+    const goldL = new THREE.PointLight(0xfacc15, 2.6, 8);
     goldL.position.set(2.4, 2.3, -0.2);
     this.scene.add(goldL);
-    const mintL = new THREE.PointLight(0x53f2a3, 1.4, 6);
-    mintL.position.set(0, 1.8, 1.2);
-    this.scene.add(mintL);
 
-    // Sàn gỗ + thảm trung tâm
+    // Sàn gỗ + thảm trung tâm (nhận bóng đổ studio)
     const floor = new THREE.Mesh(
       new THREE.PlaneGeometry(11, 8),
-      new THREE.MeshStandardMaterial({ map: makeWoodFloorTex(), roughness: 0.55, metalness: 0.08 }),
+      new THREE.MeshStandardMaterial({ map: makeWoodFloorTex(), roughness: 0.48, metalness: 0.10 }),
     );
     floor.rotation.x = -Math.PI * 0.5;
+    floor.receiveShadow = true;
     this.scene.add(floor);
     const rug = new THREE.Mesh(
       new THREE.BoxGeometry(5.6, 0.018, 2.5),
-      new THREE.MeshStandardMaterial({ color: 0x0b3b38, roughness: 0.9 }),
+      new THREE.MeshStandardMaterial({ color: 0x0b3b38, roughness: 0.88 }),
     );
     rug.position.set(0, 0.009, 0.15);
+    rug.receiveShadow = true;
     this.scene.add(rug);
 
     // Vách sau + dải LED trang trí
@@ -338,6 +377,7 @@ export class LockerRoom3D {
     for (let i = 0; i < 2; i++) {
       const sh = new THREE.Mesh(new THREE.BoxGeometry(1.75, 0.05, 0.58), shelfMat);
       sh.position.set(0, 0.62 + i * 0.56, -1.52);
+      sh.receiveShadow = true;
       this.scene.add(sh);
       const strip = new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.02, 0.02), new THREE.MeshBasicMaterial({ color: 0x38bdf8 }));
       strip.position.set(0, 0.6 + i * 0.56, -1.24);
@@ -347,9 +387,11 @@ export class LockerRoom3D {
     // Bục xoay trưng bày cây vợt đang cầm phía trước giữa
     const ped = new THREE.Mesh(
       new THREE.CylinderGeometry(0.46, 0.52, 0.55, 28),
-      new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.32, metalness: 0.5 }),
+      new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.28, metalness: 0.58 }),
     );
     ped.position.set(0, 0.275, 0.35);
+    ped.castShadow = true;
+    ped.receiveShadow = true;
     this.scene.add(ped);
     const ring = new THREE.Mesh(
       new THREE.TorusGeometry(0.47, 0.015, 10, 36),
@@ -415,32 +457,35 @@ export class LockerRoom3D {
     clearGroup(this.trophyGroup);
     clearGroup(this.heroGroup);
 
-    // 1. Vợt đang trang bị trên bục xoay chính giữa
-    const heroRk = makeRacketMesh(getRacket(racketId), 1.45);
+    // 1. Vợt đang trang bị trên bục xoay chính giữa (đồng nhất 100% với model cầm tay trên sân)
+    const heroRk = createProRacketMesh(getRacket(racketId), { scale: 1.72, centerY: true, castShadow: true });
     heroRk.position.set(0, 1.38, 0.35);
     heroRk.rotation.z = -0.2;
     this.heroGroup.add(heroRk);
+    tryLoadEquipmentGlb('rackets', racketId, heroRk);
 
     // 2. Giá treo tường: tối đa 10 cây vợt xếp 2 hàng gọn đẹp
     const showRk = ownedRackets.slice(0, 10);
     showRk.forEach((id, i) => {
-      const m = makeRacketMesh(getRacket(id), 0.78);
+      const m = createProRacketMesh(getRacket(id), { scale: 0.92, centerY: true, castShadow: true });
       const col = i % 5;
       const row = Math.floor(i / 5);
       m.position.set(-3.35 + col * 0.6, row === 0 ? 1.88 : 1.08, -1.62);
       if (id === racketId) m.position.z = -1.48;
       this.racketGroup.add(m);
+      tryLoadEquipmentGlb('rackets', id, m);
     });
 
-    // 3. Kệ giày kính giữa phòng: tối đa 8 đôi xếp 2 tầng
+    // 3. Kệ giày kính giữa phòng: tối đa 8 đôi xếp 2 tầng (đồng nhất 100% với giày mang dưới chân)
     const showSh = ownedShoes.slice(0, 8);
     showSh.forEach((id, i) => {
-      const m = makeShoeMesh(getShoe(id), id === shoeId ? 1.15 : 0.96);
+      const m = createProShoeMesh(getShoe(id), { scale: id === shoeId ? 1.28 : 1.08, displayMode: true });
       const col = i % 4;
       const row = Math.floor(i / 4);
-      m.position.set(-0.62 + col * 0.42, 0.65 + row * 0.56, -1.48);
+      m.position.set(-0.62 + col * 0.42, 0.648 + row * 0.56, -1.48);
       m.rotation.y = -0.35;
       this.shoeGroup.add(m);
+      tryLoadEquipmentGlb('shoes', id, m);
     });
 
     // 4. Tủ kính Cúp & Huy chương: tối đa 12 danh hiệu trên 3 tầng kệ

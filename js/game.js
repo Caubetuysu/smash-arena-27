@@ -12,12 +12,12 @@ import {
   stepShuttle3D,
   simulate3D,
   solveShot3D,
-} from './physics.js?v=41';
-import { Player3D, KITS, SW } from './player.js?v=41';
-import { AIController3D, BOT_ROSTER, DIFF_TIERS } from './ai.js?v=41';
-import { Sound } from './audio.js?v=41';
-import { computePlayerMods, computeEffectiveStats, normalizeStats, STAT_PRESETS } from './stats.js?v=41';
-import { getRacket, getShoe, BOT_LOADOUTS, STARTER_COINS, STARTER_OWNED_RACKETS, STARTER_OWNED_SHOES } from './equipment.js?v=41';
+} from './physics.js?v=50';
+import { Player3D, KITS, SW } from './player.js?v=50';
+import { AIController3D, BOT_ROSTER, DIFF_TIERS } from './ai.js?v=50';
+import { Sound } from './audio.js?v=50';
+import { computePlayerMods, computeEffectiveStats, normalizeStats, STAT_PRESETS } from './stats.js?v=50';
+import { getRacket, getShoe, BOT_LOADOUTS, STARTER_COINS, STARTER_OWNED_RACKETS, STARTER_OWNED_SHOES } from './equipment.js?v=50';
 
 export const TRAIN_DRILLS = [
   { id: 'smash', name: 'Đập cầu & Nhảy đập', icon: '⚡', desc: 'HLV nâng cầu cao để bạn căn nhảy đập & gồng % lực xuống 2 góc sân.' },
@@ -166,7 +166,7 @@ export class Game3D {
       points: 21,
       games: 1,
       speed: 'normal',
-      quality: 'smooth',
+      quality: 'medium',
       hint: true,
       sound: true,
       assist: false,
@@ -202,6 +202,7 @@ export class Game3D {
       x: 0, y: 1.1, z: 2.3,
       vx: 0, vy: 0, vz: 0,
       ox: 0, oy: -1, oz: 0,
+      flipT: 0,
       inFlight: false, held: true, dropping: false, netted: false, cord: false, landed: false,
     };
     this.shuttleModel = 'PT NEX S90';
@@ -213,9 +214,11 @@ export class Game3D {
     this.aimX = 0;
     this.aimZ = -4.2;
     this.fx = {
-      rings: [], marks: [], texts: [], shake: 0, netWobble: 0, trailReset: 0,
+      rings: [], marks: [], texts: [], shake: 0, shakeX: 0, shakeZ: 0, hitStop: 0, miniHawk: null,
+      netWobble: 0, netHitX: 0, trailReset: 0,
       crowd: { energy: 0.08, timer: 0, mode: 'idle', bpm: 132, phase: 0 },
     };
+    this._squeakTrack = [{ vx: 0, vz: 0, cd: 0 }, { vx: 0, vz: 0, cd: 0 }];
     this.input = {
       moveX: 0, moveZ: 0, jump: false, swing: null, swingAge: 0, heldSwing: null,
       chargePct: 0.65, chargeActive: false, chargeStart: 0,
@@ -852,8 +855,12 @@ export class Game3D {
 
     Object.assign(this.shuttle, {
       held: true, inFlight: false, dropping: false, netted: false, cord: false, landed: false,
-      vx: 0, vy: 0, vz: 0, ox: 0, oy: -1, oz: 0,
+      vx: 0, vy: 0, vz: 0, ox: 0, oy: -1, oz: 0, flipT: 0,
     });
+    this.fx.miniHawk = null;
+    this.fx.hitStop = 0;
+    this._squeakTrack[0].vx = 0; this._squeakTrack[0].vz = 0; this._squeakTrack[0].cd = 0;
+    this._squeakTrack[1].vx = 0; this._squeakTrack[1].vz = 0; this._squeakTrack[1].cd = 0;
     this.state = 'serve';
     this.serving = false;
     this.serveTimer = 0.85 + Math.random() * 0.55;
@@ -1150,7 +1157,8 @@ export class Game3D {
       if (this.replayClip) {
         const curIdx = this.replayTime * 30;
         const dPeak = Math.abs(curIdx - this.replayClip.peakIdx);
-        spd = dPeak < 14 ? 0.36 : 0.78;
+        if (this.replayClip.isMatchPoint) spd = dPeak < 18 ? 0.35 : 0.55;
+        else spd = dPeak < 14 ? 0.36 : 0.78;
       }
       this.replaySpeedNow = spd;
       this.replayTime += dt * spd;
@@ -1296,6 +1304,28 @@ export class Game3D {
         this.lastEffortZone = { x: clamp(p0.x, -1.6, 1.6), z: clamp(p0.z * 0.65, -2.5, 2.5) };
       } else if (p1.lunge > 0.45 || sp1 > sp0 + 0.6) {
         this.lastEffortZone = { x: clamp(p1.x, -1.6, 1.6), z: clamp(p1.z * 0.65, -2.5, 2.5) };
+      }
+      // Tiếng rít đế giày cao su trên thảm khi rướn cứu cầu hoặc đổi hướng gấp
+      for (let i = 0; i < 2; i++) {
+        const pl = this.players[i];
+        const tr = this._squeakTrack[i];
+        tr.cd = Math.max(0, tr.cd - dt);
+        const curSp = Math.hypot(pl.vx, pl.vz);
+        const prevSp = Math.hypot(tr.vx, tr.vz);
+        if (pl.onGround && tr.cd <= 0 && !this.demo) {
+          const dot = prevSp > 1.0 && curSp > 0.8 ? (tr.vx * pl.vx + tr.vz * pl.vz) / (prevSp * curSp) : 1;
+          const dv = Math.hypot(pl.vx - tr.vx, pl.vz - tr.vz);
+          const sharpCut = dot < -0.45 && dv > 3.2;
+          const deepLunge = pl.lunge > 0.42 && curSp > 0.85;
+          if (sharpCut || deepLunge) {
+            const intensity = clamp((sharpCut ? dv / 5.5 : pl.lunge) * 0.95, 0.55, 1.25);
+            this.sfx('squeak', intensity);
+            tr.cd = 0.30 + Math.random() * 0.14;
+          }
+        }
+        const ak = Math.min(1, dt * 7);
+        tr.vx = lerp(tr.vx, pl.vx, ak);
+        tr.vz = lerp(tr.vz, pl.vz, ak);
       }
     }
 
@@ -1920,13 +1950,18 @@ export class Game3D {
     if (isSmash) {
       st.smash++;
       st.fastest = Math.max(st.fastest, kmh);
-      this.sfx('smash');
+      const smashInt = clamp((kmh - 170) / 140, 0.85, 1.38);
+      this.sfx('smash', smashInt);
       if (!this.demo && (jump || kmh >= 235)) {
         this.sfx('crowd_gasp', 1.1);
         this.triggerCrowd('gasp', 0.85, 1.5);
       }
-      this.fx.shake = Math.max(this.fx.shake, jump ? 0.95 : 0.65);
-      this.fx.rings.push({ x: sh.x, y: sh.y, z: sh.z, r: 0.14, life: 0.45, max: 0.45, color: '#fde68a' });
+      const shk = jump ? 0.95 : 0.65;
+      this.fx.shake = Math.max(this.fx.shake, shk);
+      this.fx.shakeX = (sh.vx / lSpd) * shk;
+      this.fx.shakeZ = (sh.vz / lSpd) * shk;
+      this.fx.hitStop = Math.max(this.fx.hitStop || 0, jump ? 0.042 : 0.034);
+      this.fx.rings.push({ x: sh.x, y: sh.y, z: sh.z, r: 0.14, life: 0.45, max: 0.45, color: jump ? '#fb923c' : '#fde68a' });
       const smashTxt = modTag === 'Đập trái tay'
         ? `Đập trái tay ${kmh} km/h${chLabel}`
         : `${modTag ? `${modTag} · ` : ''}${jump ? 'NHẢY ĐẬP ' : ''}${kmh} km/h${chLabel}`;
@@ -1936,12 +1971,20 @@ export class Game3D {
       const netTxt = `${modTag ? `${modTag} · ` : ''}Kéo lưới!${chLabel}`;
       this.fx.texts.push({ x: sh.x, y: sh.y + 0.46, z: sh.z, str: netTxt, color: modTag === 'Cứu cầu xa' ? '#facc15' : '#5eead4', life: 0.88, max: 0.88 });
     } else if (key === 'drive') {
-      this.sfx('hit', 0.85);
+      this.sfx('drive', clamp(kmh / 240, 0.7, 1.2));
+      if (q > 0.78) {
+        this.fx.hitStop = Math.max(this.fx.hitStop || 0, 0.028);
+        this.fx.rings.push({ x: sh.x, y: sh.y, z: sh.z, r: 0.11, life: 0.34, max: 0.34, color: '#38bdf8' });
+      }
       const drvTxt = `${modTag ? `${modTag} · ` : ''}Tạt cầu ${kmh} km/h${chLabel}`;
       this.fx.texts.push({ x: sh.x, y: sh.y + 0.46, z: sh.z, str: drvTxt, color: modTag === 'Cứu cầu xa' ? '#facc15' : '#38bdf8', life: 0.88, max: 0.88 });
     } else {
-      const power = key === 'clear' || key === 'lift' ? 0.65 : 0.3;
-      this.sfx(power > 0.5 ? 'hit' : 'soft', power);
+      const power = key === 'clear' || key === 'lift' ? clamp(kmh / 240, 0.55, 0.90) : clamp(kmh / 180, 0.28, 0.55);
+      this.sfx(key === 'clear' || key === 'lift' || key === 'push' ? 'hit' : 'soft', power);
+      if (q > 0.78 && (key === 'clear' || key === 'lift' || key === 'push')) {
+        this.fx.hitStop = Math.max(this.fx.hitStop || 0, 0.028);
+        this.fx.rings.push({ x: sh.x, y: sh.y, z: sh.z, r: 0.10, life: 0.32, max: 0.32, color: '#a7f3d0' });
+      }
       if (this.isLocalHuman(p)) {
         const lbl = q > 0.74 ? ['Hoàn hảo!', '#4ade80'] : q > 0.46 ? ['Tốt', '#fde68a'] : ['Vội', '#cbd5e1'];
         const txt = modTag ? `${modTag} · ${lbl[0]}${chLabel}` : `${lbl[0]}${chLabel}`;
@@ -2012,9 +2055,17 @@ export class Game3D {
     const vy = sol.vy * sc;
     const vz = sol.vz * sc;
 
+    const lSpd0 = Math.hypot(vx, vy, vz) || 1;
+    let ox0 = -(vx / lSpd0) * 0.62 + 0.32;
+    let oy0 = -(vy / lSpd0) * 0.45 + 0.48;
+    let oz0 = -(vz / lSpd0) * 0.62;
+    const om0 = Math.hypot(ox0, oy0, oz0) || 1;
+    ox0 /= om0; oy0 /= om0; oz0 /= om0;
     Object.assign(this.shuttle, {
       x: x0, y: y0, z: z0,
       vx, vy, vz,
+      ox: ox0, oy: oy0, oz: oz0,
+      flipT: 0.115,
       inFlight: true, held: false, dropping: false, netted: false, cord: false, landed: false,
     });
     const prevWear = this.shuttleWear;
@@ -2041,11 +2092,22 @@ export class Game3D {
   orient(dt, vx, vy, vz) {
     const m = Math.hypot(vx, vy, vz);
     if (m < 0.02) return;
-    const k = Math.min(1, dt * 15);
+    const tx = vx / m, ty = vy / m, tz = vz / m;
     const s = this.shuttle;
-    s.ox = lerp(s.ox, vx / m, k);
-    s.oy = lerp(s.oy, vy / m, k);
-    s.oz = lerp(s.oz, vz / m, k);
+    if (s.flipT > 0) {
+      s.flipT = Math.max(0, s.flipT - dt);
+      const u = 1 - s.flipT / 0.115;
+      const k = Math.min(1, dt * (28 + u * 18));
+      const wob = Math.sin(u * Math.PI * 3.0) * (1 - u) * 0.24;
+      s.ox = lerp(s.ox, tx - tz * wob, k);
+      s.oy = lerp(s.oy, ty + (1 - u) * 0.18, k);
+      s.oz = lerp(s.oz, tz + tx * wob, k);
+    } else {
+      const k = Math.min(1, dt * 16);
+      s.ox = lerp(s.ox, tx, k);
+      s.oy = lerp(s.oy, ty, k);
+      s.oz = lerp(s.oz, tz, k);
+    }
     const om = Math.hypot(s.ox, s.oy, s.oz) || 1;
     s.ox /= om; s.oy /= om; s.oz /= om;
   }
@@ -2079,6 +2141,7 @@ export class Game3D {
             this.triggerCrowd('gasp', 0.82, 1.5);
           }
           this.fx.netWobble = 1.0;
+          this.fx.netHitX = xc;
           this.fx.texts.push({ x: xc, y: 2.15, z: 0, str: 'Chạm mép lưới!', color: '#e2e8f0', life: 0.9, max: 0.9 });
           this.recomputePath();
           this.ai.forEach((a) => { if (a.p !== this.lastHitter) a.onReplan(); });
@@ -2090,6 +2153,7 @@ export class Game3D {
           s.vy *= 0.22;
           this.sfx('net');
           this.fx.netWobble = 1.35;
+          this.fx.netHitX = xc;
         }
       }
     }
@@ -2223,7 +2287,40 @@ export class Game3D {
     const clip = this.evaluateHighlight(winner, reason, gameWon, matchWon, dist);
 
     if (gameWon) this.pointTimer = offerIRS ? 3.8 : 2.4;
-    if (!this.demo && this.settings.autoHighlight && !offerIRS && !matchWon && clip && clip.rating >= 62 && (!this.online.active || this.online.isHost)) {
+    // Mini Hawk-Eye cho các pha cầu sát biên (<= 14cm) không bật IRS toàn màn hình
+    if (!this.demo && !this.online.active && !offerIRS && reason !== 'net' && dist <= 0.14) {
+      const isInCall = reason === 'in';
+      this.fx.miniHawk = { x, z, isIn: isInCall, dist, t: 0, dur: 1.35 };
+      this.pointTimer = Math.max(this.pointTimer, 1.85);
+      this.fx.texts.push({
+        x, y: 0.92, z,
+        str: isInCall ? 'HAWK-EYE: IN' : 'HAWK-EYE: OUT',
+        color: isInCall ? '#4ade80' : '#f87171',
+        life: 1.35, max: 1.35,
+      });
+    }
+    if (matchWon && !this.demo && !this.online.active && !this.training.active && !offerIRS && this.lastRallyFrames.length >= 12) {
+      const mpFrames = clip ? clip.frames : this.lastRallyFrames.slice(-180);
+      const mpPeak = clip ? clip.peakIdx : Math.max(0, mpFrames.length - 18);
+      this.pendingAutoHighlight = {
+        id: clip ? clip.id : this.nextHighlightId++,
+        badge: 'MATCH POINT · 0.35x',
+        title: 'Pha ghi điểm quyết định!',
+        subtitle: `Ván ${this.gameNo} · ${this.score[0]}–${this.score[1]}`,
+        rating: Math.max(96, clip ? clip.rating : 96),
+        score: [...this.score],
+        gameNo: this.gameNo,
+        rally: this.rally,
+        maxKmh: this.rallyMaxKmh,
+        winnerName: winner.name,
+        winnerSide: winner.side,
+        frames: mpFrames,
+        peakIdx: clamp(mpPeak, 0, Math.max(0, mpFrames.length - 1)),
+        isMatchPoint: true,
+      };
+      this.autoHighlightTimer = 1.05;
+      this.pointTimer = Math.max(this.pointTimer, 2.2);
+    } else if (!this.demo && this.settings.autoHighlight && !offerIRS && !matchWon && clip && clip.rating >= 62 && (!this.online.active || this.online.isHost)) {
       this.pendingAutoHighlight = clip;
       this.autoHighlightTimer = gameWon ? 1.45 : 1.05;
       this.pointTimer = Math.max(this.pointTimer, 2.2);
@@ -2452,6 +2549,7 @@ export class Game3D {
       },
       lp: this.path ? { lx: +this.path.landX.toFixed(2), lz: +this.path.landZ.toFixed(2) } : null,
       nw: +this.fx.netWobble.toFixed(2),
+      nx: +(this.fx.netHitX || 0).toFixed(2),
       as: this.online.assist ? [this.online.assist[0] ? 1 : 0, this.online.assist[1] ? 1 : 0] : [0, 0],
     };
   }
@@ -2492,6 +2590,7 @@ export class Game3D {
     if (typeof snap.sl === 'number') this.shuttlesLeft = snap.sl;
     if (typeof snap.sh === 'number') this.serveHeight = snap.sh;
     if (typeof snap.nw === 'number') this.fx.netWobble = Math.max(this.fx.netWobble, snap.nw);
+    if (typeof snap.nx === 'number' && snap.nw > 0.05) this.fx.netHitX = snap.nx;
     if (Array.isArray(snap.as) && snap.as.length >= 2) {
       const nextA = [!!snap.as[0], !!snap.as[1]];
       if (!Array.isArray(this.online.assist)) this.online.assist = [false, false];
@@ -2739,6 +2838,12 @@ export class Game3D {
     for (const t of fx.texts) { t.y += dt * 0.55; t.life -= dt; }
     fx.texts = fx.texts.filter((t) => t.life > 0);
     fx.shake = Math.max(0, fx.shake - dt * 3.2);
+    fx.shakeX = fx.shakeX ? fx.shakeX * Math.max(0, 1 - dt * 7.5) : 0;
+    fx.shakeZ = fx.shakeZ ? fx.shakeZ * Math.max(0, 1 - dt * 7.5) : 0;
+    if (fx.miniHawk) {
+      fx.miniHawk.t += dt;
+      if (fx.miniHawk.t >= fx.miniHawk.dur) fx.miniHawk = null;
+    }
     fx.netWobble = Math.max(0, fx.netWobble - dt * 2.5);
     this.updateCrowdFx(dt);
   }

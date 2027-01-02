@@ -1,11 +1,11 @@
 'use strict';
-import { PH, clamp } from './physics.js?v=41';
-import { Game3D, SPEEDS, getContextualShots, TRAIN_DRILLS, TRAIN_DRILL_MAP, TRICK_SHOTS, TRICK_SHOT_MAP } from './game.js?v=41';
-import { Renderer3D, ARENA_THEMES } from './render3d.js?v=41';
-import { Sound } from './audio.js?v=41';
-import { Commentary } from './commentary.js?v=41';
-import { BOT_LIST, BOT_ROSTER, DIFF_TIERS } from './ai.js?v=41';
-import { OnlineClient, defaultWsUrl, isStaticHost } from './net.js?v=41';
+import { PH, clamp } from './physics.js?v=50';
+import { Game3D, SPEEDS, getContextualShots, TRAIN_DRILLS, TRAIN_DRILL_MAP, TRICK_SHOTS, TRICK_SHOT_MAP } from './game.js?v=50';
+import { Renderer3D, ARENA_THEMES, QUALITY_PRESETS, normalizeQuality } from './render3d.js?v=50';
+import { Sound } from './audio.js?v=50';
+import { Commentary } from './commentary.js?v=50';
+import { BOT_LIST, BOT_ROSTER, DIFF_TIERS } from './ai.js?v=50';
+import { OnlineClient, defaultWsUrl, isStaticHost } from './net.js?v=50';
 import {
   COUNTRIES,
   getCountryInfo,
@@ -24,7 +24,7 @@ import {
   summarizeProfile,
   computeRealisticMetrics,
   renderRadarSVG,
-} from './stats.js?v=41';
+} from './stats.js?v=50';
 import {
   RACKETS,
   SHOES,
@@ -35,7 +35,7 @@ import {
   getRacket,
   getShoe,
   hexIntToCss,
-} from './equipment.js?v=41';
+} from './equipment.js?v=50';
 import {
   TOURNAMENT_MODES,
   TOURNAMENT_MODE_MAP,
@@ -44,12 +44,12 @@ import {
   getNextPlayerMatch,
   recordPlayerMatchResult,
   getTournamentSummary,
-} from './tournament.js?v=41';
+} from './tournament.js?v=50';
 import {
   SHOT_CAT_META,
   analyzeOpponentStyle,
   renderShotMapSVG,
-} from './analysis.js?v=41';
+} from './analysis.js?v=50';
 import {
   loadCareer,
   saveCareer,
@@ -57,6 +57,13 @@ import {
   computeBwfRanking,
   BWF_TOP_N,
   BWF_WINDOW_WEEKS,
+  TOURN_TIER_LABELS,
+  getTournamentPlacePts,
+  loadLocalBotRankings,
+  saveLocalBotRankings,
+  loadPendingBotTournaments,
+  savePendingBotTournaments,
+  applyTournamentBotResults,
   recordBotMatch,
   recordOnlineMatch,
   recordTournamentAward,
@@ -64,8 +71,8 @@ import {
   buildOnlineLeaderboard,
   exportCareerCode,
   importCareerCode,
-} from './ranking.js?v=41';
-import { LockerRoom3D, PodiumScene3D } from './locker3d.js?v=41';
+} from './ranking.js?v=50';
+import { LockerRoom3D, PodiumScene3D } from './locker3d.js?v=50';
 
 /* ============================================================
    Smash Arena 27 — Controller tối ưu FPS (dirty-checked HUD)
@@ -415,6 +422,10 @@ let tournDraftRegion = 'SEA';
 let wtGroupTab = 'A';
 let career = null;
 let onlineRankList = [];
+let localBotStore = loadLocalBotRankings();
+let serverBotRankMap = null;
+let pendingBotTourns = loadPendingBotTournaments();
+let flushingBotTourns = false;
 let rankingTab = 'global';
 let lockerRoom = null;
 let podiumScene = null;
@@ -884,9 +895,13 @@ const online = new OnlineClient({
     dom.roomCodeText.textContent = 'QUEUE';
   },
   onLeft() { showLobbyIdle(); },
-  onLeaderboard(list) {
+  onLeaderboard(list, bots) {
     onlineRankList = Array.isArray(list) ? list : [];
-    if (dom.menuViewRanking && !dom.menuViewRanking.classList.contains('hidden')) renderRankingView();
+    if (Array.isArray(bots) && bots.length > 0) applyServerBotList(bots);
+    else if (dom.menuViewRanking && !dom.menuViewRanking.classList.contains('hidden')) renderRankingView();
+  },
+  onBotLeaderboard(bots) {
+    if (Array.isArray(bots) && bots.length > 0) applyServerBotList(bots);
   },
   onMatchStart(msg) {
     lastOnlineMatchMeta = msg;
@@ -1215,6 +1230,42 @@ const ui = {
       } else if (tr.event === 'eliminated') {
         tournNote = ` · Dừng bước tại ${tr.roundLabel}`;
       }
+      if (Array.isArray(tr.botResults) && tr.botResults.length > 0) {
+        const report = {
+          tournId: activeTourn.id,
+          modeId: activeTourn.mode,
+          eventName: activeTourn.name,
+          tierTag: TOURN_TIER_LABELS[activeTourn.mode] || 'TOURN',
+          createdBy: career.playerId,
+          at: Date.now(),
+          results: tr.botResults,
+        };
+        const localRes = applyTournamentBotResults(localBotStore, report);
+        if (localRes.applied) saveLocalBotRankings(localBotStore);
+        const deltaMap = new Map((localRes.deltas || []).map((d) => [d.botId, d]));
+        activeTourn.botBwfSummary = {
+          totalBots: tr.botResults.length,
+          top: tr.botResults.slice(0, 3).map((r) => {
+            const b = BOT_ROSTER[r.botId];
+            const d = deltaMap.get(r.botId);
+            return {
+              botId: r.botId,
+              name: b?.name || r.botId,
+              country: b?.country || 'VN',
+              place: r.place,
+              rawPts: d?.rawPts ?? getTournamentPlacePts(activeTourn.mode, r.place),
+              netDelta: d?.netDelta ?? 0,
+            };
+          }),
+        };
+        if (!pendingBotTourns.some((p) => p.tournId === report.tournId)) {
+          pendingBotTourns.push(report);
+          savePendingBotTournaments(pendingBotTourns);
+        }
+        syncTournamentBotsToServer(report);
+        tournNote += ` · ${tr.botResults.length} Bot đã nhận điểm BWF`;
+        showToast('Đã cộng điểm BWF cho Bot!', `${tr.botResults.length} tuyển thủ Bot trong giải đã được đồng bộ BXH toàn cầu`, 'gold', 2100);
+      }
       saveTournament();
       if (dom.btnOverTournament) dom.btnOverTournament.classList.remove('hidden');
     } else if (g.online.active) {
@@ -1287,7 +1338,7 @@ function loadSettings() {
     if (saved.points === 11 || saved.points === 21) game.settings.points = saved.points;
     if (saved.games === 1 || saved.games === 3) game.settings.games = saved.games;
     if (SPEEDS[saved.speed]) game.settings.speed = saved.speed;
-    if (saved.quality === 'smooth' || saved.quality === 'high') game.settings.quality = saved.quality;
+    if (saved.quality) game.settings.quality = normalizeQuality(saved.quality);
     if (CAM_ORDER.includes(saved.camera)) game.settings.camera = saved.camera;
     if (saved.arena && ARENA_THEMES[saved.arena]) game.settings.arena = saved.arena;
     if (typeof saved.hint === 'boolean') game.settings.hint = saved.hint;
@@ -1425,7 +1476,7 @@ function renderSetPreview(tab = activeSetTab) {
         <circle cx="90" cy="100" r="5" fill="#38bdf8"/>
       </svg>
       <b>SÂN: ${ar.name} · ${camName}</b>
-      <p>${ar.sub} · Đồ họa: ${game.settings.quality === 'high' ? 'Cao (bóng mềm 1536)' : 'Mượt (60 FPS)'}</p>`;
+      <p>${ar.sub} · Đồ họa: ${QUALITY_PRESETS[normalizeQuality(game.settings.quality)]?.label || 'Vừa'}</p>`;
   } else if (tab === 'audio') {
     dom.setPreviewBox.innerHTML = `
       <svg viewBox="0 0 180 112" width="176" height="110" fill="none">
@@ -1440,7 +1491,7 @@ function renderSetPreview(tab = activeSetTab) {
       <svg viewBox="0 0 180 112" width="176" height="110" fill="none">
         <circle cx="90" cy="48" r="28" fill="rgba(83,242,163,.12)" stroke="#53f2a3" stroke-width="2"/>
         <path d="M78 48l8 8 18-18" stroke="#53f2a3" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>
-        <text x="90" y="96" text-anchor="middle" fill="#7dd3fc" font-size="11" font-weight="800">SMASH ARENA 27 · v41</text>
+        <text x="90" y="96" text-anchor="middle" fill="#7dd3fc" font-size="11" font-weight="800">SMASH ARENA 27 · v50</text>
       </svg>
       <b>HỒ SƠ &amp; LƯU TRỮ</b>
       <p>Cài đặt, sân thi đấu, Vợt/Giày, PT Coin và tiến độ Giải đấu được lưu tự động.</p>`;
@@ -1609,6 +1660,17 @@ function renderTournamentView(forceCreate = false) {
         <span class="sc">${st.cleared ? '✓' : (st.scoreStr || '—')}</span>
       </div>`;
     }).join('') + `</div>`;
+  }
+  if ((t.status === 'champion' || t.status === 'eliminated') && t.botBwfSummary && Array.isArray(t.botBwfSummary.top) && t.botBwfSummary.top.length > 0) {
+    const topBadges = t.botBwfSummary.top.map((b) => {
+      const fl = getCountryInfo(b.country).flag;
+      const netTxt = b.netDelta > 0 ? ` (+${b.netDelta.toLocaleString('en-US')} Top 10)` : '';
+      return `<span><span class="flag" style="width:14px;height:10px;vertical-align:middle;margin-right:3px">${fl}</span><b>${b.name}</b> #${b.place}: +${(b.rawPts || 0).toLocaleString('en-US')} BWF${netTxt}</span>`;
+    }).join(' · ');
+    dom.tournBoard.innerHTML += `<div class="bwf-rule-banner" style="margin-top:10px">
+      <span>⚖️ <b>Công bằng BWF</b>: Tất cả <b>${t.botBwfSummary.totalBots} Bot</b> tham gia giải đều đã nhận điểm BWF · ${topBadges}</span>
+      <span class="bwf-slot-note">Đã tính BXH</span>
+    </div>`;
   }
   const nxt = getNextPlayerMatch(t);
   dom.btnPlayTournMatch.classList.toggle('hidden', !nxt);
@@ -2034,6 +2096,54 @@ function careerPayload() {
   };
 }
 
+function applyServerBotList(botsArr) {
+  if (!Array.isArray(botsArr) || botsArr.length === 0) return;
+  const map = {};
+  for (const item of botsArr) {
+    if (item && typeof item.botId === 'string') map[item.botId] = item;
+  }
+  serverBotRankMap = map;
+  if (dom.menuViewRanking && !dom.menuViewRanking.classList.contains('hidden')) renderRankingView();
+}
+
+function getEffectiveBotRankMap() {
+  return serverBotRankMap || localBotStore.bots;
+}
+
+async function syncTournamentBotsToServer(report) {
+  if (!report || !report.tournId) return false;
+  if (online.connected) online.syncTournamentBots(report);
+  try {
+    const res = await fetch(`${getRankHttpBase()}/api/leaderboard/tournament`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(report),
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const data = await res.json();
+    pendingBotTourns = pendingBotTourns.filter((p) => p.tournId !== report.tournId);
+    savePendingBotTournaments(pendingBotTourns);
+    if (data && Array.isArray(data.bots)) applyServerBotList(data.bots);
+    return true;
+  } catch (e) {
+    return false;
+  }
+}
+
+async function flushPendingBotTournaments() {
+  if (flushingBotTourns || !Array.isArray(pendingBotTourns) || pendingBotTourns.length === 0) return;
+  flushingBotTourns = true;
+  try {
+    const queue = pendingBotTourns.slice();
+    for (const report of queue) {
+      const ok = await syncTournamentBotsToServer(report);
+      if (!ok) break;
+    }
+  } finally {
+    flushingBotTourns = false;
+  }
+}
+
 async function syncCareerToServer(showNotice = false) {
   const payload = careerPayload();
   if (!payload) return false;
@@ -2049,8 +2159,10 @@ async function syncCareerToServer(showNotice = false) {
     const data = await res.json();
     if (data && Array.isArray(data.list)) {
       onlineRankList = data.list;
-      if (dom.menuViewRanking && !dom.menuViewRanking.classList.contains('hidden')) renderRankingView();
+      if (Array.isArray(data.bots) && data.bots.length > 0) applyServerBotList(data.bots);
+      else if (dom.menuViewRanking && !dom.menuViewRanking.classList.contains('hidden')) renderRankingView();
     }
+    flushPendingBotTournaments();
     setRankSyncUI(true, 'Đã đồng bộ toàn cầu ✓');
     if (showNotice) showToast('Đã đồng bộ BXH Toàn cầu!', `${payload.name} · ${payload.rankPts.toLocaleString('en-US')} BWF · ELO ${payload.elo}`, 'good', 1700);
     return true;
@@ -2069,8 +2181,10 @@ async function fetchServerLeaderboard() {
     if (data && Array.isArray(data.list)) {
       onlineRankList = data.list;
       setRankSyncUI(true, `Đã đồng bộ (${data.list.length} VĐV)`);
-      if (dom.menuViewRanking && !dom.menuViewRanking.classList.contains('hidden')) renderRankingView();
+      if (Array.isArray(data.bots) && data.bots.length > 0) applyServerBotList(data.bots);
+      else if (dom.menuViewRanking && !dom.menuViewRanking.classList.contains('hidden')) renderRankingView();
     }
+    flushPendingBotTournaments();
   } catch (e) {
     setRankSyncUI(false, 'Lưu cục bộ');
   }
@@ -2153,7 +2267,7 @@ function renderRankingView() {
   career.country = game?.settings?.playerCountry || career.country;
 
   const bwf = computeBwfRanking(career);
-  const globalRows = buildGlobalLeaderboard(career, onlineRankList);
+  const globalRows = buildGlobalLeaderboard(career, onlineRankList, getEffectiveBotRankMap());
   const myGlobal = globalRows.find((r) => r.isMe) || { rank: globalRows.length, tier: getRankTier(career.rankPts) };
   const myFlag = getCountryInfo(career.country).flag;
   const totalW = (career.botWins || 0) + (career.onlineWins || 0);
@@ -2172,7 +2286,7 @@ function renderRankingView() {
       <div class="rk-kpi"><small>Cúp/HC</small><b>${(career.trophies || []).length}</b></div>
     </div>
     <div class="bwf-rule-banner" style="grid-column:1 / -1">
-      <span>📏 Chuẩn <b>BWF World Ranking</b>: Tổng <b>${BWF_TOP_N} kết quả cao nhất</b> trong <b>${BWF_WINDOW_WEEKS} tuần trượt</b> (Olympic/Worlds 14,500 · Finals 14,000 · S1000 12,000 · S750 11,000 · S500 9,200 · S300 7,000)</span>
+      <span>📏 Chuẩn <b>BWF World Ranking</b>: Tổng <b>${BWF_TOP_N} kết quả cao nhất</b> trong <b>${BWF_WINDOW_WEEKS} tuần trượt</b> (Olympic/Worlds 14,500 · Finals 14,000 · S1000 12,000 · S750 11,000 · S500 9,200 · S300 7,000) · Cả <b>người chơi &amp; Bot BWF Pro</b> đều nhận điểm công bằng từ mọi giải đấu toàn cầu.</span>
       <span class="bwf-slot-note ${bwf.top10.length >= BWF_TOP_N ? 'warn' : ''}">${bwf.top10.length >= BWF_TOP_N ? `Sàn Top 10: ${bwf.minTop10Pts.toLocaleString('en-US')}đ` : `Đang lấp ${bwf.top10.length}/${BWF_TOP_N} slot`}</span>
     </div>`;
 
@@ -2474,7 +2588,7 @@ if (dom.optVibrate) dom.optVibrate.addEventListener('change', () => { Sound.init
 if (dom.btnResetSettings) dom.btnResetSettings.addEventListener('click', () => {
   Sound.init(); Sound.play('click');
   Object.assign(game.settings, {
-    quality: 'smooth', camera: 'broadcast', arena: 'ptnex', hint: true, assist: false, autoHighlight: true,
+    quality: 'medium', camera: 'broadcast', arena: 'ptnex', hint: true, assist: false, autoHighlight: true,
     sound: true, reachZone: true, showFps: false, cutscenes: true, crowdAudio: true, commentary: true,
     vibrate: false, joyMode: 'fixed', btnLayout: 'default',
   });

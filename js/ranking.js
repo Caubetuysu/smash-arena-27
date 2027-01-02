@@ -1,5 +1,5 @@
 'use strict';
-import { BOT_LIST, BOT_ROSTER } from './ai.js?v=41';
+import { BOT_LIST, BOT_ROSTER } from './ai.js?v=50';
 
 /* ============================================================
    Hệ thống Hồ sơ Sự nghiệp, Cúp/Huy chương & BXH Toàn cầu (v41)
@@ -45,16 +45,223 @@ export const PRO_RANK_SEEDS = {
   nguyenhaidang: 56900,
 };
 
-// Thang điểm BWF World Ranking chính thức [Vô địch (1st), Á quân (2nd), Hạng 3 (3rd)]
+// Thang điểm BWF World Ranking chính thức [Vô địch (1st), Á quân (2nd), Hạng 3-4 (SF), Hạng 5-8 (QF/Bảng 3), Hạng 9-16 (R16/Bảng 4)]
 export const TOURN_RANK_PTS = {
-  regional:  [7000, 5950, 4900],    // Super 300
-  seagames:  [9200, 7800, 6420],    // Super 500 / ASEAN Games
-  ladder:    [11000, 9350, 7700],   // Super 750 Grand Slam
-  knockout:  [12000, 10200, 8400],  // Super 1000
-  worldtour: [14000, 12000, 10000], // BWF World Tour Finals
-  worlds:    [14500, 12500, 10500], // BWF World Championships (Grade 1)
-  olympic:   [14500, 12500, 11500], // Olympic Games (Grade 1 + Bronze playoff)
+  regional:  [7000, 5950, 4900, 3850, 2750],    // Super 300
+  seagames:  [9200, 7800, 6420, 5040, 3600],    // Super 500 / ASEAN Games
+  ladder:    [11000, 9350, 7700, 6050, 4320],   // Super 750 Grand Slam
+  knockout:  [12000, 10200, 8400, 6600, 4800],  // Super 1000
+  worldtour: [14000, 12000, 10000, 7500, 6000], // BWF World Tour Finals
+  worlds:    [14500, 12500, 10500, 8200, 6000], // BWF World Championships (Grade 1)
+  olympic:   [14500, 12500, 11500, 8200, 6000], // Olympic Games (Grade 1 + Bronze playoff)
 };
+
+export function getTournamentPlacePts(modeId, place) {
+  const table = TOURN_RANK_PTS[modeId] || TOURN_RANK_PTS.knockout;
+  const p = Math.max(1, Math.round(Number(place) || 9));
+  if (p === 1) return table[0];
+  if (p === 2) return table[1];
+  if (p <= 4) return table[2];
+  if (p <= 8) return table[3];
+  return table[4];
+}
+
+export const BOT_RANK_STORAGE_KEY = 'smash_arena_27_bot_ranks_v1';
+export const PENDING_BOT_TOURN_KEY = 'smash_arena_27_pending_bot_tourn_v1';
+export const BOT_SEED_WEIGHTS = [1.14, 1.10, 1.07, 1.04, 1.01, 0.99, 0.96, 0.93, 0.90, 0.86];
+
+export function makeBotSeedResults(seedPts) {
+  const total = Math.max(0, Math.round(Number(seedPts) || 0));
+  const items = BOT_SEED_WEIGHTS.map((w, idx) => ({
+    id: `seed_${idx}`,
+    modeId: 'seed',
+    eventName: 'Điểm nền BWF Pro',
+    tierTag: 'SEED',
+    place: 0,
+    pts: Math.round((total * w) / 10),
+    at: 0,
+    isSeed: true,
+  }));
+  const sum = items.reduce((s, r) => s + r.pts, 0);
+  items[0].pts += total - sum;
+  return items;
+}
+
+export function createDefaultBotEntry(botId) {
+  if (!Object.prototype.hasOwnProperty.call(PRO_RANK_SEEDS, botId)) return null;
+  const seedPts = PRO_RANK_SEEDS[botId];
+  return {
+    botId,
+    rankPts: seedPts,
+    elo: Math.round(1350 + (seedPts - 55000) / 85),
+    trophies: seedPts >= 95000 ? 6 : seedPts >= 88000 ? 4 : seedPts >= 80000 ? 2 : 1,
+    wins: Math.round(seedPts / 2100),
+    losses: Math.max(4, Math.round((108000 - seedPts) / 3800)),
+    tournamentsPlayed: 0,
+    bwfResults: makeBotSeedResults(seedPts),
+    updatedAt: 0,
+  };
+}
+
+export function computeBotBwfRanking(entry, now = Date.now()) {
+  if (!entry || typeof entry !== 'object') return 0;
+  const list = Array.isArray(entry.bwfResults) ? entry.bwfResults : [];
+  const active = list.filter((r) => {
+    if (!r || !Number.isFinite(Number(r.pts)) || Number(r.pts) <= 0) return false;
+    if (r.isSeed) return true;
+    const at = Number.isFinite(Number(r.at)) ? Number(r.at) : now;
+    return now - at <= BWF_WINDOW_MS;
+  });
+  active.sort((a, b) => (Number(b.pts) || 0) - (Number(a.pts) || 0) || (Number(b.at) || 0) - (Number(a.at) || 0));
+  const top10 = active.slice(0, BWF_TOP_N);
+  const totalPts = top10.reduce((sum, r) => sum + Math.round(Number(r.pts)), 0);
+  entry.rankPts = totalPts;
+  entry.elo = Math.round(1350 + (totalPts - 55000) / 85);
+  return totalPts;
+}
+
+export function loadLocalBotRankings() {
+  const bots = {};
+  for (const botId of Object.keys(PRO_RANK_SEEDS)) {
+    bots[botId] = createDefaultBotEntry(botId);
+  }
+  let processedIds = [];
+  try {
+    const raw = JSON.parse(globalThis.localStorage?.getItem(BOT_RANK_STORAGE_KEY) || 'null');
+    if (raw && typeof raw === 'object') {
+      if (Array.isArray(raw.processedIds)) {
+        processedIds = raw.processedIds.filter((id) => typeof id === 'string' && id.length > 0).slice(-500);
+      }
+      if (raw.bots && typeof raw.bots === 'object') {
+        for (const botId of Object.keys(PRO_RANK_SEEDS)) {
+          const saved = raw.bots[botId];
+          if (!saved || typeof saved !== 'object') continue;
+          const base = createDefaultBotEntry(botId);
+          const num = (v, fb = 0) => (Number.isFinite(Number(v)) ? Math.max(0, Math.round(Number(v))) : fb);
+          const results = Array.isArray(saved.bwfResults) && saved.bwfResults.length > 0
+            ? saved.bwfResults.filter((r) => r && Number.isFinite(Number(r.pts)) && Number(r.pts) > 0)
+            : base.bwfResults;
+          const entry = {
+            botId,
+            rankPts: num(saved.rankPts, base.rankPts),
+            elo: Math.max(100, num(saved.elo, base.elo)),
+            trophies: num(saved.trophies, base.trophies),
+            wins: num(saved.wins, base.wins),
+            losses: num(saved.losses, base.losses),
+            tournamentsPlayed: num(saved.tournamentsPlayed, 0),
+            bwfResults: results,
+            updatedAt: num(saved.updatedAt, 0),
+          };
+          computeBotBwfRanking(entry);
+          bots[botId] = entry;
+        }
+      }
+    }
+  } catch (e) {}
+  return { bots, processedIds };
+}
+
+export function saveLocalBotRankings(store) {
+  if (!store || typeof store !== 'object') return;
+  try {
+    globalThis.localStorage?.setItem(BOT_RANK_STORAGE_KEY, JSON.stringify(store));
+  } catch (e) {}
+}
+
+export function loadPendingBotTournaments() {
+  try {
+    const raw = JSON.parse(globalThis.localStorage?.getItem(PENDING_BOT_TOURN_KEY) || '[]');
+    return Array.isArray(raw) ? raw.filter((r) => r && typeof r.tournId === 'string' && Array.isArray(r.results)).slice(-20) : [];
+  } catch (e) {
+    return [];
+  }
+}
+
+export function savePendingBotTournaments(list) {
+  const clean = Array.isArray(list) ? list.slice(-20) : [];
+  try {
+    globalThis.localStorage?.setItem(PENDING_BOT_TOURN_KEY, JSON.stringify(clean));
+  } catch (e) {}
+}
+
+export function applyTournamentBotResults(store, report, now = Date.now()) {
+  if (!store || typeof store !== 'object' || !report || typeof report !== 'object') {
+    return { applied: false, deltas: [] };
+  }
+  const tournId = String(report.tournId || '').trim();
+  if (!tournId || !Array.isArray(report.results)) {
+    return { applied: false, deltas: [] };
+  }
+  if (!store.bots || typeof store.bots !== 'object') store.bots = {};
+  if (!Array.isArray(store.processedIds)) store.processedIds = [];
+  if (store.processedIds.includes(tournId)) {
+    return { applied: false, deltas: [] };
+  }
+
+  const modeId = TOURN_RANK_PTS[report.modeId] ? report.modeId : 'knockout';
+  const eventName = String(report.eventName || 'Giải đấu').slice(0, 36);
+  const tierTag = String(report.tierTag || TOURN_TIER_LABELS[modeId] || 'TOURN').slice(0, 16);
+  const at = Number.isFinite(Number(report.at)) ? Number(report.at) : now;
+  const seenBots = new Set();
+  const deltas = [];
+
+  for (const item of report.results) {
+    if (!item || typeof item.botId !== 'string') continue;
+    const botId = item.botId;
+    if (!Object.prototype.hasOwnProperty.call(PRO_RANK_SEEDS, botId) || seenBots.has(botId)) continue;
+    seenBots.add(botId);
+
+    if (!store.bots[botId]) {
+      store.bots[botId] = createDefaultBotEntry(botId);
+    }
+    const entry = store.bots[botId];
+    if (!Array.isArray(entry.bwfResults) || entry.bwfResults.length === 0) {
+      entry.bwfResults = makeBotSeedResults(PRO_RANK_SEEDS[botId]);
+    }
+    const before = computeBotBwfRanking(entry, now);
+    const place = Math.max(1, Math.round(Number(item.place) || 9));
+    const rawPts = getTournamentPlacePts(modeId, place);
+
+    entry.bwfResults.push({
+      id: `${tournId}_${botId}`,
+      modeId,
+      eventName,
+      tierTag,
+      place,
+      pts: rawPts,
+      at,
+      isSeed: false,
+    });
+
+    const seeds = entry.bwfResults.filter((r) => r && r.isSeed);
+    const nonSeeds = entry.bwfResults
+      .filter((r) => r && !r.isSeed && now - (Number(r.at) || now) <= BWF_WINDOW_MS)
+      .sort((a, b) => (Number(b.pts) || 0) - (Number(a.pts) || 0) || (Number(b.at) || 0) - (Number(a.at) || 0))
+      .slice(0, 30);
+    entry.bwfResults = [...seeds, ...nonSeeds];
+
+    const after = computeBotBwfRanking(entry, now);
+    entry.wins = (entry.wins || 0) + Math.max(0, Math.round(Number(item.wins) || 0));
+    entry.losses = (entry.losses || 0) + Math.max(0, Math.round(Number(item.losses) || 0));
+    entry.tournamentsPlayed = (entry.tournamentsPlayed || 0) + 1;
+    if (item.trophy || place <= 3) entry.trophies = (entry.trophies || 0) + 1;
+    entry.updatedAt = now;
+
+    deltas.push({
+      botId,
+      place,
+      rawPts,
+      netDelta: Math.max(0, after - before),
+      rankPts: after,
+    });
+  }
+
+  store.processedIds.push(tournId);
+  if (store.processedIds.length > 500) {
+    store.processedIds = store.processedIds.slice(-500);
+  }
+  return { applied: true, deltas };
+}
 
 // Điểm trận đấu đơn lẻ theo độ khó Bot
 export const BOT_MATCH_PTS = {
@@ -354,7 +561,7 @@ export function recordOnlineMatch(profile, { won = false, oppName = 'Đối th�
   };
 }
 
-const TOURN_TIER_LABELS = {
+export const TOURN_TIER_LABELS = {
   regional: 'SUPER 300',
   seagames: 'SUPER 500',
   ladder: 'SUPER 750',
@@ -407,22 +614,39 @@ export function recordTournamentAward(profile, ceremony) {
   };
 }
 
-export function buildGlobalLeaderboard(profile, onlineList = []) {
+export function buildGlobalLeaderboard(profile, onlineList = [], botRankMap = null) {
   const rows = [];
   const seen = new Set();
 
-  // Dàn 22 tuyển thủ chuẩn BWF
+  let botLookup = null;
+  if (Array.isArray(botRankMap)) {
+    botLookup = {};
+    for (const item of botRankMap) {
+      if (item && typeof item.botId === 'string') botLookup[item.botId] = item;
+    }
+  } else if (botRankMap && typeof botRankMap === 'object') {
+    botLookup = botRankMap;
+  }
+
+  // Dàn 22 tuyển thủ chuẩn BWF (cập nhật động từ kết quả giải đấu toàn cầu)
   for (const b of BOT_LIST) {
-    const pts = PRO_RANK_SEEDS[b.id] || 60000;
+    const seedPts = PRO_RANK_SEEDS[b.id] || 60000;
+    const dyn = botLookup ? botLookup[b.id] : null;
+    const pts = (dyn && Number.isFinite(Number(dyn.rankPts))) ? Math.max(0, Math.round(Number(dyn.rankPts))) : seedPts;
+    const elo = (dyn && Number.isFinite(Number(dyn.elo))) ? Math.max(100, Math.round(Number(dyn.elo))) : Math.round(1350 + (pts - 55000) / 85);
+    const trophies = (dyn && Number.isFinite(Number(dyn.trophies))) ? Math.max(0, Math.round(Number(dyn.trophies))) : (seedPts >= 95000 ? 6 : seedPts >= 88000 ? 4 : seedPts >= 80000 ? 2 : 1);
+    const wins = (dyn && Number.isFinite(Number(dyn.wins))) ? Math.max(0, Math.round(Number(dyn.wins))) : Math.round(seedPts / 2100);
+    const losses = (dyn && Number.isFinite(Number(dyn.losses))) ? Math.max(0, Math.round(Number(dyn.losses))) : Math.max(4, Math.round((108000 - seedPts) / 3800));
     rows.push({
       id: `bot_${b.id}`,
+      botId: b.id,
       name: b.name,
       country: b.country,
       rankPts: pts,
-      elo: Math.round(1350 + (pts - 55000) / 85),
-      trophies: pts >= 95000 ? 6 : pts >= 88000 ? 4 : pts >= 80000 ? 2 : 1,
-      wins: Math.round(pts / 2100),
-      losses: Math.max(4, Math.round((108000 - pts) / 3800)),
+      elo,
+      trophies,
+      wins,
+      losses,
       isBot: true,
       isMe: false,
     });

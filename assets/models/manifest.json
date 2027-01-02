@@ -1,0 +1,8 @@
+{
+  "athletes": {
+    "player": "assets/models/player.glb",
+    "opponent": "assets/models/opponent.glb"
+  },
+  "rackets": {},
+  "shoes": {}
+}
