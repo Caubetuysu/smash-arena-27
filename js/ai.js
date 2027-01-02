@@ -1,6 +1,6 @@
 'use strict';
-import { PH, clamp } from './physics.js?v=53';
-import { KITS } from './player.js?v=53';
+import { PH, clamp } from './physics.js?v=54';
+import { KITS } from './player.js?v=54';
 
 /* ============================================================
    AI đối thủ 3D — 8 tay vợt đẳng cấp thế giới + 4 nhóm phong cách
@@ -36,6 +36,8 @@ export const DIFF_TIERS = {
     humanHitBonus: 0.38,
     humanSpeed: 5.8,
     botStaminaMul: 1.35,
+    smashReactMul: 0.75,
+    smashLungeAdv: 0.10,
   },
   easy: {
     label: 'Dễ',
@@ -64,6 +66,8 @@ export const DIFF_TIERS = {
     humanHitBonus: 0.24,
     humanSpeed: 5.65,
     botStaminaMul: 1.18,
+    smashReactMul: 0.76,
+    smashLungeAdv: 0.16,
   },
   normal: {
     label: 'Vừa',
@@ -92,6 +96,8 @@ export const DIFF_TIERS = {
     humanHitBonus: 0.10,
     humanSpeed: 5.5,
     botStaminaMul: 1.0,
+    smashReactMul: 0.72,
+    smashLungeAdv: 0.26,
   },
   hard: {
     label: 'Khó',
@@ -120,6 +126,8 @@ export const DIFF_TIERS = {
     humanHitBonus: 0.0,
     humanSpeed: 5.45,
     botStaminaMul: 1.04,
+    smashReactMul: 0.22,
+    smashLungeAdv: 0.56,
   },
 };
 
@@ -519,10 +527,12 @@ export class AIController3D {
     const opp = game.other(this.p);
     const oppNet = Math.abs(opp.z);
     const netExchange = game.lastShot === 'drop' || game.lastShot === 'net' || game.lastShot === 'netCross' || game.lastShot === 'serveShort';
+    const liftedHigh = game.lastHitter === this.p && ['clear', 'lift', 'serveHigh'].includes(game.lastShot);
     let absZ = this.tier.baseZ || 3.48;
-    if (this.level === 'hard') absZ = netExchange ? 2.65 : oppNet < 2.8 ? 2.88 : 3.25;
+    if (liftedHigh) absZ = this.level === 'hard' ? 3.72 : 3.68;
+    else if (this.level === 'hard') absZ = netExchange ? 2.65 : oppNet < 2.8 ? 2.88 : 3.25;
     else absZ = netExchange ? 2.95 : oppNet < 2.8 ? 3.15 : 3.48;
-    const x = clamp(opp.x * (this.level === 'hard' ? 0.28 : 0.18), -0.65, 0.65);
+    const x = clamp(opp.x * (liftedHigh ? 0.14 : (this.level === 'hard' ? 0.28 : 0.18)), -0.65, 0.65);
     return { x, z: (this.p.side === 0 ? 1 : -1) * absZ };
   }
 
@@ -543,14 +553,20 @@ export class AIController3D {
           (game.path && Math.abs(game.path.landZ) < 2.95)
         )
       );
+      const isSmashIncoming = !!(game && ['smash', 'kill', 'drive'].includes(game.lastShot));
       if (isShortIncoming) r *= this.tier.shortReactMul ?? 1.0;
+      else if (isSmashIncoming) {
+        r *= (this.tier.smashReactMul ?? 0.5) * (1 - (this.bot.counter || 0.25) * 0.20);
+        const cap = this.level === 'hard' ? 0.095 : this.level === 'normal' ? 0.215 : this.level === 'easy' ? 0.26 : 0.36;
+        r = Math.min(r, cap);
+      }
       // Bị lỡ nhịp / đổi hướng đột ngột (wrong-footing) -> trễ phản xạ tự nhiên như người thật
       const path = game && game.path;
       const reverseX = !!(path && Number.isFinite(path.landX) && (path.landX - this.p.x) * this.p.vx < -0.5);
       const reverseZ = !!(isShortIncoming && this.p.vz * this.p.dirZ < -0.6);
       if (reverseX || reverseZ) {
         const accMul = this.mods?.accelMul || 1.0;
-        r += 0.075 / accMul;
+        r += (isSmashIncoming ? 0.055 : 0.075) / accMul;
       }
       // Phản ứng với Trick Shot (giả động tác / đánh 2 nhịp chuẩn ShopVNB)
       const trk = game && game.lastTrick;
@@ -606,10 +622,14 @@ export class AIController3D {
     const maxOver = (assistMode || this.lv.jump ? 3.0 : 2.55) * hs;
     const effSpeed = p.maxSpeed * (0.68 + 0.32 * (p.stamina / 100));
     const isShortPath = Math.abs(path.landZ) < 3.05 || ['drop', 'net', 'netCross', 'serveShort'].includes(game.lastShot);
-    const minY = assistMode ? 0.16 : (this.tier.minPlanY ?? 0.28);
-    const minTl = assistMode ? 0.04 : (this.level === 'hard' ? 0.08 : this.level === 'normal' ? 0.08 : 0.11);
+    const isSmashPath = ['smash', 'kill', 'drive'].includes(game.lastShot);
+    const minY = isSmashPath ? Math.min(assistMode ? 0.16 : (this.tier.minPlanY ?? 0.28), 0.16) : (assistMode ? 0.16 : (this.tier.minPlanY ?? 0.28));
+    const minTl = isSmashPath
+      ? (assistMode ? 0.02 : (this.level === 'hard' ? 0.025 : this.level === 'normal' ? 0.035 : 0.05))
+      : (assistMode ? 0.04 : (this.level === 'hard' ? 0.08 : this.level === 'normal' ? 0.08 : 0.11));
     const shortReachZ = assistMode ? 0.84 : (this.tier.shortReachZ ?? 0.72);
-    const lungeAdv = assistMode ? 0.14 : (this.level === 'hard' ? 0.09 : this.level === 'normal' ? 0.12 : 0);
+    const baseLunge = assistMode ? 0.14 : (this.level === 'hard' ? 0.09 : this.level === 'normal' ? 0.12 : 0);
+    const lungeAdv = isSmashPath ? Math.max(baseLunge, this.tier.smashLungeAdv || 0) : baseLunge;
     const cands = [];
 
     for (let i = 0; i < path.pts.length; i++) {
@@ -625,22 +645,29 @@ export class AIController3D {
         jump = pt.y > 2.52 * hs;
       } else if (pt.y >= 1.08 && pt.y <= 1.98) {
         fam = 'side';
-        reachZ = Math.abs(pt.z) < 2.95 ? shortReachZ * 0.78 : 0.55;
+        reachZ = isSmashPath ? 0.42 : (Math.abs(pt.z) < 2.95 ? shortReachZ * 0.78 : 0.55);
       } else if (pt.y < 1.08) {
         fam = 'under';
-        reachZ = shortReachZ;
+        reachZ = isSmashPath ? 0.52 : shortReachZ;
       } else continue;
 
-      const reachX = fam === 'side' ? 0.5 : (assistMode ? 0.32 : (isShortPath && this.level === 'hard' ? 0.34 : 0.28));
+      const reachX = isSmashPath
+        ? 0.38
+        : (fam === 'side' ? 0.5 : (assistMode ? 0.32 : (isShortPath && this.level === 'hard' ? 0.34 : 0.28)));
       const sideSign = pt.x >= p.x ? 1 : -1;
       const bx = clamp(pt.x - sideSign * reachX, p.minX, p.maxX);
       const bz = clamp(pt.z - p.dirZ * reachZ, p.minZ, p.maxZ);
       const dist = Math.hypot(bx - p.x, bz - p.z);
-      const need = Math.max(0, dist - lungeAdv) / effSpeed + (assistMode ? 0.04 : (isShortPath && this.level === 'hard' ? 0.06 : 0.08));
+      const need = Math.max(0, dist - lungeAdv) / effSpeed + (assistMode ? 0.04 : (isSmashPath ? 0.035 : (isShortPath && this.level === 'hard' ? 0.06 : 0.08)));
       if (need > tl) continue;
 
       let score = fam === 'over' ? 3 : fam === 'side' ? 2 : 1;
       if (pt.vy < 0) score += 0.5;
+      if (isSmashPath) {
+        if (pt.y >= 0.35 && pt.y <= 1.35) score += 1.4;
+        // Ưu tiên điểm rơi có đủ thời gian chạy tới thay vì chớm qua lưới quá xa
+        score += Math.min(0.9, (tl - need) * 2.2) - dist * 0.85;
+      }
       if (assistMode && isShortPath) score += pt.y * 1.25;
       else if (isShortPath && (this.level === 'hard' || this.level === 'normal')) score += pt.y * 1.45;
       if (!assistMode && Math.abs(pt.z) < 2.2 && this.bot.id === 'axelsen') score += 0.45;
@@ -651,15 +678,24 @@ export class AIController3D {
     let c;
     if (!cands.length) {
       let last = path.pts[path.pts.length - 1];
+      const fallbackMinY = isSmashPath ? 0.30 : 0.14;
+      let foundFallback = false;
       for (let i = path.pts.length - 1; i >= 0; i--) {
         const pt = path.pts[i];
-        if (p.ownSide(pt.z) && pt.y >= 0.14) { last = pt; break; }
+        if (p.ownSide(pt.z) && pt.y >= fallbackMinY) { last = pt; foundFallback = true; break; }
+      }
+      if (!foundFallback && isSmashPath) {
+        for (let i = path.pts.length - 1; i >= 0; i--) {
+          const pt = path.pts[i];
+          if (p.ownSide(pt.z) && pt.y >= 0.14) { last = pt; break; }
+        }
       }
       const sideSign = Math.sign(last.x - p.x) || 1;
-      const bx = clamp(last.x - sideSign * 0.22, p.minX, p.maxX);
-      const bz = clamp(last.z - p.dirZ * shortReachZ, p.minZ, p.maxZ);
+      const fbReachX = isSmashPath ? 0.32 : 0.22;
+      const bx = clamp(last.x - sideSign * fbReachX, p.minX, p.maxX);
+      const bz = clamp(last.z - p.dirZ * (isSmashPath ? 0.45 : shortReachZ), p.minZ, p.maxZ);
       c = {
-        tHit: path.t0 + last.t - 0.03,
+        tHit: isSmashPath ? (path.t0 + last.t) : (path.t0 + last.t - 0.03),
         bx, bz,
         fam: last.y >= 1.08 ? 'side' : 'under',
         x: last.x,
@@ -674,12 +710,15 @@ export class AIController3D {
     }
 
     c.isShort = isShortPath || Math.abs(c.z) < 2.95;
+    c.isSmashDef = isSmashPath;
     if (!assistMode) {
       this.stretched = c.dist > (this.tier.stretchedDist ?? 2.35);
     }
-    c.lead = c.isShort
-      ? (this.level === 'hard' ? 0.135 : this.level === 'normal' ? 0.15 : 0.18)
-      : 0.18;
+    c.lead = c.isSmashDef
+      ? (this.level === 'hard' ? 0.118 : this.level === 'normal' ? 0.115 : 0.135)
+      : c.isShort
+        ? (this.level === 'hard' ? 0.135 : this.level === 'normal' ? 0.15 : 0.18)
+        : 0.18;
 
     // Lỗi tự nhiên chỉ áp dụng cho bot AI — hỗ trợ người chơi tuyệt đối không cố tình lệch mục tiêu
     if (!assistMode) {
@@ -716,6 +755,10 @@ export class AIController3D {
     if (r < weakChance) return 'high';
 
     const oppSmashed = game.lastShot === 'smash' || game.lastShot === 'kill';
+    if (oppSmashed && (c.y ?? 1.0) < 1.35) {
+      if (Math.random() < (bot.counter || 0.25)) return 'drive';
+      return Math.random() < 0.58 ? 'high' : 'soft';
+    }
     if (oppSmashed && Math.random() < (bot.counter || 0.25)) {
       return Math.random() < 0.58 ? 'drive' : 'soft';
     }
@@ -890,8 +933,12 @@ export class AIController3D {
         if (!this.swung && tl <= this.plan.lead) {
           const hs = p.heightScale || 1;
           const distToBall = Math.hypot(p.x - this.plan.x, p.z - this.plan.z);
-          const readyShort = !this.plan.isShort || distToBall <= 1.30 * hs || tl <= 0.105;
-          if (readyShort || tl <= 0.05) {
+          const reachReady = this.plan.isSmashDef
+            ? (distToBall <= 1.62 * hs || (tl <= 0.075 && distToBall <= 1.85 * hs))
+            : this.plan.isShort
+              ? (distToBall <= 1.30 * hs || tl <= 0.105)
+              : (distToBall <= 1.75 * hs || tl <= 0.115);
+          if (reachReady || (!this.plan.isSmashDef && tl <= 0.05)) {
             const intent = this.chooseIntent(game);
             if (game.requestSwing(p, intent)) this.swung = true;
           }

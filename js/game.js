@@ -12,12 +12,12 @@ import {
   stepShuttle3D,
   simulate3D,
   solveShot3D,
-} from './physics.js?v=53';
-import { Player3D, KITS, SW } from './player.js?v=53';
-import { AIController3D, BOT_ROSTER, DIFF_TIERS } from './ai.js?v=53';
-import { Sound } from './audio.js?v=53';
-import { computePlayerMods, computeEffectiveStats, normalizeStats, STAT_PRESETS } from './stats.js?v=53';
-import { getRacket, getShoe, BOT_LOADOUTS, STARTER_COINS, STARTER_OWNED_RACKETS, STARTER_OWNED_SHOES } from './equipment.js?v=53';
+} from './physics.js?v=54';
+import { Player3D, KITS, SW } from './player.js?v=54';
+import { AIController3D, BOT_ROSTER, DIFF_TIERS } from './ai.js?v=54';
+import { Sound } from './audio.js?v=54';
+import { computePlayerMods, computeEffectiveStats, normalizeStats, STAT_PRESETS } from './stats.js?v=54';
+import { getRacket, getShoe, BOT_LOADOUTS, STARTER_COINS, STARTER_OWNED_RACKETS, STARTER_OWNED_SHOES } from './equipment.js?v=54';
 
 export const TRAIN_DRILLS = [
   { id: 'smash', name: 'Đập cầu & Nhảy đập', icon: '⚡', desc: 'HLV nâng cầu cao để bạn căn nhảy đập & gồng % lực xuống 2 góc sân.' },

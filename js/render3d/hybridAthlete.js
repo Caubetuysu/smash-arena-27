@@ -4,9 +4,9 @@ import { GLTFLoader } from '../../vendor/three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from '../../vendor/three/addons/loaders/DRACOLoader.js';
 import { MeshoptDecoder } from '../../vendor/three/addons/libs/meshopt_decoder.module.js';
 import * as SkeletonUtils from '../../vendor/three/addons/utils/SkeletonUtils.js';
-import { getRacket, getShoe } from '../equipment.js?v=53';
-import { createProRacketMesh, createProShoeMesh } from './equipment3d.js?v=53';
-import { isFemaleAthleteName } from './athleteMesh.js?v=53';
+import { getRacket, getShoe } from '../equipment.js?v=54';
+import { createProRacketMesh, createProShoeMesh } from './equipment3d.js?v=54';
+import { isFemaleAthleteName } from './athleteMesh.js?v=54';
 
 const FEMALE_BOT_IDS = new Set(['tty', 'anseyoung', 'chenyufei', 'nguyenthuylinh']);
 

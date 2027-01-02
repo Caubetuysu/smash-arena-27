@@ -1,5 +1,5 @@
 'use strict';
-import { PH, clamp, lerp, stepShuttle3D } from './physics.js?v=53';
+import { PH, clamp, lerp, stepShuttle3D } from './physics.js?v=54';
 
 /* ============================================================
    Vận động viên 3D: chuyển động sân, chiều cao, thể lực & độ mỏi
@@ -133,7 +133,7 @@ export class Player3D {
       stepShuttle3D(sim, dt, wearMul);
       t += dt;
       if (sim.y <= 0.04) break;
-      if (t < 0.04 || !this.ownSide(sim.z)) continue;
+      if (t < 0.015 || !this.ownSide(sim.z)) continue;
       const px = clamp(this.x + this.vx * t * 0.5, this.minX, this.maxX);
       const pz = clamp(this.z + this.vz * t * 0.5, this.minZ, this.maxZ);
       const py = this.onGround ? 0 : Math.max(0, this.y + this.vy * t - 0.5 * PH.G * t * t);
@@ -170,7 +170,7 @@ export class Player3D {
     } else if (sh) {
       plan = this.planContact3D(sh, wearMul);
       if (plan) {
-        tc = clamp(plan.t / swMul, 0.068, 0.34);
+        tc = clamp(plan.t / swMul, 0.052, 0.34);
         lx = plan.lx;
         ly = plan.ly;
         lz = plan.lz;

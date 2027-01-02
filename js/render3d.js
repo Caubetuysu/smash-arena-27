@@ -1,42 +1,42 @@
 'use strict';
 import * as THREE from '../vendor/three/three.module.js';
-import { PH, clamp, lerp } from './physics.js?v=53';
-import { getCountryCode3 } from './stats.js?v=53';
-import { getRacket, getShoe } from './equipment.js?v=53';
+import { PH, clamp, lerp } from './physics.js?v=54';
+import { getCountryCode3 } from './stats.js?v=54';
+import { getRacket, getShoe } from './equipment.js?v=54';
 import {
   QUALITY_PRESETS,
   normalizeQuality,
   configureRenderer,
   setupArenaEnvironment,
   createPostProcessing,
-} from './render3d/pipeline.js?v=53';
+} from './render3d/pipeline.js?v=54';
 import {
   makeCourtPbrMaps,
   makeVolumetricConeMaterial,
   createLedBoardTextures,
   createNetSystem,
   createCameraFlashSystem,
-} from './render3d/arenaPbr.js?v=53';
+} from './render3d/arenaPbr.js?v=54';
 import {
   createProRacketMesh,
   createProShoeMesh,
-} from './render3d/equipment3d.js?v=53';
+} from './render3d/equipment3d.js?v=54';
 import {
   attachHybridAthlete,
   tryLoadEquipmentGlb,
-} from './render3d/hybridAthlete.js?v=53';
+} from './render3d/hybridAthlete.js?v=54';
 import {
   createProAthleteRig,
   makeProJerseyTexture,
   makeProFaceTexture,
   isFemaleAthleteName,
-} from './render3d/athleteMesh.js?v=53';
+} from './render3d/athleteMesh.js?v=54';
 import {
   createShuttleRibbonTrail,
   createImpactShockwave,
   createHawkEyeMarker,
-} from './render3d/shuttleFx.js?v=53';
-import { CameraDirector } from './render3d/cameraDirector.js?v=53';
+} from './render3d/shuttleFx.js?v=54';
+import { CameraDirector } from './render3d/cameraDirector.js?v=54';
 
 export { QUALITY_PRESETS, normalizeQuality };
 

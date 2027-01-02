@@ -45,7 +45,7 @@ export const wearToDragMul = (wear) => 1 + (clamp(100 - wear, 0, 80) / 100) * 0.
 /** Hệ số cản khí động phụ thuộc tốc độ (váy lông ép gọn ở tốc độ đập cao, xòe khi rơi chậm). */
 export function shuttleDragK(v, wearMul = 1) {
   let dyn = 1;
-  if (v > 22) dyn = 1 - Math.min(0.11, (v - 22) * 0.0045);
+  if (v > 22) dyn = 1 - Math.min(0.055, (v - 22) * 0.0024);
   else if (v < 14) dyn = 1 + Math.min(0.06, Math.max(0, 14 - v) * 0.006);
   return PH.K * wearMul * dyn;
 }

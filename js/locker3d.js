@@ -1,10 +1,10 @@
 'use strict';
 import * as THREE from '../vendor/three/three.module.js';
 import { RoomEnvironment } from '../vendor/three/addons/environments/RoomEnvironment.js';
-import { getRacket, getShoe } from './equipment.js?v=53';
-import { createProRacketMesh, createProShoeMesh } from './render3d/equipment3d.js?v=53';
-import { tryLoadEquipmentGlb } from './render3d/hybridAthlete.js?v=53';
-import { loadHdriEnvironment } from './render3d/pipeline.js?v=53';
+import { getRacket, getShoe } from './equipment.js?v=54';
+import { createProRacketMesh, createProShoeMesh } from './render3d/equipment3d.js?v=54';
+import { tryLoadEquipmentGlb } from './render3d/hybridAthlete.js?v=54';
+import { loadHdriEnvironment } from './render3d/pipeline.js?v=54';
 
 /* ============================================================
    3D Dream Locker Room & 3D Championship Podium Ceremony (v35)
