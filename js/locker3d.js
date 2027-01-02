@@ -1,9 +1,10 @@
 'use strict';
 import * as THREE from '../vendor/three/three.module.js';
 import { RoomEnvironment } from '../vendor/three/addons/environments/RoomEnvironment.js';
-import { getRacket, getShoe } from './equipment.js?v=52';
-import { createProRacketMesh, createProShoeMesh } from './render3d/equipment3d.js?v=52';
-import { tryLoadEquipmentGlb } from './render3d/hybridAthlete.js?v=52';
+import { getRacket, getShoe } from './equipment.js?v=53';
+import { createProRacketMesh, createProShoeMesh } from './render3d/equipment3d.js?v=53';
+import { tryLoadEquipmentGlb } from './render3d/hybridAthlete.js?v=53';
+import { loadHdriEnvironment } from './render3d/pipeline.js?v=53';
 
 /* ============================================================
    3D Dream Locker Room & 3D Championship Podium Ceremony (v35)
@@ -259,16 +260,20 @@ export class LockerRoom3D {
     this.scene.background = new THREE.Color(0x090f1d);
     this.scene.fog = new THREE.Fog(0x090f1d, 9, 18);
 
-    // RoomEnvironment IBL giúp khung carbon, gen cước và đế giày nổi bật rõ chất liệu PBR
+    // RoomEnvironment IBL tức thì + nâng cấp bất đồng bộ sang Photo Studio HDRI (CC0 Poly Haven)
     try {
       const pmrem = new THREE.PMREMGenerator(this.renderer);
       const envScene = new RoomEnvironment();
       this._envRT = pmrem.fromScene(envScene, 0.04);
       this.scene.environment = this._envRT.texture;
-      if ('environmentIntensity' in this.scene) this.scene.environmentIntensity = 1.05;
+      if ('environmentIntensity' in this.scene) this.scene.environmentIntensity = 0.88;
       envScene.dispose?.();
       pmrem.dispose();
     } catch (e) {}
+    loadHdriEnvironment(this.renderer, this.scene, 'assets/env/photo_studio_01_1k.hdr', (rt) => {
+      try { this._envRT?.dispose?.(); } catch (e) {}
+      this._envRT = rt;
+    });
 
     this.camera = new THREE.PerspectiveCamera(42, 16 / 9, 0.1, 40);
 
@@ -321,14 +326,50 @@ export class LockerRoom3D {
     goldL.position.set(2.4, 2.3, -0.2);
     this.scene.add(goldL);
 
-    // Sàn gỗ + thảm trung tâm (nhận bóng đổ studio)
-    const floor = new THREE.Mesh(
-      new THREE.PlaneGeometry(11, 8),
-      new THREE.MeshStandardMaterial({ map: makeWoodFloorTex(), roughness: 0.48, metalness: 0.10 }),
-    );
+    // Sàn gỗ + thảm trung tâm (nâng cấp bất đồng bộ sang WoodFloor001 PBR CC0 ambientCG)
+    const floorMat = new THREE.MeshStandardMaterial({
+      map: makeWoodFloorTex(),
+      roughness: 0.48,
+      metalness: 0.10,
+    });
+    const floor = new THREE.Mesh(new THREE.PlaneGeometry(11, 8), floorMat);
     floor.rotation.x = -Math.PI * 0.5;
     floor.receiveShadow = true;
     this.scene.add(floor);
+    try {
+      const texL = new THREE.TextureLoader();
+      const maxAniso = this.renderer.capabilities?.getMaxAnisotropy?.() || 8;
+      const woodPack = { map: null, normalMap: null, roughnessMap: null, pending: 3 };
+      const applyWood = () => {
+        if (woodPack.pending > 0 || !woodPack.map || !woodPack.normalMap || !woodPack.roughnessMap) return;
+        floorMat.map = woodPack.map;
+        floorMat.normalMap = woodPack.normalMap;
+        floorMat.normalScale = new THREE.Vector2(0.42, 0.42);
+        floorMat.roughnessMap = woodPack.roughnessMap;
+        floorMat.color.setHex(0xa67c52);
+        floorMat.roughness = 0.68;
+        floorMat.needsUpdate = true;
+      };
+      const loadMap = (key, file, isColor) => {
+        texL.load(
+          `assets/textures/wood/${file}`,
+          (t) => {
+            t.colorSpace = isColor ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+            t.wrapS = t.wrapT = THREE.RepeatWrapping;
+            t.repeat.set(4, 3);
+            t.anisotropy = Math.min(8, maxAniso);
+            woodPack[key] = t;
+            woodPack.pending--;
+            applyWood();
+          },
+          undefined,
+          () => { woodPack.pending--; }
+        );
+      };
+      loadMap('map', 'WoodFloor001_1K-JPG_Color.jpg', true);
+      loadMap('normalMap', 'WoodFloor001_1K-JPG_NormalGL.jpg', false);
+      loadMap('roughnessMap', 'WoodFloor001_1K-JPG_Roughness.jpg', false);
+    } catch (e) {}
     const rug = new THREE.Mesh(
       new THREE.BoxGeometry(5.6, 0.018, 2.5),
       new THREE.MeshStandardMaterial({ color: 0x0b3b38, roughness: 0.88 }),

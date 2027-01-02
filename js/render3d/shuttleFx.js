@@ -1,6 +1,6 @@
 'use strict';
 import * as THREE from '../../vendor/three/three.module.js';
-import { clamp, lerp } from '../physics.js?v=52';
+import { clamp, lerp } from '../physics.js?v=53';
 
 /* ============================================================
    Hiệu ứng cầu lông 3D chuẩn "Badminton 27" (Smash Arena 27 · v46)
@@ -246,7 +246,66 @@ export function createImpactShockwave(scene) {
   const innerGlow = new THREE.Mesh(innerGeo, innerMat);
   innerGlow.position.z = 0.004;
 
-  group.add(outerRing, innerGlow);
+  // Kenney CC0 VFX sprites (nạp bất đồng bộ an toàn, không lỗi nếu thiếu file)
+  const texLoader = new THREE.TextureLoader();
+  let starTex = null;
+  let slashTex = null;
+  const starGeo = new THREE.PlaneGeometry(0.68, 0.68);
+  const starMat = new THREE.MeshBasicMaterial({
+    color: 0xfef08a,
+    transparent: true,
+    opacity: 0,
+    side: THREE.DoubleSide,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+    toneMapped: false,
+  });
+  const starMesh = new THREE.Mesh(starGeo, starMat);
+  starMesh.position.z = 0.012;
+  starMesh.visible = false;
+
+  const slashGeo = new THREE.PlaneGeometry(1.05, 1.05);
+  const slashMat = new THREE.MeshBasicMaterial({
+    color: 0xfb923c,
+    transparent: true,
+    opacity: 0,
+    side: THREE.DoubleSide,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+    toneMapped: false,
+  });
+  const slashMesh = new THREE.Mesh(slashGeo, slashMat);
+  slashMesh.position.z = 0.018;
+  slashMesh.visible = false;
+
+  try {
+    texLoader.load(
+      'assets/vfx/magic_04.png',
+      (tex) => {
+        tex.colorSpace = THREE.SRGBColorSpace;
+        starTex = tex;
+        starMat.map = tex;
+        starMat.needsUpdate = true;
+        starMesh.visible = true;
+      },
+      undefined,
+      () => {}
+    );
+    texLoader.load(
+      'assets/vfx/slash_01.png',
+      (tex) => {
+        tex.colorSpace = THREE.SRGBColorSpace;
+        slashTex = tex;
+        slashMat.map = tex;
+        slashMat.needsUpdate = true;
+        slashMesh.visible = true;
+      },
+      undefined,
+      () => {}
+    );
+  } catch (e) {}
+
+  group.add(outerRing, innerGlow, starMesh, slashMesh);
   group.visible = false;
   scene.add(group);
 
@@ -257,6 +316,8 @@ export function createImpactShockwave(scene) {
       group.visible = false;
       outerMat.opacity = 0;
       innerMat.opacity = 0;
+      starMat.opacity = 0;
+      slashMat.opacity = 0;
       return;
     }
     const r = rings[rings.length - 1];
@@ -275,6 +336,19 @@ export function createImpactShockwave(scene) {
     innerMat.color.setHex(0xffffff).multiplyScalar(1.25);
     innerMat.opacity = Math.max(0, t * t * 0.72 * (1 - expand * 0.65));
     innerGlow.scale.setScalar(0.55 + expand * 1.45);
+
+    if (starTex) {
+      starMat.color.set(r.color || '#fde68a').multiplyScalar(2.25);
+      starMat.opacity = t * t * 0.88;
+      starMesh.scale.setScalar(0.45 + expand * 1.65);
+      starMesh.rotation.z = expand * 0.65;
+    }
+    if (slashTex) {
+      slashMat.color.set(r.color || '#fb923c').multiplyScalar(2.40);
+      slashMat.opacity = t * t * 0.82;
+      slashMesh.scale.setScalar(0.65 + expand * 1.30);
+      slashMesh.rotation.z = expand * 1.35 - 0.55;
+    }
   }
 
   function dispose() {
@@ -283,6 +357,12 @@ export function createImpactShockwave(scene) {
     outerMat.dispose();
     innerGeo.dispose();
     innerMat.dispose();
+    starGeo.dispose();
+    starMat.dispose();
+    slashGeo.dispose();
+    slashMat.dispose();
+    starTex?.dispose?.();
+    slashTex?.dispose?.();
   }
 
   return { group, update, dispose };

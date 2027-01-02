@@ -1,6 +1,6 @@
 'use strict';
 import * as THREE from '../../vendor/three/three.module.js';
-import { clamp, lerp } from '../physics.js?v=52';
+import { clamp, lerp } from '../physics.js?v=53';
 
 /* ============================================================
    Đạo diễn Camera điện ảnh "Badminton 27" (Smash Arena 27 · v46)

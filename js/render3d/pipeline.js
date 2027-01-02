@@ -1,6 +1,7 @@
 'use strict';
 import * as THREE from '../../vendor/three/three.module.js';
 import { RoomEnvironment } from '../../vendor/three/addons/environments/RoomEnvironment.js';
+import { HDRLoader } from '../../vendor/three/addons/loaders/HDRLoader.js';
 import { EffectComposer } from '../../vendor/three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from '../../vendor/three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from '../../vendor/three/addons/postprocessing/UnrealBloomPass.js';
@@ -27,7 +28,7 @@ export const QUALITY_PRESETS = {
     vignette: false,
     volumetric: false,
     crowdRatio: 0.45,
-    envIntensity: 0.55,
+    envIntensity: 0.48,
     anisotropy: 4,
     ledScroll: false,
     flashes: false,
@@ -43,7 +44,7 @@ export const QUALITY_PRESETS = {
     vignette: false,
     volumetric: true,
     crowdRatio: 0.72,
-    envIntensity: 0.80,
+    envIntensity: 0.65,
     anisotropy: 8,
     ledScroll: true,
     flashes: true,
@@ -64,7 +65,7 @@ export const QUALITY_PRESETS = {
     vignetteDarkness: 1.0,
     volumetric: true,
     crowdRatio: 1.0,
-    envIntensity: 0.78,
+    envIntensity: 0.66,
     anisotropy: 16,
     ledScroll: true,
     flashes: true,
@@ -85,7 +86,7 @@ export const QUALITY_PRESETS = {
     vignetteDarkness: 1.0,
     volumetric: true,
     crowdRatio: 1.0,
-    envIntensity: 0.90,
+    envIntensity: 0.74,
     anisotropy: 16,
     ledScroll: true,
     flashes: true,
@@ -107,17 +108,50 @@ export function configureRenderer(renderer) {
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 }
 
-export function setupArenaEnvironment(renderer, scene) {
+export function loadHdriEnvironment(renderer, scene, url, onReady) {
+  if (!renderer || !scene || !url) return;
+  try {
+    const loader = new HDRLoader();
+    loader.load(
+      url,
+      (hdrTex) => {
+        try {
+          hdrTex.mapping = THREE.EquirectangularReflectionMapping;
+          const pmrem = new THREE.PMREMGenerator(renderer);
+          pmrem.compileEquirectangularShader?.();
+          const envRT = pmrem.fromEquirectangular(hdrTex);
+          scene.environment = envRT.texture;
+          hdrTex.dispose?.();
+          pmrem.dispose();
+          onReady?.(envRT);
+        } catch (e) {
+          hdrTex?.dispose?.();
+        }
+      },
+      undefined,
+      () => {}
+    );
+  } catch (e) {}
+}
+
+export function setupArenaEnvironment(renderer, scene, opts = {}) {
   const pmrem = new THREE.PMREMGenerator(renderer);
   pmrem.compileEquirectangularShader?.();
   const envScene = new RoomEnvironment();
   const envRT = pmrem.fromScene(envScene, 0.04);
   scene.environment = envRT.texture;
   if ('environmentIntensity' in scene) {
-    scene.environmentIntensity = 0.85;
+    scene.environmentIntensity = 0.72;
   }
   envScene.dispose?.();
   pmrem.dispose();
+
+  const hdriUrl = opts.hdriUrl || 'assets/env/empty_warehouse_01_1k.hdr';
+  loadHdriEnvironment(renderer, scene, hdriUrl, (hdrRT) => {
+    try { envRT?.dispose?.(); } catch (e) {}
+    opts.onEnvSwap?.(hdrRT);
+  });
+
   return envRT;
 }
 

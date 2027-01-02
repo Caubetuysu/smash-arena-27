@@ -1,5 +1,5 @@
 'use strict';
-import { BOT_LIST, BOT_ROSTER } from './ai.js?v=52';
+import { BOT_LIST, BOT_ROSTER } from './ai.js?v=53';
 
 /* ============================================================
    Hệ thống Hồ sơ Sự nghiệp, Cúp/Huy chương & BXH Toàn cầu (v41)

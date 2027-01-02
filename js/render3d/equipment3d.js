@@ -1,6 +1,6 @@
 'use strict';
 import * as THREE from '../../vendor/three/three.module.js';
-import { getRacket, getShoe } from '../equipment.js?v=52';
+import { getRacket, getShoe } from '../equipment.js?v=53';
 
 /* ============================================================
    Trang bị PBR dùng chung 100% giữa Sân đấu & Phòng trưng bày 3D

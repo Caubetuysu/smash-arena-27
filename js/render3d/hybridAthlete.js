@@ -2,10 +2,11 @@
 import * as THREE from '../../vendor/three/three.module.js';
 import { GLTFLoader } from '../../vendor/three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from '../../vendor/three/addons/loaders/DRACOLoader.js';
+import { MeshoptDecoder } from '../../vendor/three/addons/libs/meshopt_decoder.module.js';
 import * as SkeletonUtils from '../../vendor/three/addons/utils/SkeletonUtils.js';
-import { getRacket, getShoe } from '../equipment.js?v=52';
-import { createProRacketMesh, createProShoeMesh } from './equipment3d.js?v=52';
-import { isFemaleAthleteName } from './athleteMesh.js?v=52';
+import { getRacket, getShoe } from '../equipment.js?v=53';
+import { createProRacketMesh, createProShoeMesh } from './equipment3d.js?v=53';
+import { isFemaleAthleteName } from './athleteMesh.js?v=53';
 
 const FEMALE_BOT_IDS = new Set(['tty', 'anseyoung', 'chenyufei', 'nguyenthuylinh']);
 
@@ -83,8 +84,8 @@ const ANIM_ALIASES = {
 const BONE_PATTERNS = {
   Hips: /^(mixamorig[:_]?)?(hips|pelvis|root)(?:_\d+)*$/i,
   Spine: /^(mixamorig[:_]?)?(spine(?:_\d+)*|spine\.0?1)$/i,
-  Spine1: /^(mixamorig[:_]?)?(spine1(?:_\d+)*|spine\.02)$/i,
-  Spine2: /^(mixamorig[:_]?)?(spine2(?:_\d+)*|spine\.03|chest(?:_\d+)*)$/i,
+  Spine1: /^(mixamorig[:_]?)?(spine1(?:_\d+)*|spine\.02|spine_02(?:_\d+)*)$/i,
+  Spine2: /^(mixamorig[:_]?)?(spine2(?:_\d+)*|spine\.03|spine_03(?:_\d+)*|chest(?:_\d+)*)$/i,
   Neck: /^(mixamorig[:_]?)?neck([_.]?01)?(?:_\d+)*$/i,
   Head: /^(mixamorig[:_]?)?head(?:_\d+)*$/i,
   LeftShoulder: /^(mixamorig[:_]?)?(leftshoulder|clavicle[_.]?l|shoulder[_.]?l)(?:_\d+)*$/i,
@@ -121,6 +122,8 @@ const IDENTITY_Q = new THREE.Quaternion();
 let _manifestPromise = null;
 let _gltfLoader = null;
 const _gltfCache = new Map();
+let _mocapPromise = null;
+let _mocapLib = null;
 
 function isStaticHost() {
   if (typeof window === 'undefined') return true;
@@ -135,8 +138,61 @@ function getSharedLoader() {
     draco.setDecoderPath('./vendor/three/addons/libs/draco/gltf/');
     loader.setDRACOLoader(draco);
   } catch (e) {}
+  try {
+    if (MeshoptDecoder) loader.setMeshoptDecoder(MeshoptDecoder);
+  } catch (e) {}
   _gltfLoader = loader;
   return loader;
+}
+
+export function loadMocapLibrary() {
+  if (_mocapLib) return Promise.resolve(_mocapLib);
+  if (_mocapPromise) return _mocapPromise;
+  _mocapPromise = (async () => {
+    if (typeof fetch !== 'function') return null;
+    try {
+      const res = await fetch('assets/models/animations/badminton_mocap.json', { cache: 'force-cache' });
+      if (!res.ok) return null;
+      const data = await res.json();
+      if (!data || !data.clips) return null;
+      _mocapLib = data;
+      return data;
+    } catch (e) {
+      return null;
+    }
+  })();
+  return _mocapPromise;
+}
+
+const _mocapQ0 = new THREE.Quaternion();
+const _mocapQ1 = new THREE.Quaternion();
+
+export function sampleMocapFrame(clip, timeSec, outBoneQuats, loop = true) {
+  if (!clip || !clip.bones || !clip.frames) return 0;
+  const dur = Math.max(0.001, clip.dur || 1);
+  const t = loop ? (((timeSec % dur) + dur) % dur) : Math.max(0, Math.min(dur, timeSec));
+  const fMax = clip.frames - 1;
+  const fPos = (t / dur) * fMax;
+  const i0 = Math.min(fMax, Math.floor(fPos));
+  const i1 = Math.min(fMax, i0 + 1);
+  const alpha = fPos - i0;
+  const o0 = i0 * 4;
+  const o1 = i1 * 4;
+
+  for (const key of Object.keys(clip.bones)) {
+    const arr = clip.bones[key];
+    let out = outBoneQuats[key];
+    if (!out) {
+      out = new THREE.Quaternion();
+      outBoneQuats[key] = out;
+    }
+    _mocapQ0.set(arr[o0], arr[o0 + 1], arr[o0 + 2], arr[o0 + 3]);
+    _mocapQ1.set(arr[o1], arr[o1 + 1], arr[o1 + 2], arr[o1 + 3]);
+    out.slerpQuaternions(_mocapQ0, _mocapQ1, alpha);
+  }
+  const dy0 = clip.dy?.[i0] || 0;
+  const dy1 = clip.dy?.[i1] || 0;
+  return dy0 + (dy1 - dy0) * alpha;
 }
 
 function normalizeManifest(data) {
@@ -359,12 +415,22 @@ export function buildHumanoidRetargeter(model, modelScale = 1) {
       parentBindWInv = qModelInv.clone().multiply(tmpW).invert();
     }
 
+    // Tích các xương trung gian không ánh xạ (vd: spine_04, spine_05, neck_02) giữa xương cha chuẩn và xương hiện tại
+    const midQ = new THREE.Quaternion();
+    let curAnc = bone.parent;
+    const boneSetVals = new Set(Object.values(bones));
+    while (curAnc && curAnc !== model && !boneSetVals.has(curAnc)) {
+      midQ.premultiply(curAnc.quaternion);
+      curAnc = curAnc.parent;
+    }
+
     records[key] = {
       bone,
       qBindW,
       qRefW,
       restLocalQ: bone.quaternion.clone(),
       parentBindWInv,
+      midQ,
     };
     currentW[key] = qBindW.clone();
   }
@@ -436,7 +502,7 @@ export function buildHumanoidRetargeter(model, modelScale = 1) {
     if (!rec) return;
     qTargetW.multiplyQuaternions(qProcChar, rec.qRefW);
     if (parentKey && currentW[parentKey]) {
-      qParentInv.copy(currentW[parentKey]).invert();
+      qParentInv.multiplyQuaternions(currentW[parentKey], rec.midQ).invert();
     } else {
       qParentInv.copy(rec.parentBindWInv);
     }
@@ -449,70 +515,91 @@ export function buildHumanoidRetargeter(model, modelScale = 1) {
     if (!rec) return;
     rec.bone.quaternion.copy(rec.restLocalQ);
     if (parentKey && currentW[parentKey]) {
-      currentW[key].multiplyQuaternions(currentW[parentKey], rec.restLocalQ);
+      currentW[key].multiplyQuaternions(currentW[parentKey], rec.midQ).multiply(rec.restLocalQ);
     }
   }
 
-  function syncFromProcedural(ru, racketHolder = null) {
+  function syncFromProcedural(ru, racketHolder = null, mocapBlend = null) {
     if (!ru || !ru.pelvis || !ru.torso) return;
-    const qPelvis = ru.pelvis.quaternion;
+    const mp = mocapBlend?.pose || null;
+    const legW = mp ? (mocapBlend.legW || 0) : 0;
+    const torsoW = mp ? (mocapBlend.torsoW || 0) : 0;
+    const lArmW = mp ? (mocapBlend.leftArmW || 0) : 0;
+    const rArmW = mp ? (mocapBlend.rightArmW || 0) : 0;
+    const dyW = mp ? (mocapBlend.dyW || 0) : 0;
+
+    // 1. Hông & cột sống (chia đều 35% Spine, 35% Spine1, 30% Spine2)
+    qTmp.copy(ru.pelvis.quaternion);
+    if (mp && torsoW > 0.001 && mp.Hips) qTmp.slerp(mp.Hips, torsoW);
+    const qPelvis = qTmp;
     const qTorso = ru.torso.quaternion;
     const qHead = ru.headGrp ? ru.headGrp.quaternion : IDENTITY_Q;
 
-    // 1. Hông & cột sống (chia đều 35% Spine, 35% Spine1, 30% Spine2)
     applyBone('Hips', qPelvis, null);
     if (bones.Hips && ru.body) {
-      const dy = (ru.body.position.y || 0.895) - 0.895;
+      let dy = (ru.body.position.y || 0.895) - 0.895;
+      if (mp && dyW > 0.001 && typeof mocapBlend.dy === 'number') {
+        dy += (mocapBlend.dy - dy) * dyW;
+      }
       bones.Hips.position.copy(hipsRestPos).addScaledVector(hipsUpLocal, dy);
     }
 
     let spineParent = records.Hips ? 'Hips' : null;
     if (records.Spine) {
       qSp.copy(IDENTITY_Q).slerp(qTorso, 0.35);
-      qTmp.multiplyQuaternions(qPelvis, qSp);
-      applyBone('Spine', qTmp, spineParent);
+      qSp.premultiply(qPelvis);
+      if (mp && torsoW > 0.001 && mp.Spine) qSp.slerp(mp.Spine, torsoW);
+      applyBone('Spine', qSp, spineParent);
       spineParent = 'Spine';
     }
     if (records.Spine1) {
       qSp1.copy(IDENTITY_Q).slerp(qTorso, 0.70);
-      qTmp.multiplyQuaternions(qPelvis, qSp1);
-      applyBone('Spine1', qTmp, spineParent);
+      qSp1.premultiply(qPelvis);
+      if (mp && torsoW > 0.001 && mp.Spine1) qSp1.slerp(mp.Spine1, torsoW);
+      applyBone('Spine1', qSp1, spineParent);
       spineParent = 'Spine1';
     }
-    qChest.multiplyQuaternions(qPelvis, qTorso);
+    qChest.multiplyQuaternions(ru.pelvis.quaternion, qTorso);
+    if (mp && torsoW > 0.001 && mp.Spine2) qChest.slerp(mp.Spine2, torsoW);
     if (records.Spine2) {
       applyBone('Spine2', qChest, spineParent);
       spineParent = 'Spine2';
     }
 
-    // 2. Cổ & đầu (35% Neck, 65% Head)
+    // 2. Cổ & đầu (giữ ánh mắt bám cầu khi hòa mocap)
     if (records.Neck) {
       qNk.copy(IDENTITY_Q).slerp(qHead, 0.35);
-      qTmp.multiplyQuaternions(qChest, qNk);
-      applyBone('Neck', qTmp, spineParent);
+      qNk.premultiply(qChest);
+      if (mp && torsoW > 0.001 && mp.Neck) qNk.slerp(mp.Neck, torsoW * 0.6);
+      applyBone('Neck', qNk, spineParent);
     }
     if (records.Head) {
-      qTmp.multiplyQuaternions(qChest, qHead);
-      applyBone('Head', qTmp, records.Neck ? 'Neck' : spineParent);
+      qNk.multiplyQuaternions(qChest, qHead);
+      if (mp && torsoW > 0.001 && mp.Head) qNk.slerp(mp.Head, torsoW * 0.4);
+      applyBone('Head', qNk, records.Neck ? 'Neck' : spineParent);
     }
 
-    // 3. Tay phải cầm vợt (qua clavicle RightShoulder nếu có)
+    // 3. Tay phải cầm vợt (qua clavicle RightShoulder nếu có — giữ IK tuyệt đối khi rArmW = 0)
     if (records.RightShoulder) passThrough('RightShoulder', spineParent);
     const rArmParent = records.RightShoulder ? 'RightShoulder' : spineParent;
     if (ru.rSh) {
       qArm.multiplyQuaternions(qChest, ru.rSh.quaternion);
+      if (mp && rArmW > 0.001 && mp.RightArm) qArm.slerp(mp.RightArm, rArmW);
       applyBone('RightArm', qArm, rArmParent);
     } else {
       qArm.copy(qChest);
     }
     if (ru.rElb) {
       qFA.multiplyQuaternions(qArm, ru.rElb.quaternion);
+      if (mp && rArmW > 0.001 && mp.RightForeArm) qFA.slerp(mp.RightForeArm, rArmW);
       applyBone('RightForeArm', qFA, records.RightArm ? 'RightArm' : rArmParent);
     } else {
       qFA.copy(qArm);
     }
     if (records.RightHand) {
-      applyBone('RightHand', qFA, records.RightForeArm ? 'RightForeArm' : rArmParent);
+      qNk.copy(qFA);
+      if (mp && rArmW > 0.001 && mp.RightHand) qNk.slerp(mp.RightHand, rArmW);
+      applyBone('RightHand', qNk, records.RightForeArm ? 'RightForeArm' : rArmParent);
     }
 
     // Khóa góc mặt vợt trong lòng bàn tay khớp chính xác 2-bone IK & pronation của ru.racket
@@ -527,37 +614,45 @@ export function buildHumanoidRetargeter(model, modelScale = 1) {
     const lArmParent = records.LeftShoulder ? 'LeftShoulder' : spineParent;
     if (ru.lSh) {
       qLArm.multiplyQuaternions(qChest, ru.lSh.quaternion);
+      if (mp && lArmW > 0.001 && mp.LeftArm) qLArm.slerp(mp.LeftArm, lArmW);
       applyBone('LeftArm', qLArm, lArmParent);
     } else {
       qLArm.copy(qChest);
     }
     if (ru.lElb) {
       qLFA.multiplyQuaternions(qLArm, ru.lElb.quaternion);
+      if (mp && lArmW > 0.001 && mp.LeftForeArm) qLFA.slerp(mp.LeftForeArm, lArmW);
       applyBone('LeftForeArm', qLFA, records.LeftArm ? 'LeftArm' : lArmParent);
     }
 
     // 5. Hai chân (hông -> gối -> cổ chân phẳng mặt sân)
     const legParent = records.Hips ? 'Hips' : null;
     if (ru.legR?.hip) {
-      qRTh.multiplyQuaternions(qPelvis, ru.legR.hip.quaternion);
+      qRTh.multiplyQuaternions(ru.pelvis.quaternion, ru.legR.hip.quaternion);
+      if (mp && legW > 0.001 && mp.RightUpLeg) qRTh.slerp(mp.RightUpLeg, legW);
       applyBone('RightUpLeg', qRTh, legParent);
       if (ru.legR.knee) {
         qRShn.multiplyQuaternions(qRTh, ru.legR.knee.quaternion);
+        if (mp && legW > 0.001 && mp.RightLeg) qRShn.slerp(mp.RightLeg, legW);
         applyBone('RightLeg', qRShn, records.RightUpLeg ? 'RightUpLeg' : legParent);
         if (ru.legR.ankle && records.RightFoot) {
           qRFt.multiplyQuaternions(qRShn, ru.legR.ankle.quaternion);
+          if (mp && legW > 0.001 && mp.RightFoot) qRFt.slerp(mp.RightFoot, legW);
           applyBone('RightFoot', qRFt, records.RightLeg ? 'RightLeg' : legParent);
         }
       }
     }
     if (ru.legL?.hip) {
-      qLTh.multiplyQuaternions(qPelvis, ru.legL.hip.quaternion);
+      qLTh.multiplyQuaternions(ru.pelvis.quaternion, ru.legL.hip.quaternion);
+      if (mp && legW > 0.001 && mp.LeftUpLeg) qLTh.slerp(mp.LeftUpLeg, legW);
       applyBone('LeftUpLeg', qLTh, legParent);
       if (ru.legL.knee) {
         qLShn.multiplyQuaternions(qLTh, ru.legL.knee.quaternion);
+        if (mp && legW > 0.001 && mp.LeftLeg) qLShn.slerp(mp.LeftLeg, legW);
         applyBone('LeftLeg', qLShn, records.LeftUpLeg ? 'LeftUpLeg' : legParent);
         if (ru.legL.ankle && records.LeftFoot) {
           qLFt.multiplyQuaternions(qLShn, ru.legL.ankle.quaternion);
+          if (mp && legW > 0.001 && mp.LeftFoot) qLFt.slerp(mp.LeftFoot, legW);
           applyBone('LeftFoot', qLFt, records.LeftLeg ? 'LeftLeg' : legParent);
         }
       }
@@ -636,6 +731,11 @@ export function attachHybridAthlete(rigHolder, role = 'player', opts = {}) {
     activeAction: null,
     model: null,
     retargeter: null,
+    _mocapT: 0,
+    _mocapFade: 0,
+    _mocapPoseA: {},
+    _mocapPoseB: {},
+    _mocapPoseOut: {},
     racketHolder: null,
     racketMesh: null,
     shoeMeshes: [],
@@ -649,9 +749,99 @@ export function attachHybridAthlete(rigHolder, role = 'player', opts = {}) {
     baseScale: 1,
     baseCenter: new THREE.Vector3(),
     baseMinY: 0,
-    syncFromProcedural(ru) {
+    syncFromProcedural(ru, mocapBlend = null) {
       if (!this.ready || !this.retargeter) return;
-      this.retargeter.syncFromProcedural(ru, this.racketHolder);
+      this.retargeter.syncFromProcedural(ru, this.racketHolder, mocapBlend);
+    },
+    _computeMocapBlend(dt, state, nextState) {
+      if (!_mocapLib || !_mocapLib.clips) return null;
+      const clips = _mocapLib.clips;
+      const safeDt = Math.min(0.05, Math.max(0.001, dt || 0.016));
+      const speed = Math.hypot(state?.vx || 0, state?.vz || 0);
+      const isAirborne = state && state.onGround === false;
+      const isSwing = !!(state?.sw && state.sw.active);
+
+      let targetFade = 0;
+      let legW = 0, torsoW = 0, leftArmW = 0, rightArmW = 0, dyW = 0;
+      let dy = 0;
+      let poseOut = null;
+
+      if (isAirborne || nextState === 'Jump_Smash' || nextState === 'Racket_Tap' || nextState === 'Post_Match_Hug' || nextState === 'Victory') {
+        targetFade = 0;
+      } else if (nextState === 'Walk_Entrance' && clips.Walk_Fwd) {
+        this._mocapT += safeDt * 1.05;
+        dy = sampleMocapFrame(clips.Walk_Fwd, this._mocapT, this._mocapPoseOut, true);
+        poseOut = this._mocapPoseOut;
+        targetFade = 1;
+        legW = 0.85; torsoW = 0.55; leftArmW = 0.65; rightArmW = 0.15; dyW = 0.70;
+      } else if (nextState === 'Lunge_Front' && clips.Gym_Lunge) {
+        this._mocapT += safeDt * 0.9;
+        const lungePhase = Math.min(1.65, 0.45 + (state?.lunge || 0.4) * 1.1);
+        dy = sampleMocapFrame(clips.Gym_Lunge, lungePhase, this._mocapPoseOut, false);
+        poseOut = this._mocapPoseOut;
+        targetFade = 1;
+        legW = 0.48; torsoW = 0.25; leftArmW = 0.15; rightArmW = 0.0; dyW = 0.30;
+      } else if (nextState === 'Run_4Dir' && clips.Run_Fwd && clips.Run_Bwd && clips.Run_Left && clips.Run_Right) {
+        const rate = 0.82 + Math.min(0.65, speed * 0.16);
+        this._mocapT += safeDt * rate;
+        const yaw = (rigHolder?.userData?.root?.rotation?.y || 0) + (rigHolder?.rotation?.y || 0);
+        const vx = state?.vx || 0;
+        const vz = state?.vz || 0;
+        const localFwd = vx * Math.sin(yaw) + vz * Math.cos(yaw);
+        const localRight = -(vx * Math.cos(yaw) - vz * Math.sin(yaw));
+        const absF = Math.abs(localFwd);
+        const absR = Math.abs(localRight);
+        const sum = absF + absR;
+        const latMix = sum > 0.001 ? (absR / sum) : 0;
+
+        const clipFB = localFwd >= 0 ? clips.Run_Fwd : clips.Run_Bwd;
+        const clipLR = localRight >= 0 ? clips.Run_Right : clips.Run_Left;
+        const dyA = sampleMocapFrame(clipFB, this._mocapT, this._mocapPoseA, true);
+        const dyB = sampleMocapFrame(clipLR, this._mocapT, this._mocapPoseB, true);
+        dy = dyA + (dyB - dyA) * latMix;
+
+        poseOut = this._mocapPoseOut;
+        for (const k of Object.keys(this._mocapPoseA)) {
+          let o = poseOut[k];
+          if (!o) {
+            o = new THREE.Quaternion();
+            poseOut[k] = o;
+          }
+          const qb = this._mocapPoseB[k];
+          if (qb) o.slerpQuaternions(this._mocapPoseA[k], qb, latMix);
+          else o.copy(this._mocapPoseA[k]);
+        }
+
+        const spScale = Math.min(1, Math.max(0.25, (speed - 0.55) / 2.65));
+        targetFade = 1;
+        legW = (isSwing ? 0.55 : 0.78) * (0.65 + 0.35 * spScale);
+        torsoW = isSwing ? 0.15 : 0.35;
+        leftArmW = isSwing ? 0.0 : 0.25;
+        rightArmW = 0.0;
+        dyW = isSwing ? 0.25 : 0.55;
+      } else if (nextState === 'Idle_Ready' && clips.Idle) {
+        this._mocapT += safeDt;
+        dy = sampleMocapFrame(clips.Idle, this._mocapT, this._mocapPoseOut, true);
+        poseOut = this._mocapPoseOut;
+        targetFade = 1;
+        legW = 0.45; torsoW = 0.35; leftArmW = 0.25; rightArmW = 0.0; dyW = 0.35;
+      } else {
+        targetFade = 0;
+      }
+
+      const blendRate = targetFade > this._mocapFade ? 10 : 12;
+      this._mocapFade += (targetFade - this._mocapFade) * Math.min(1, safeDt * blendRate);
+      if (!poseOut || this._mocapFade < 0.01) return null;
+      const f = this._mocapFade;
+      return {
+        pose: poseOut,
+        dy,
+        legW: legW * f,
+        torsoW: torsoW * f,
+        leftArmW: leftArmW * f,
+        rightArmW: rightArmW * f,
+        dyW: dyW * f,
+      };
     },
     update(dt, state, extra = {}, ru = null) {
       if (!this.ready) return;
@@ -678,14 +868,15 @@ export function attachHybridAthlete(rigHolder, role = 'player', opts = {}) {
         this.mixer.update(Math.min(0.05, Math.max(0.001, dt || 0.016)));
         return;
       }
-      // Không có clip nướng cho trạng thái này -> retarget trực tiếp từ procedural rig
+      // Không có clip nướng cho trạng thái này -> retarget từ procedural rig + hòa mocap thật (nếu đã tải)
       if (this.activeAction) {
         this.activeAction.stop();
         this.activeAction = null;
       }
       this.currentState = nextState;
       if (ru && this.retargeter) {
-        this.retargeter.syncFromProcedural(ru, this.racketHolder);
+        const mocapBlend = this._computeMocapBlend(dt, state, nextState);
+        this.retargeter.syncFromProcedural(ru, this.racketHolder, mocapBlend);
       }
     },
     applyKit(kitInfo) {
@@ -866,8 +1057,8 @@ export function attachHybridAthlete(rigHolder, role = 'player', opts = {}) {
         }
         const matName = String(cl.name || '');
         const tag = `${obj.name || ''} ${matName}`;
-        // Không nhuộm vật liệu atlas đơn (Wolf3D_Avatar) để tránh ám màu cả mặt/tóc/áo
-        if (!/wolf3d_avatar/i.test(matName)) {
+        // Không nhuộm vật liệu atlas đơn (Wolf3D_Avatar, Tripo AI) để tránh ám màu cả mặt/tóc/áo
+        if (!/wolf3d_avatar|tripo_mat/i.test(matName)) {
           if (/outfit_top|shirt|jersey|torso_cloth|t0163_0mat/i.test(tag)) {
             if (!topMats.includes(cl)) topMats.push(cl);
           } else if (/outfit_bottom|shorts|pants|t0162_0mat/i.test(tag)) {
@@ -1031,6 +1222,8 @@ export function attachHybridAthlete(rigHolder, role = 'player', opts = {}) {
   if (rigHolder?.userData) {
     rigHolder.userData.glbCtrl = ctrl;
   }
+
+  loadMocapLibrary();
 
   ctrl.setAthlete({
     athleteId: opts.athleteId || (role === 'player' ? 'player' : 'lindan'),

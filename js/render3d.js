@@ -1,42 +1,42 @@
 'use strict';
 import * as THREE from '../vendor/three/three.module.js';
-import { PH, clamp, lerp } from './physics.js?v=52';
-import { getCountryCode3 } from './stats.js?v=52';
-import { getRacket, getShoe } from './equipment.js?v=52';
+import { PH, clamp, lerp } from './physics.js?v=53';
+import { getCountryCode3 } from './stats.js?v=53';
+import { getRacket, getShoe } from './equipment.js?v=53';
 import {
   QUALITY_PRESETS,
   normalizeQuality,
   configureRenderer,
   setupArenaEnvironment,
   createPostProcessing,
-} from './render3d/pipeline.js?v=52';
+} from './render3d/pipeline.js?v=53';
 import {
   makeCourtPbrMaps,
   makeVolumetricConeMaterial,
   createLedBoardTextures,
   createNetSystem,
   createCameraFlashSystem,
-} from './render3d/arenaPbr.js?v=52';
+} from './render3d/arenaPbr.js?v=53';
 import {
   createProRacketMesh,
   createProShoeMesh,
-} from './render3d/equipment3d.js?v=52';
+} from './render3d/equipment3d.js?v=53';
 import {
   attachHybridAthlete,
   tryLoadEquipmentGlb,
-} from './render3d/hybridAthlete.js?v=52';
+} from './render3d/hybridAthlete.js?v=53';
 import {
   createProAthleteRig,
   makeProJerseyTexture,
   makeProFaceTexture,
   isFemaleAthleteName,
-} from './render3d/athleteMesh.js?v=52';
+} from './render3d/athleteMesh.js?v=53';
 import {
   createShuttleRibbonTrail,
   createImpactShockwave,
   createHawkEyeMarker,
-} from './render3d/shuttleFx.js?v=52';
-import { CameraDirector } from './render3d/cameraDirector.js?v=52';
+} from './render3d/shuttleFx.js?v=53';
+import { CameraDirector } from './render3d/cameraDirector.js?v=53';
 
 export { QUALITY_PRESETS, normalizeQuality };
 
@@ -1791,7 +1791,9 @@ export class Renderer3D {
     this.renderer.setPixelRatio(Math.min(QUALITY_PRESETS.medium.dprCap, window.devicePixelRatio || 1));
     this.renderer.setSize(window.innerWidth, window.innerHeight);
     configureRenderer(this.renderer);
-    this._envRT = setupArenaEnvironment(this.renderer, this.scene);
+    this._envRT = setupArenaEnvironment(this.renderer, this.scene, {
+      onEnvSwap: (rt) => { this._envRT = rt; },
+    });
     this.postProcess = createPostProcessing(this.renderer, this.scene, this.camera, window.innerWidth, window.innerHeight);
 
     this.camPos = new THREE.Vector3(0, 9.8, 14.5);
@@ -2026,11 +2028,19 @@ export class Renderer3D {
       this.ledTrimMat.emissive.setHex(theme.accentHex);
     }
     if (this.floorMesh) {
-      this.floorMesh.material.map = tex.floorTex;
-      this.floorMesh.material.roughness = theme.woodFloor ? 0.30 : 0.44;
-      this.floorMesh.material.clearcoat = theme.woodFloor ? 0.42 : 0.14;
-      this.floorMesh.material.clearcoatRoughness = theme.woodFloor ? 0.24 : 0.48;
-      this.floorMesh.material.needsUpdate = true;
+      const fm = this.floorMesh.material;
+      if (theme.woodFloor) {
+        this._applyWoodFloorMaps(fm, tex.floorTex);
+      } else {
+        fm.map = tex.floorTex;
+        fm.normalMap = null;
+        fm.roughnessMap = this._floorRoughProcedural || null;
+        fm.color.setHex(0xffffff);
+        fm.roughness = 0.44;
+        fm.clearcoat = 0.14;
+        fm.clearcoatRoughness = 0.48;
+        fm.needsUpdate = true;
+      }
     }
     if (this.mainCourtMesh) {
       this.mainCourtMesh.material.map = tex.mainTex;
@@ -2051,10 +2061,64 @@ export class Renderer3D {
     this.lastScoreKey = '';
   }
 
+  _loadWoodFloorPbr() {
+    if (this._woodFloorPbr) return this._woodFloorPbr;
+    const loader = new THREE.TextureLoader();
+    const maxAniso = this.renderer.capabilities?.getMaxAnisotropy?.() || 8;
+    const aniso = Math.min(this.qualityPreset?.anisotropy || 16, maxAniso);
+    const pack = { map: null, normalMap: null, roughnessMap: null, ready: false, pending: 3 };
+    const onLoadOne = (key, tex, isColor) => {
+      tex.colorSpace = isColor ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+      tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+      tex.repeat.set(9, 7);
+      tex.anisotropy = aniso;
+      pack[key] = tex;
+      pack.pending--;
+      if (pack.pending <= 0) {
+        pack.ready = true;
+        if (this.floorMesh && ARENA_THEMES[this.arenaId]?.woodFloor) {
+          this._applyWoodFloorMaps(this.floorMesh.material, this.floorMesh.material.map);
+        }
+      }
+    };
+    const onErr = () => { pack.pending--; };
+    try {
+      loader.load('assets/textures/wood/WoodFloor001_1K-JPG_Color.jpg', (t) => onLoadOne('map', t, true), undefined, onErr);
+      loader.load('assets/textures/wood/WoodFloor001_1K-JPG_NormalGL.jpg', (t) => onLoadOne('normalMap', t, false), undefined, onErr);
+      loader.load('assets/textures/wood/WoodFloor001_1K-JPG_Roughness.jpg', (t) => onLoadOne('roughnessMap', t, false), undefined, onErr);
+    } catch (e) {}
+    this._woodFloorPbr = pack;
+    return pack;
+  }
+
+  _applyWoodFloorMaps(fm, fallbackMap) {
+    const pbr = this._loadWoodFloorPbr();
+    if (pbr.ready && pbr.map && pbr.normalMap && pbr.roughnessMap) {
+      fm.map = pbr.map;
+      fm.normalMap = pbr.normalMap;
+      if (fm.normalScale) fm.normalScale.set(0.38, 0.38);
+      fm.roughnessMap = pbr.roughnessMap;
+      fm.color.setHex(0xdcb892);
+      fm.roughness = 0.56;
+      fm.clearcoat = 0.35;
+      fm.clearcoatRoughness = 0.26;
+    } else {
+      fm.map = fallbackMap;
+      fm.normalMap = null;
+      fm.roughnessMap = this._floorRoughProcedural || null;
+      fm.color.setHex(0xffffff);
+      fm.roughness = 0.30;
+      fm.clearcoat = 0.42;
+      fm.clearcoatRoughness = 0.24;
+    }
+    fm.needsUpdate = true;
+  }
+
   buildArena() {
     const theme = ARENA_THEMES[this.arenaId] || ARENA_THEMES.ptnex;
     const initTex = this._getArenaTextures(theme.id);
     const floorRough = makeArenaFloorRoughMap();
+    this._floorRoughProcedural = floorRough;
     const floorMat = new THREE.MeshPhysicalMaterial({
       map: initTex.floorTex,
       roughnessMap: floorRough,
@@ -2068,6 +2132,7 @@ export class Renderer3D {
     floor.receiveShadow = true;
     this.floorMesh = floor;
     this.scene.add(floor);
+    if (theme.woodFloor) this._applyWoodFloorMaps(floorMat, initTex.floorTex);
 
     // Thảm sân chính PBR Taraflex PVC (normalMap hạt cao su + roughnessMap mòn ma sát + aniso tối đa)
     const padX = 0.75, padZ = 1.05;
